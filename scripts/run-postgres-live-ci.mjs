@@ -87,6 +87,7 @@ export const SHARD_2_PARALLEL = [
 ];
 
 export const SHARD_3_PARALLEL = [
+  'test/n8n-workflow-health-postgres-live.test.js',
   'test/olist-admin-repository-postgres-live.test.js',
   'test/olist-administration-postgres-live.test.js',
   'test/olist-export-invalidation-postgres-live.test.js',

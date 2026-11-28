@@ -136,6 +136,23 @@ Use o Insights para as contagens mais antigas. Em 27/11 os quatro arquivos
 disponíveis começavam em 25/11 e não havia execuções com falha retidas nos
 workflows principal, entrada pessoal ou desafio durante a janela examinada.
 
+Para contar execuções pendentes por data de criação, use o modo `--pending`
+do mesmo relatório no container do n8n, com o script versionado disponível.
+Ele consulta o PostgreSQL do próprio n8n em transação somente leitura.
+
+```bash
+node /tmp/report-workflow-health.mjs --pending 2026-11-28T16:46:30Z 2026-11-28T21:00:00Z
+```
+
+O relatório conta `new`, `running` e `waiting` apenas quando `deletedAt IS NULL`.
+O fluxo de controle usa `saveDataSuccessExecution: none`. Ao concluir, o n8n
+marca o registro para limpeza e pode conservar a coluna `status` como
+`running` até a remoção física. Em 28/11, cinco registros com sucesso no event
+bus foram contabilizados pela consulta bruta durante esse intervalo. A
+verificação posterior encontrou os cinco removidos pela limpeza e zero
+pendências visíveis dos quatro fluxos desde a publicação. O teste PostgreSQL
+reproduz os cinco registros em limpeza junto com pendências reais.
+
 Para uma nova recusa, procure a correlação nos logs técnicos da API.
 `N8N_EVENT_TARGET_NOT_FOUND` indica que a API não resolveu a conversa pelo
 identificador recebido. `N8N_OUTBOUND_RECEIPT_NOT_FOUND` indica que, com uma

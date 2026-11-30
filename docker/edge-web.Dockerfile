@@ -12,7 +12,7 @@ COPY modules modules
 COPY scripts scripts
 RUN npm run build
 
-FROM nginx:1.31.4-alpine-slim@sha256:1870de6d59aafee152589b64404556d2535922cdd998e6dac1c4888c938ed8f9
+FROM nginx:1.31.10-alpine-slim@sha256:c293b28729906d97fa5302fce3bd79bd27a3ea9a5d9604e21c6ff0ebf14549fc
 
 COPY docker/nginx.conf /etc/nginx/nginx.conf
 COPY --from=build --chown=nginx:nginx /workspace/dist/edge-web/ /usr/share/nginx/html/

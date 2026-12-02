@@ -35,7 +35,6 @@ import {
 const PERIODS = Object.freeze([
   Object.freeze({ days: 1, label: 'Hoje' }),
   Object.freeze({ days: 7, label: '7 dias' }),
-  Object.freeze({ days: 0, label: 'Mês' }),
   Object.freeze({ days: 30, label: '30 dias' }),
 ]);
 const VIEWS = Object.freeze([
@@ -52,14 +51,14 @@ const tableHeading = ref(null);
 const reasonsHeading = ref(null);
 const router = useRouter();
 const period = computed(() =>
-  ['hoje', '7dias', 'mes', '30dias'].includes(String(route.query.periodo))
+  ['hoje', '7dias', '30dias'].includes(String(route.query.periodo))
     ? String(route.query.periodo)
-    : Number(route.query.dias) === 30
+    : route.query.periodo === 'mes' || Number(route.query.dias) === 30
       ? '30dias'
       : '7dias',
 );
 const days = computed(
-  () => ({ hoje: 1, mes: 0, '7dias': 7, '30dias': 30 })[period.value],
+  () => ({ hoje: 1, '7dias': 7, '30dias': 30 })[period.value],
 );
 const sellerId = computed(() =>
   typeof route.query.vendedor === 'string' ? route.query.vendedor : '',
@@ -316,7 +315,7 @@ async function retry(reads, region) {
 /** @param {number} value */
 function choosePeriod(value) {
   if (days.value === value) return;
-  const key = { 1: 'hoje', 0: 'mes', 7: '7dias', 30: '30dias' }[value];
+  const key = { 1: 'hoje', 7: '7dias', 30: '30dias' }[value];
   void router.push({ query: { ...route.query, periodo: key } });
 }
 watch([period, sellerId], async () => {
@@ -361,7 +360,7 @@ onBeforeUnmount(() => {
       <RouterLink
         :to="{
           path: '/dashboard',
-          query: { periodo: period === '30dias' ? '7dias' : period },
+          query: { periodo: period },
         }"
         >← Dashboard</RouterLink
       >

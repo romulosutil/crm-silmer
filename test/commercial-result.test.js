@@ -20,6 +20,15 @@ test('RFC 073: São Paulo cutoff, complete comparable days and shortened previou
     current: { from: '2026-03-25', to: '2026-03-30' },
     previous: { from: '2026-03-19', to: '2026-03-24' },
   });
+  // ADR 105: 30 dias is a rolling window, today included; its comparison
+  // takes the 29 closed days against the 29 before them.
+  const rolling = summaryPeriod('30dias', clock);
+  assert.deepEqual([rolling.from, rolling.to], ['2026-03-02', '2026-03-31']);
+  assert.deepEqual(comparisonRanges(rolling), {
+    partial: false,
+    current: { from: '2026-03-02', to: '2026-03-30' },
+    previous: { from: '2026-02-01', to: '2026-03-01' },
+  });
   assert.equal(
     comparisonRanges(summaryPeriod('mes', new Date('2026-04-01T12:00:00Z'))),
     null,

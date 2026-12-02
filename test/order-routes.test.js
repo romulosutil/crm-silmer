@@ -298,6 +298,15 @@ test('RFC 073: result is administrative; the order date filter agrees with the a
   const page = await read(url);
   assert.equal(page.statusCode, 200);
   assert.equal(page.json().counts.confirmado, period.confirmedCount);
+  // ADR 105: the Painel's "30 dias" is a rolling window ending today.
+  const rolling = (
+    await read('/api/v1/orders/commercial-result?period=30dias')
+  ).json();
+  assert.deepEqual(
+    [rolling.period.from, rolling.period.to, rolling.daily.length],
+    ['2026-08-14', '2026-09-12', 30],
+  );
+  assert.equal(rolling.period.confirmedCount, period.confirmedCount);
   assert.equal(page.json().items[0].id, order.id);
   assert.equal(
     (await read(url.replace(period.to, '2026-09-11'))).json().counts.confirmado,

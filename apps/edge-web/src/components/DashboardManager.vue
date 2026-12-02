@@ -28,9 +28,12 @@ import { performanceTitle } from '../lib/assistant-performance.js';
 const panel = ref(null);
 const route = useRoute();
 const router = useRouter();
+// ADR 105: the default is the last 30 days; an old "?periodo=mes" link
+// lands there too.
 const period = computed(
   () =>
-    PERIODS.find((option) => option.key === route.query.periodo)?.key ?? 'mes',
+    PERIODS.find((option) => option.key === route.query.periodo)?.key ??
+    '30dias',
 );
 const liveEvent = inject('liveEvent', ref(null));
 const connection = inject('liveConnection', ref('conectando'));

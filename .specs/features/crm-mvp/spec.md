@@ -611,7 +611,7 @@ migração: o Painel usa os resumos que já lê. Tarefas T130 e T131 em
    em espera. O atalho abre a fila correspondente na Inbox. Com uma leitura
    válida e vazia, a interface identifica a fila vazia. Em falha de leitura,
    a própria região informa a indisponibilidade e oferece nova tentativa.
-2. **PNL-02:** Hoje, 7 dias e Mês governam vendido, pedidos, ticket, equipe,
+2. **PNL-02:** Hoje, 7 dias e 30 dias (ADR 105) governam vendido, pedidos, ticket, equipe,
    série e destinos de conferência do Resultado comercial. O servidor resolve as
    datas em São Paulo. A URL conserva o recorte ao voltar, e uma resposta de um
    período anterior não substitui o selecionado. A urgência da fila lê o instante atual.
@@ -626,7 +626,7 @@ migração: o Painel usa os resumos que já lê. Tarefas T130 e T131 em
    Painel ou à rota pedida (LOJ-24). A tarefa T131 fica sem implementação
    ativa até nova decisão.
 5. **PNL-05:** Hoje mostra a composição entre equipe, loja e sem atribuição.
-   Sete dias e Mês mostram série diária com valor, quantidade, seleção por
+   Sete e 30 dias mostram série diária com valor, quantidade, seleção por
    teclado e conferência dos pedidos do dia. Gráfico e tabela de comparação
    usam intervalos completos equivalentes e bases explícitas conforme a ADR 096.
 6. **PNL-06:** O gestor abre em Resultado comercial, com atalho para a urgência

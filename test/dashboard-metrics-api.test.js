@@ -65,7 +65,7 @@ test('MET: service metrics accept civil periods or the seven/thirty-day shorthan
   assert.equal(calls.at(-1).days, 30);
   assert.equal(calls.at(-1).actor.id, SELLER.id);
   assert.equal((await api.inject({ url: SERVICE_URL })).json().days, 7);
-  for (const period of ['hoje', '7dias', 'mes']) {
+  for (const period of ['hoje', '7dias', '30dias', 'mes']) {
     assert.equal(
       (await api.inject({ url: SERVICE_URL + '?period=' + period })).statusCode,
       200,

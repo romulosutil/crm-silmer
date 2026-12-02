@@ -75,14 +75,25 @@ function calendarDay(value) {
 
 /** @param {Date} now @param {unknown} days */
 export function dashboardPeriod(now, days = 7) {
-  if (days === 'hoje' || days === '7dias' || days === 'mes') {
+  if (
+    days === 'hoje' ||
+    days === '7dias' ||
+    days === '30dias' ||
+    days === 'mes'
+  ) {
     const window = summaryPeriod(days, now);
     return {
       from: window.from,
       to: window.to,
       timeZone: window.timeZone,
       days:
-        days === '7dias' ? 7 : days === 'hoje' ? 1 : Number(window.to.slice(8)),
+        days === '7dias'
+          ? 7
+          : days === '30dias'
+            ? 30
+            : days === 'hoje'
+              ? 1
+              : Number(window.to.slice(8)),
       period: days,
     };
   }

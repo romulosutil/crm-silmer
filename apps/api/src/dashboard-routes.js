@@ -13,7 +13,7 @@ export function dashboardWindowQuery(value) {
   if (query.period !== undefined) {
     if (
       typeof query.period !== 'string' ||
-      !['hoje', '7dias', 'mes'].includes(query.period)
+      !['hoje', '7dias', '30dias', 'mes'].includes(query.period)
     )
       throw new DashboardError(400, 'INVALID_FILTER');
     return { period: query.period };

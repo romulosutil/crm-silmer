@@ -21,7 +21,7 @@ const ORDER_SECTIONS = new Set([
   'artwork',
   'size-pricing',
 ]);
-const SUMMARY_PERIODS = new Set(['hoje', '7dias', 'mes']);
+const SUMMARY_PERIODS = new Set(['hoje', '7dias', '30dias', 'mes']);
 const DELIVERY_FILTERS = new Set(['overdue', 'due_soon']);
 
 /**

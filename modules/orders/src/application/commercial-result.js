@@ -13,11 +13,13 @@ export function comparisonRanges(period) {
       partial: true,
     };
   }
-  if (period.key === '7dias') {
+  if (period.key === '7dias' || period.key === '30dias') {
+    // Closed days only: the window minus today, against as many days before.
+    const closed = period.key === '7dias' ? 6 : 29;
     return {
       current: { from: period.from, to: yesterday },
       previous: {
-        from: shiftDay(period.from, -6),
+        from: shiftDay(period.from, -closed),
         to: shiftDay(period.from, -1),
       },
       partial: false,

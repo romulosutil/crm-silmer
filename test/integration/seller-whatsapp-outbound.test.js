@@ -440,6 +440,68 @@ test(
     );
 
     await t.test(
+      'WAP-10 server acceptance survives reordering and remains account-bound',
+      async () => {
+        const id = 'device-server-accepted';
+        const mismatched = {
+          ...a,
+          source: { ...a.source, generation: a.source.generation + 1 },
+        };
+        await assert.rejects(ack(mismatched, id, 'accepted'), {
+          code: 'WHATSAPP_GENERATION_STALE',
+        });
+        await ack(b, id, 'accepted');
+        await service.recordEvent(external(a, id));
+        assert.equal(
+          (await messages(a, id))[0].delivery_status,
+          'outcome_unknown',
+        );
+        const accepted = await ack(a, id, 'accepted');
+        assert.equal(accepted.duplicate, false);
+        assert.equal((await ack(a, id, 'accepted')).duplicate, true);
+        const rows = await messages(a, id);
+        assert.equal(rows.length, 1);
+        assert.equal(rows[0].delivery_status, 'sent');
+        assert.equal(rows[0].status, 'sent');
+        const thread = await reader.get((await conversation(a)).id, {
+          actorId: sellerA,
+        });
+        assert.equal(
+          thread.messages.find(
+            /** @param {any} message */ (message) => message.id === rows[0].id,
+          )?.origin,
+          'device',
+        );
+
+        await ack(a, 'accepted-first', 'accepted');
+        await service.recordEvent(external(a, 'accepted-first'));
+        assert.equal(
+          (await messages(a, 'accepted-first'))[0].delivery_status,
+          'sent',
+        );
+
+        await ack(a, 'failed-first', 'failed');
+        await ack(a, 'failed-first', 'accepted');
+        await service.recordEvent(external(a, 'failed-first'));
+        assert.equal(
+          (await messages(a, 'failed-first'))[0].delivery_status,
+          'failed',
+        );
+
+        await ack(a, id, 'read');
+        await ack(a, id, 'failed');
+        assert.equal((await messages(a, id))[0].delivery_status, 'read');
+        await ack(a, 'read-first', 'read');
+        await service.recordEvent(external(a, 'read-first'));
+        await ack(a, 'read-first', 'accepted');
+        assert.equal(
+          (await messages(a, 'read-first'))[0].delivery_status,
+          'read',
+        );
+      },
+    );
+
+    await t.test(
       'HTTP first, one global ID per account, and an external media gap',
       async () => {
         const command = await prepare(await queue(b), b);

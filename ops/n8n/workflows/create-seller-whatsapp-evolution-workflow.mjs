@@ -29,6 +29,18 @@ export function validateObservedEvolutionEvent(
       const event =
         input?.body && typeof input.body === 'object' ? input.body : input;
       if (
+        event?.event === 'messages.update' &&
+        event.data?.status === 'SERVER_ACK'
+      ) {
+        const checked = general(
+          { ...event, data: { ...event.data, status: 'DELIVERY_ACK' } },
+          origin,
+        );
+        return checked
+          ? { ...checked, event: { ...checked.event, status: 'SERVER_ACK' } }
+          : null;
+      }
+      if (
         event?.event !== 'messages.upsert' ||
         event?.data?.key?.fromMe !== true
       )
@@ -57,6 +69,18 @@ export function convertObservedEvolutionEvent(
   personal = convertPersonalEvolutionEvent,
   general = convertEvolutionEvent,
 ) {
+  if (input.event?.kind === 'ack' && input.event.status === 'SERVER_ACK') {
+    const projected = personal(
+      { ...input, event: { ...input.event, status: 'DELIVERY_ACK' } },
+      mapping,
+      config,
+      general,
+    );
+    return {
+      ...projected,
+      statuses: [{ ...projected.statuses[0], status: 'accepted' }],
+    };
+  }
   if (input.event?.kind !== 'external')
     return personal(input, mapping, config, general);
   if (!input.source) throw new Error('EVOLUTION_SOURCE_MISMATCH');
@@ -138,6 +162,14 @@ export function applyObservedOutbound(workflow, options) {
     `const general=${validateEvolutionEvent.toString()};const personal=${validatePersonalEvolutionEvent.toString()};const validate=${validateObservedEvolutionEvent.toString()};return $input.all().map((item,index)=>{const checked=validate(item.json,${config},personal,general);return checked?{json:checked,pairedItem:{item:index}}:null;}).filter(Boolean);`;
   find(CONVERT).parameters.jsCode =
     `const general=${convertEvolutionEvent.toString()};const personal=${convertPersonalEvolutionEvent.toString()};const convert=${convertObservedEvolutionEvent.toString()};const input=$('${VALIDATE}').item.json;return {json:convert(input,input.needs_lid?$json:null,${config},personal,general)};`;
+  const status = find('Preparar status de entrega (MVP)');
+  const allowedStatuses = "'sent', 'delivered', 'read', 'failed'";
+  if (!status.parameters.jsCode.includes(allowedStatuses))
+    throw new Error('EVOLUTION_STATUS_NODE_SHAPE_CHANGED');
+  status.parameters.jsCode = status.parameters.jsCode.replace(
+    allowedStatuses,
+    allowedStatuses + ", 'accepted'",
+  );
   const normalize = find(NORMALIZE);
   // In per-item mode n8n skips null; an array fails validation and can
   // stop execution before the sibling branch records a device message.

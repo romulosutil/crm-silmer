@@ -3899,6 +3899,13 @@ onBeforeUnmount(() => {
                 <small v-if="message.deliveryMode === 'dev'"
                   >DEV: envio simulado</small
                 >
+                <small
+                  v-if="
+                    message.origin === 'device' &&
+                    message.deliveryStatus === 'sent'
+                  "
+                  >Aceita pelo servidor</small
+                >
                 <MessageDeliveryNotice
                   :message="message"
                   :checking="Boolean(deliveryCheckingId)"

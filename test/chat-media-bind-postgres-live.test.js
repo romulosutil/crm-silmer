@@ -1616,6 +1616,33 @@ if (connectionString) {
       assert.deepEqual(await f.state(), before);
       assert.deepEqual(await f.evidence(), evidence);
     });
+  test('OPS-INBOX-SEND-15: a late confirmation closes queue uncertainty even when delivery fails', async () => {
+    const f = await sendForReconciliation('text');
+    assert.equal(await f.timeout(), true);
+    const original = await f.evidence();
+    await f.confirm();
+    const failure = f.event('late-provider-failure', {
+      event_type: 'message.failed',
+      external_message_id: 'synthetic-provider-message',
+    });
+    delete failure.message;
+    delete failure.command_id;
+    await f.integration.recordEvent(failure);
+    assert.deepEqual(await f.poll(), []);
+    const state = await f.state();
+    assert.equal(state.job.status, 'completed');
+    assert.equal(state.reconciliation.status, 'resolved');
+    assert.equal(
+      (
+        await pool.query('SELECT status FROM crm.messages WHERE id=$1', [
+          f.sent.id,
+        ])
+      ).rows[0].status,
+      'failed',
+    );
+    assert.deepEqual((await f.evidence()).attempts, original.attempts);
+  });
+
   test('OPS-INBOX-ACK-02: reconciliation preserves an already closed item', async () => {
     const f = await sendForReconciliation();
     await f.timeout();

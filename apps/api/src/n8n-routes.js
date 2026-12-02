@@ -9,6 +9,7 @@ const N8N_SCHEMA_VERSION = '1.0';
 const EVENT_ACTIONS = Object.freeze({
   'order.assistance.observed': 'integration.n8n.event.create',
   'handoff.requested': 'handoff.create',
+  'message.accepted': 'integration.n8n.event.create',
   'message.delivered': 'integration.n8n.event.create',
   'message.external.sent': 'integration.n8n.event.create',
   'message.failed': 'integration.n8n.event.create',

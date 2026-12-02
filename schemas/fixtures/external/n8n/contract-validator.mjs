@@ -390,6 +390,17 @@ export function validateEvent(payload, contract, options = {}) {
       nonEmpty(payload.handoff.notice.text, 'INVALID_HANDOFF_NOTICE');
     }
   }
+  if (
+    payload.event_type === 'message.accepted' &&
+    (!payload.source ||
+      !payload.external_message_id ||
+      (payload.conversation_id !== null &&
+        payload.conversation_id !== undefined) ||
+      payload.command_id !== undefined)
+  )
+    throw new Error(
+      'message.accepted requires a personal source and external message identifier',
+    );
   if (payload.event_type === 'message.sent') {
     nonEmpty(payload.command_id, 'INVALID_MESSAGE_STATUS');
     nonEmpty(payload.external_message_id, 'INVALID_MESSAGE_STATUS');

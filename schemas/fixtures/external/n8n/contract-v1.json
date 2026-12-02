@@ -38,6 +38,7 @@
     "message.send.requested",
     "message.send.unknown",
     "message.sent",
+    "message.accepted",
     "message.delivered",
     "message.read",
     "message.failed",

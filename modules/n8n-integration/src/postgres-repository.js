@@ -1280,9 +1280,7 @@ export class PostgresN8nIntegrationRepository {
       const personalDelivery = Boolean(
         input.source &&
         !input.commandId &&
-        ['message.delivered', 'message.read', 'message.failed'].includes(
-          input.eventType,
-        ),
+        DELIVERY_RECEIPTS.has(input.eventType),
       );
       if (
         input.source &&
@@ -1342,12 +1340,8 @@ export class PostgresN8nIntegrationRepository {
         personal &&
         (personal.pending ||
           input.briefingPatch ||
-          ![
-            'message.delivered',
-            'message.read',
-            'message.failed',
-            'message.transcribed',
-          ].includes(input.eventType))
+          (!DELIVERY_RECEIPTS.has(input.eventType) &&
+            input.eventType !== 'message.transcribed'))
       )
         throw new N8nForbiddenError();
       await advisoryLock(client, `n8n-event:${input.technical.idempotencyKey}`);
@@ -1665,11 +1659,7 @@ export class PostgresN8nIntegrationRepository {
           const delivery = await applyPendingDelivery(client, eventInput);
           if (delivery) outcome.deliveryStatus = delivery.status;
         }
-      } else if (
-        ['message.delivered', 'message.read', 'message.failed'].includes(
-          eventInput.eventType,
-        )
-      ) {
+      } else if (DELIVERY_RECEIPTS.has(eventInput.eventType)) {
         const delivery = await updateDeliveryStatus(client, eventInput);
         messageId = delivery.externalOnly ? null : delivery.messageId;
         outcome.deliveryStatus = delivery.status;
@@ -3355,6 +3345,13 @@ async function recordPendingDelivery(client, runtime, input) {
   };
 }
 
+const DELIVERY_RECEIPTS = new Map([
+  ['message.accepted', 'sent'],
+  ['message.delivered', 'delivered'],
+  ['message.failed', 'failed'],
+  ['message.read', 'read'],
+]);
+
 /** @param {Queryable} client @param {any} input */
 async function applyPendingDelivery(client, input) {
   const receipt = (
@@ -3363,13 +3360,16 @@ async function applyPendingDelivery(client, input) {
      FROM crm.n8n_events WHERE conversation_id IS NULL AND outcome ? 'pendingExternalId'
       AND outcome->>'pendingExternalId'=$1 AND outcome->'source'->>'accountId'=$2
       AND outcome->'source'->>'bindingId'=$3 AND outcome->'source'->>'generation'=$4
-     ORDER BY CASE event_type WHEN 'message.read' THEN 3 WHEN 'message.delivered' THEN 2 ELSE 1 END DESC,
+      AND outcome->'source'->>'lineId'=$5
+     ORDER BY CASE event_type WHEN 'message.read' THEN 4 WHEN 'message.delivered' THEN 3
+                              WHEN 'message.failed' THEN 2 ELSE 1 END DESC,
       occurred_at ASC,id ASC LIMIT 1`,
       [
         input.externalMessageId,
         input.source.accountId,
         input.source.bindingId,
         String(input.source.generation),
+        input.source.lineId,
       ],
     )
   ).rows[0];
@@ -3933,17 +3933,25 @@ async function updateDeliveryStatus(client, input) {
     ).rows[0];
     if (!known) throw new N8nForbiddenError();
   }
-  const requested = /** @type {Record<string, string>} */ ({
-    'message.delivered': 'delivered',
-    'message.failed': 'failed',
-    'message.read': 'read',
-  })[input.eventType];
+  const requested = DELIVERY_RECEIPTS.get(input.eventType);
+  if (!requested) throw new N8nValidationError('Invalid delivery receipt');
+  const current = message.delivery_status;
+  if (
+    input.eventType === 'message.accepted' &&
+    (!externalOnly || current !== 'outcome_unknown')
+  ) {
+    return {
+      changed: false,
+      externalOnly,
+      messageId: message.id,
+      status: current,
+    };
+  }
   const rank = /** @type {Record<string, number>} */ ({
     sent: 1,
     delivered: 2,
     read: 3,
   });
-  const current = message.delivery_status;
   const changed =
     requested === 'failed'
       ? current === null || current === 'sent' || current === 'outcome_unknown'
@@ -3959,7 +3967,7 @@ async function updateDeliveryStatus(client, input) {
        SET delivery_status = $2, delivery_status_at = $3,
            status = CASE
              WHEN $2 = 'failed' THEN 'failed'
-             WHEN $2 IN ('delivered', 'read') THEN 'sent'
+             WHEN $2 IN ('sent', 'delivered', 'read') THEN 'sent'
              ELSE status END,
            delivery_failure_code = $4
        WHERE id = $1`,

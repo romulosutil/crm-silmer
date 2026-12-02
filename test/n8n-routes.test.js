@@ -141,6 +141,37 @@ test('n8n inbound route authenticates the technical envelope and forwards the DT
   });
 });
 
+test('WAP-10 server receipt uses the authenticated integration event route', async (t) => {
+  const { api, calls, authorizedActions } = harness();
+  t.after(() => api.close());
+  const response = await api.inject({
+    method: 'POST',
+    url: '/api/v1/integrations/n8n/events',
+    headers: {
+      ...technicalHeaders,
+      'x-silmer-workflow-key': 'seller-whatsapp-inbound',
+      'x-silmer-workflow-version': '1.0',
+    },
+    payload: {
+      schema_version: '1.0',
+      event_type: 'message.accepted',
+      event_id: 'synthetic:server-ack',
+      external_message_id: 'synthetic-message',
+      occurred_at: '2026-09-07T12:00:00.000Z',
+      source: {
+        bindingId: '10000000-0000-4000-8000-000000000004',
+        lineId: '10000000-0000-4000-8000-000000000005',
+        accountId: '10000000-0000-4000-8000-000000000006',
+        generation: 1,
+      },
+    },
+  });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(authorizedActions, ['integration.n8n.event.create']);
+  assert.equal(calls[0].method, 'recordEvent');
+  assert.equal(calls[0].input.event_type, 'message.accepted');
+});
+
 test('n8n boundary rejects a missing technical header as problem+json without echoing input', async (t) => {
   const { api, calls } = harness();
   t.after(() => api.close());

@@ -371,8 +371,14 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const SOURCE_KEYS = ['accountId', 'bindingId', 'generation', 'lineId'];
 const MESSAGE_EVENTS = new Set(['messages.upsert', 'messages.update']);
 const EVENTS = new Set(['connection.update', ...MESSAGE_EVENTS]);
-// Mirrors validateEvolutionEvent: SERVER_ACK is represented by the HTTP result.
-const RECEIPTS = new Set(['ERROR', 'DELIVERY_ACK', 'READ', 'PLAYED']);
+// Matches the personal workflow receipt allowlist.
+const RECEIPTS = new Set([
+  'ERROR',
+  'SERVER_ACK',
+  'DELIVERY_ACK',
+  'READ',
+  'PLAYED',
+]);
 const UNUSED_CHAT = /@(?:g\.us|broadcast|newsletter)$/;
 const RECOVERY_REASONS = new Set([408, 428, 503]);
 const RECOVERY_DELAYS_MS = [0, 1000, 3000];

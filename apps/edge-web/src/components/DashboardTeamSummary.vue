@@ -49,7 +49,7 @@ const activeReads = computed(() =>
   props.sellerId ? reads : reads.slice(0, 3),
 );
 // ADR 105: the same period key as the commercial result, so both read the
-// same São Paulo window.
+// same São Paulo days.
 const query = computed(() => 'period=' + encodeURIComponent(props.period));
 const periodLabel = computed(
   () => PERIODS.find((p) => p.key === props.period)?.label ?? '30 dias',

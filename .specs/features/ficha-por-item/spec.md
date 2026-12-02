@@ -57,8 +57,14 @@ FPI-08 e "Anotações" e divisão em metades de FPI-11). A v9 está selecionada 
   retorna 400. O PDF sem parâmetro usa o template aprovado.
 - **FPI-15.** Quando o layout de impressão for escolhido, a ficha deve usar A4
   paisagem com cabeçalho do pedido, especificações e uma linha para cada
-  tamanho com quantidade e espaço de conferência. A grade deve mostrar o
-  número uma vez por item, mesmo quando ele tem vários tamanhos. O PDF
+  tamanho com quantidade e espaço de conferência. O cabeçalho traz Cliente,
+  Nome do pedido, Vendedor, Pedido em, **Previsão de entrega** e
+  **Aplicação** na mesma linha, as duas últimas em destaque (quadro e tipo
+  maior); itens com aplicações diferentes aparecem agrupados ("Silk (itens 1,
+  3) · Sublimação (item 2)"). A grade tem as colunas Modelo, Cor e Malha
+  separadas: a cor não se repete no Modelo e a coluna Malha mostra só a malha.
+  A grade deve mostrar o número uma vez por item, mesmo quando ele tem vários
+  tamanhos. O PDF
   também deve trazer o total calculado, as observações
   uma vez e uma linha de sete campos de produção à mão por pedido. A grade deve repetir seu
   cabeçalho nas continuações. O conteúdo de fábrica e seus bloqueios seguem

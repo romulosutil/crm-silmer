@@ -1,4 +1,4 @@
-/* global document */
+/* global document, getComputedStyle */
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
@@ -187,4 +187,67 @@ test('FPI-15: approved artwork follows the single production row on the same she
     page.locator('.art-continuation').getByRole('img'),
   ).toHaveAccessibleName('Página 2 da arte final do pedido');
   expect(await printedPages(page)).toBe(2);
+});
+
+test('FPI-15: colour has its own column and the technique joins the order header, emphasised with the delivery forecast', async ({
+  page,
+}) => {
+  const order = structuredClone(modernSample);
+  order.ficha.items = order.ficha.items.slice(0, 3);
+  order.ficha.serviceData = {};
+  await open(page, order);
+  const sizes = page.getByRole('table', {
+    name: 'Itens, especificações e grade',
+  });
+  await expect(sizes.locator('thead tr').nth(1).locator('th')).toHaveText([
+    'Item',
+    'Modelo',
+    'Cor',
+    'Malha',
+    'Frente',
+    'Costas',
+    'Manga dir.',
+    'Manga esq.',
+    'Gola e viés',
+    'Tam.',
+    'Qtd.',
+    'Conferido',
+  ]);
+  const first = sizes.locator('.item-start').first().locator('td');
+  await expect(first.nth(0)).not.toContainText('Cor');
+  await expect(first.nth(0)).toContainText(order.ficha.items[0].estampa);
+  await expect(first.nth(1)).toHaveText('Azul-marinho');
+  await expect(first.nth(2)).toHaveText('Dry fit');
+  await expect(sizes).not.toContainText('Aplicação');
+
+  const header = page.locator('header .details');
+  await expect(header.locator('dt')).toHaveText([
+    'Cliente',
+    'Nome do pedido',
+    'Vendedor',
+    'Pedido em',
+    'Previsão de entrega',
+    'Aplicação',
+  ]);
+  const key = header.locator('.key');
+  await expect(key.locator('dt')).toHaveText([
+    'Previsão de entrega',
+    'Aplicação',
+  ]);
+  await expect(key.last().locator('dd')).toHaveText(
+    'Silk (itens 1, 3) · Sublimação (item 2)',
+  );
+  const sizesOf = (/** @type {string} */ selector) =>
+    header
+      .locator(selector)
+      .first()
+      .evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
+  expect(await sizesOf('.key dd')).toBeGreaterThan(await sizesOf('dd'));
+
+  order.ficha.items = order.ficha.items.map((/** @type {any} */ item) => ({
+    ...item,
+    tipo_servico: 'Silk',
+  }));
+  await open(page, order);
+  await expect(page.locator('header .key dd').last()).toHaveText('Silk');
 });

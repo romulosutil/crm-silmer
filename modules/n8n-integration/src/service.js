@@ -47,6 +47,7 @@ export const BRIEFING_PATCH_FIELDS = new Set([
   'notes',
   'numbers',
   'order_name',
+  'pending_commercial_questions',
   'pickup_location',
   'product_model',
   'product_type',
@@ -794,6 +795,25 @@ function normalizeBriefingPatch(value) {
     if (!BRIEFING_PATCH_FIELDS.has(key)) {
       throw new N8nValidationError(`briefing_patch.${key} is not allowed`);
     }
+  }
+  const questions = /** @type {Record<string, unknown>} */ (patch)
+    .pending_commercial_questions;
+  if (
+    questions !== undefined &&
+    (!Array.isArray(questions) ||
+      questions.length < 1 ||
+      questions.length > 15 ||
+      questions.some(
+        (question) =>
+          typeof question !== 'string' ||
+          !question.trim() ||
+          question.length > 100 ||
+          /[\r\n]/u.test(question),
+      ))
+  ) {
+    throw new N8nValidationError(
+      'briefing_patch.pending_commercial_questions is invalid',
+    );
   }
   return patch;
 }

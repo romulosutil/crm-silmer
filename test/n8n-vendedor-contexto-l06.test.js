@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
 
+import { handoffSummaryLines } from '../apps/edge-web/src/lib/handoff-summary.js';
+
 // VND-L06 / AGT-01..05/08. Fictional situations reconstructed from behavioral
 // patterns, with no copied customer/seller identities, amounts or transcripts.
 // Explicit model outputs make these workflow regressions, not model training
@@ -84,6 +86,132 @@ function decide(text, inbound = {}, output = {}) {
     { 'Montar contexto da IA (MVP)': ctx },
   );
 }
+
+test('VND-L08 carries separate price and deadline questions into a complete handoff', () => {
+  const question = decide('Qual o valor e o prazo para 18 peças?', {
+    pending_commercial_questions_supported: true,
+  });
+  const questions = [
+    'Qual o valor para 18 peças?',
+    'Qual o prazo para 18 peças?',
+  ];
+  assert.equal(question.handoff_required, false);
+  assert.deepEqual(
+    question.briefing_patch.pending_commercial_questions,
+    questions,
+  );
+
+  const colorsQuestion = 'Quais cores estão disponíveis?';
+  const { pending_commercial_questions: saved, ...briefing } =
+    question.briefing_patch;
+  const next = decide(colorsQuestion, {
+    pending_commercial_questions_supported: true,
+    pending_commercial_questions: saved,
+    briefing,
+    recent_messages: [],
+  });
+  assert.equal(next.handoff_required, false);
+  assert.doesNotMatch(
+    next.prompt,
+    /pending_commercial_questions|valor para 18/,
+  );
+  assert.deepEqual(next.briefing_patch.pending_commercial_questions, [
+    ...questions,
+    colorsQuestion,
+  ]);
+
+  const { pending_commercial_questions: carried, ...nextBriefing } =
+    next.briefing_patch;
+  const complete = decide(
+    '15/12/2026',
+    {
+      pending_commercial_questions_supported: true,
+      pending_commercial_questions: carried,
+      briefing: {
+        ...nextBriefing,
+        customer_name: 'Pessoa teste',
+        product_type: 'camisetas',
+        product_model: 'camiseta comum',
+        colors: 'verde',
+        quantity: 18,
+        fabrics: 'algodão',
+        artwork_locations: 'frente',
+        artwork_status: 'cliente envia a arte',
+        next_required_field: 'needed_by',
+      },
+      recent_messages: [],
+    },
+    { briefing_patch: { needed_by: '15/12/2026' } },
+  );
+  assert.equal(complete.trigger, 'briefing_complete');
+  assert.equal(complete.ficha_filled, complete.ficha_total);
+  assert.deepEqual(
+    handoffSummaryLines(complete.reasoning).find(
+      (line) => line.key === 'pending-commercial-questions',
+    )?.items,
+    [...questions, colorsQuestion],
+  );
+});
+
+test('VND-L08 separates commercial topics asked in the same sentence', () => {
+  const turn = decide('Qual o frete, o valor e o prazo para 18 peças?', {
+    pending_commercial_questions_supported: true,
+  });
+  assert.deepEqual(turn.briefing_patch.pending_commercial_questions, [
+    'Qual o frete para 18 peças?',
+    'Qual o valor para 18 peças?',
+    'Qual o prazo para 18 peças?',
+  ]);
+});
+
+test('VND-L08 recovers a pending question from history without requiring a new CRM', () => {
+  const transfer = decide(
+    'E vocês trabalham com bordado? Qual o pedido mínimo?',
+    {
+      recent_messages: [
+        { sender_type: 'customer', text: 'Vocês oferecem retirada?' },
+        { sender_type: 'human', text: 'Essa dúvida está resolvida.' },
+        { sender_type: 'customer', text: 'Qual o prazo de produção?' },
+        { sender_type: 'ai', text: 'Vou anotar para o vendedor confirmar.' },
+        { sender_type: 'customer', text: 'E qual o prazo de produção?' },
+      ],
+    },
+  );
+  assert.ok(transfer.handoff_required);
+  assert.equal(
+    transfer.briefing_patch?.pending_commercial_questions,
+    undefined,
+  );
+  assert.deepEqual(
+    handoffSummaryLines(transfer.reasoning).find(
+      (line) => line.key === 'pending-commercial-questions',
+    )?.items,
+    [
+      'Qual o prazo de produção?',
+      'E vocês trabalham com bordado?',
+      'Qual o pedido mínimo?',
+    ],
+  );
+});
+
+test('VND-L08 omits greetings and model-invented questions from the handoff', () => {
+  const transfer = decide(
+    'Tudo bem? Posso falar com uma pessoa?',
+    {
+      pending_commercial_questions_supported: true,
+    },
+    {
+      briefing_patch: {
+        pending_commercial_questions: ['Qual o valor fictício?'],
+      },
+    },
+  );
+  assert.equal(
+    transfer.briefing_patch?.pending_commercial_questions,
+    undefined,
+  );
+  assert.doesNotMatch(transfer.reasoning, /Pendências comerciais/);
+});
 
 // VND-L07: use the same generated context and decision nodes as the continuity cases.
 for (const text of [

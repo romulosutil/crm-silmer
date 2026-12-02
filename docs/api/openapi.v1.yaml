@@ -6220,6 +6220,13 @@ components:
         mode: { $ref: '#/components/schemas/N8nMode' }
         recent_messages: { type: array, items: { type: object } }
         briefing_version: { type: integer, minimum: 0 }
+        pending_commercial_questions_supported:
+          type: boolean
+          description: Autoriza o workflow a persistir perguntas comerciais no briefing cifrado.
+        pending_commercial_questions:
+          type: array
+          items: { type: string }
+          description: Contexto da transferência no modo IA, separado do briefing fornecido ao modelo.
         briefing:
           type: object
           additionalProperties: true
@@ -6246,6 +6253,7 @@ components:
               position: { type: integer }
               briefing_version: { type: integer, minimum: 0 }
               briefing: { type: object, additionalProperties: true }
+              pending_commercial_questions: { type: array, items: { type: string } }
         source_subject_ids:
           type: array
           items: { type: string }
@@ -6395,6 +6403,16 @@ components:
             notes: {}
             numbers: {}
             order_name: {}
+            pending_commercial_questions:
+              type: array
+              minItems: 1
+              maxItems: 15
+              description: Contexto interno da transferência, separado dos dados do Pedido.
+              items:
+                type: string
+                minLength: 1
+                maxLength: 100
+                pattern: '^[^\r\n]*\S[^\r\n]*$'
             pickup_location: {}
             product_model: {}
             product_type: {}

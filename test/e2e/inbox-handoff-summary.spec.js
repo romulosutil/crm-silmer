@@ -325,6 +325,47 @@ test('VND-L07: an accepted handoff identifies the original request as historical
   await expect(page.getByText(/^A responder:/)).toHaveCount(0);
 });
 
+test('VND-L08: a complete briefing keeps each commercial question visible', async ({
+  page,
+}) => {
+  const questions = [
+    'Qual o valor para 18 peças?',
+    'Qual o prazo para 18 peças?',
+    'Vocês trabalham com bordado?',
+  ];
+  await setup(page, {
+    summary:
+      'Motivo: Pré-ficha completa.\nPendências comerciais: ' +
+      JSON.stringify(questions) +
+      '\nFicha: 9 de 9 (100%).',
+  });
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/inbox/conversation-1');
+  const toggle = page.getByRole('button', {
+    name: 'Resumo da transferência · A responder',
+  });
+  const pending = page.getByRole('list', { name: 'A responder' });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(pending.getByRole('listitem')).toHaveText(questions);
+  expect(
+    await page.evaluate(() => globalThis.document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  await toggle.focus();
+  await toggle.press('Enter');
+  const details = page.getByRole('region', { name: /Resumo da transferência/ });
+  await expect(
+    details.getByText('Dados coletados: 9 de 9 (100%).'),
+  ).toBeVisible();
+  await expect(details.getByText(questions[2], { exact: true })).toBeVisible();
+  await toggle.press('Space');
+  await expect(toggle).toBeFocused();
+  await expect(pending.getByRole('listitem')).toHaveText(questions);
+  expect(
+    (await new AxeBuilder({ page }).include('.handoff-summary').analyze())
+      .violations,
+  ).toEqual([]);
+});
+
 test('leaves the summary out when the reader may not read handoffs', async ({
   page,
 }) => {

@@ -1065,6 +1065,15 @@ AGT-03, INB-01 e PCX-16f. Continuação da VND-L07 na interface do vendedor.
 - Aplicar a preferência e a largura do menu compartilhado na Caixa, com acesso por teclado e espaço próprio para a fila e o chat. Manter a navegação inferior no celular.
 - Verificar as duas rotas, a expansão manual e o resumo com e sem permissão, usando conversas fictícias nas regressões locais.
 
+## VND-L08 — Perguntas comerciais em aberto
+
+AGT-01, AGT-03 e AGT-05. O workflow guarda até 15 perguntas comerciais
+distintas, de até 100 caracteres cada, no briefing cifrado da conversa ou do
+Assunto. A Inbox mostra cada pergunta em “A responder”, inclusive com
+pré-ficha completa. A transferência aceita mostra a lista com o rótulo
+“Na transferência”. A primeira pergunta de preço continua sob a ADR 051.
+Os testes usam conversas fictícias.
+
 ## VND-L07 — Espera, preço e opções de orçamento (20/11/2026)
 
 AGT-01–05/08/10 e ORC-03/05/07. [Análise, exemplos fictícios e critérios de acompanhamento](../../../docs/integrations/n8n/revisao-2026-11-20.md).

@@ -2344,6 +2344,8 @@ export class PostgresN8nIntegrationRepository {
         order_opening_policy: 'human_confirmation',
         order_assistance: { enabled: false },
       };
+    const mode = conversationMode(conversation);
+    const includePendingQuestions = mode === 'ai_active';
     const subjects = (
       await client.query(
         `SELECT subject.id, subject.order_id, orders.number AS order_number,
@@ -2368,12 +2370,15 @@ export class PostgresN8nIntegrationRepository {
       selected_source: row.selected_source,
       position: row.position,
       briefing_version: Number(row.version ?? 0),
-      briefing: this.#readSubjectBriefing({
-        id: row.id,
-        briefing_version: row.version ?? 0,
-        briefing_envelope: row.envelope,
-        legacy_conversation_id: row.legacy_conversation_id,
-      }),
+      ...this.#inboundBriefing(
+        this.#readSubjectBriefing({
+          id: row.id,
+          briefing_version: row.version ?? 0,
+          briefing_envelope: row.envelope,
+          legacy_conversation_id: row.legacy_conversation_id,
+        }),
+        includePendingQuestions,
+      ),
     }));
     const sourceLinks = await client.query(
       `SELECT link.subject_id FROM crm.message_subject_links AS link
@@ -2434,13 +2439,17 @@ export class PostgresN8nIntegrationRepository {
             order_assistance: { enabled: true },
           }
         : {}),
-      briefing: this.#readBriefing(conversation),
+      ...this.#inboundBriefing(
+        this.#readBriefing(conversation),
+        includePendingQuestions,
+      ),
       briefing_version: Number(conversation.briefing_version),
+      pending_commercial_questions_supported: true,
       contact_id: conversation.current_contact_id,
       conversation_id: conversation.id,
       conversation_version: Number(conversation.version),
       duplicate,
-      mode: conversationMode(conversation),
+      mode,
       recent_messages: await this.#recentMessages(client, conversation.id),
       source_revision: Number(conversation.inbound_revision),
       source_subject_ids: sourceLinks.rows.map((row) => row.subject_id),
@@ -2529,6 +2538,21 @@ export class PostgresN8nIntegrationRepository {
       `n8n-briefing:${conversation.id}:${conversation.briefing_version}`,
       this.envelopeKey,
     );
+  }
+
+  /**
+   * Keeps transfer questions outside the briefing serialized by model prompts.
+   * @param {Record<string, unknown>} snapshot
+   * @param {boolean} includePendingQuestions
+   */
+  #inboundBriefing(snapshot, includePendingQuestions) {
+    const { pending_commercial_questions, ...briefing } = snapshot;
+    return {
+      briefing,
+      ...(includePendingQuestions && Array.isArray(pending_commercial_questions)
+        ? { pending_commercial_questions }
+        : {}),
+    };
   }
 
   /** @param {{id: string, briefing_version: number, briefing_envelope: any, legacy_conversation_id?: string|null}} subject */

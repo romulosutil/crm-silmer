@@ -33,7 +33,15 @@ const expanded = ref(false);
 let controller;
 
 const lines = computed(() => handoffSummaryLines(summary.value));
+const pendingQuestions = computed(
+  () =>
+    lines.value.find((line) => line.key === 'pending-commercial-questions')
+      ?.items ?? [],
+);
 const pendingReply = computed(() => handoffPendingReply(lines.value));
+const pendingLabel = computed(() =>
+  props.handoff?.status === 'pending' ? 'A responder' : 'Na transferência',
+);
 const collected = computed(
   () => lines.value.find((line) => line.label === 'Ficha')?.text ?? '',
 );
@@ -41,10 +49,9 @@ const warnings = computed(() =>
   lines.value.filter((line) => line.tone === 'warning'),
 );
 const title = computed(() => {
+  if (pendingQuestions.value.length) return pendingLabel.value;
   if (pendingReply.value) {
-    const label =
-      props.handoff?.status === 'pending' ? 'A responder' : 'Na transferência';
-    return label + ': ' + pendingReply.value;
+    return pendingLabel.value + ': ' + pendingReply.value;
   }
   if (collected.value) return 'Dados coletados · ' + collected.value;
   return 'Resumo da transferência';
@@ -136,7 +143,7 @@ onBeforeUnmount(() => controller?.abort());
         type="button"
         class="quiet"
         :aria-label="
-          pendingReply || collected
+          pendingQuestions.length || pendingReply || collected
             ? `Resumo da transferência · ${title}`
             : 'Resumo da transferência'
         "
@@ -145,12 +152,24 @@ onBeforeUnmount(() => controller?.abort());
         @click="expanded = !expanded"
       >
         <AppIcon name="transfer" class="handoff-summary-icon" />
-        <span :class="{ 'handoff-pending-reply': pendingReply }">{{
-          title
-        }}</span>
+        <span
+          :class="{
+            'handoff-pending-reply': pendingQuestions.length || pendingReply,
+          }"
+          >{{ title }}</span
+        >
         <AppIcon name="chevron-down" />
       </button>
     </h3>
+    <ul
+      v-if="!expanded && pendingQuestions.length"
+      class="handoff-summary-questions handoff-summary-pending"
+      :aria-label="pendingLabel"
+    >
+      <li v-for="(question, index) in pendingQuestions" :key="index">
+        {{ question }}
+      </li>
+    </ul>
     <div
       v-if="!expanded && (preferredSeller || warnings.length || error)"
       class="handoff-summary-preview"

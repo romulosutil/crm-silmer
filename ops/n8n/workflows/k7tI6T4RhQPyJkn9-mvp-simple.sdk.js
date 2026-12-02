@@ -11,9 +11,9 @@ import {
 } from '@n8n/workflow-sdk';
 
 const WORKFLOW_KEY = 'k7tI6T4RhQPyJkn9';
-// VND-L07: mvp-simple-25 (>= 15, so the CRM requires the subject-v1 contract;
+// VND-L08: mvp-simple-26 (>= 15, so the CRM requires the subject-v1 contract;
 // modules/n8n-integration/src/service.js requiresSubjectContract).
-const WORKFLOW_VERSION = 'mvp-simple-25';
+const WORKFLOW_VERSION = 'mvp-simple-26';
 
 // The agent's model (ADR 021). The turn telemetry (AGENTE-OBS-01) reports it.
 const MODEL_ID = 'gpt-5.6-luna';
@@ -815,6 +815,59 @@ const DECISION_GUARD_PREFIX =
 // customer's text, name or phone. Built only for a turn the context node
 // started (turn_started_at present, even when null); an older caller sends
 // no `turn`, which the CRM keeps optional.
+// VND-L08: deterministic extraction from customer messages. The pending
+// questions are conversation context, never fields to project onto the order.
+const PENDING_COMMERCIAL_QUESTIONS_RULE = String.raw`const commercialQuestions = (text) => {
+  const clean = String(text ?? '').normalize('NFC')
+    .replace(/https?:\/\/\S+|www\.\S+/gi, ' ')
+    .replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, ' ')
+    .replace(/(?:\+?\d{1,3}[- .]?)?(?:\(\d{2}\)[- .]?|\d{2}[- .])?\d{4,5}[- .]?\d{4}\b/g, ' ');
+  return clean.split(/(?<=[?!.])\s+|\n+|\s+e\s+(?=(?:qual|quais|quanto|quantos|quantas|como|voc[eê]s|vcs|fazem|tem|entregam)\b)/i)
+    .map((part) => part.trim().replace(/^[\s¿?•]+/, '').replace(/\s+/g, ' '))
+    .filter((part) => {
+      const words = fold(part);
+      if (!words || /^(?:oi|ola|bom dia|boa tarde|boa noite|tudo bem|como vai|ok)[?!. ]*$/.test(words)) return false;
+      if (/^(?:eu )?(?:nao preciso saber|nao quero saber|ja sei|ja ficou esclarecido)\b/.test(words)) return false;
+      const leadingQuestion = /^(?:(?:e|mas) )?(?:qual|quais|quanto|quantos|quantas|quero saber|gostaria de saber|como funciona|como faco)\b/.test(words);
+      const direct = /^(?:(?:e|mas) )?(?:(?:voces|vcs|vc|voce) )?(?:tem|faz|fazem|entregam|estampam|estampa|da tempo|fica pront[oa]|consegue(?:m)? (?:entregar|produzir|estampar|aplicar)|aceitam?|parcelam)\b/.test(words);
+      const explicit = leadingQuestion || direct || /\?$/.test(part);
+      return explicit && (
+        asksCapability(words) || minimumQuestion(words) || partnership(words) || direct
+        || /\b(?:precos?|valor(?:es)?|custo[s]?|orcamentos?|quanto (?:fica|ficaria|sai|seria|custa|e|eh)|(?:fica|sai|custa) quanto|frete|entrega|retirada|prazo|tempo de producao|quantos dias|fica pront[oa]|parcel\w*|pagamento|pix|boleto|cartao|uv|tamanhos?|medidas?|tecidos?|cores?|modelos?|disponi\w*|em estoque|estampa\w*|bord\w*|cria\w* (?:a |uma )?(?:arte|logo)|fazem|faz|produz\w*)\b/.test(words)
+      );
+    })
+    .flatMap((part) => {
+      const question = /^qual (?:é )?([^?]+)\??$/i.exec(part);
+      if (!question) return [part];
+      const clauses = question[1].split(/\s*,\s*|\s+e\s+/i).map((clause) =>
+        /^(?:[oa] )?(preço|valor|custo|prazo|frete|mínimo|quantidade mínima|pedido mínimo|forma de pagamento)\b(.*)$/i.exec(clause),
+      );
+      if (clauses.length < 2 || clauses.some((clause) => !clause)) return [part];
+      const sharedDetail = /^\s+(?:para|pra)\b.*$/i.exec(clauses.at(-1)[2])?.[0] ?? '';
+      return clauses.map(([, topic, detail]) => {
+        const article = /^(?:quantidade|forma)/i.test(topic) ? 'a' : 'o';
+        return 'Qual ' + article + ' ' + topic + (detail || sharedDetail) + '?';
+      });
+    })
+    .map((part) => {
+      const singleLine = part.replace(/[\p{Cc}\\]/gu, ' ').replace(/"/g, '”');
+      return singleLine.length > 100 ? singleLine.slice(0, 97).trimEnd() + '...' : singleLine;
+    });
+};
+const openCommercialQuestions = (previous, history, text, actions) => {
+  const lastHumanReply = history.findLastIndex((message) => message.sender_type === 'human');
+  const saved = Array.isArray(previous) ? previous
+    : history.slice(lastHumanReply + 1)
+      .filter((message) => message.sender_type === 'customer')
+      .flatMap((message) => commercialQuestions(message.text));
+  const unique = new Map();
+  for (const question of [...saved, ...commercialQuestions(text), ...actions]) {
+    const key = fold(question).replace(/[.!?,;:]+/g, '').replace(/^(?:e|mas) /, '').trim();
+    if (key && !unique.has(key)) unique.set(key, question);
+  }
+  return [...unique.values()].slice(0, 15);
+};`;
+
 const TURN_RULE = String.raw`const ANSWER_STATUSES = ['answered', 'unclear', 'undecided', 'question', 'deferred', 'other', 'none'];
 const MEDIA_KINDS = ['text', 'image', 'audio', 'sticker'];
 const turnTelemetry = (d, trigger) => {
@@ -1700,6 +1753,9 @@ return { json: {
   site_contact_name: siteName,
   briefing,
   recent_messages: recentMessages,
+  pending_commercial_questions_supported: inbound.pending_commercial_questions_supported === true,
+  pending_commercial_questions: target?.pending_commercial_questions
+    ?? (bootstrapOrder ? inbound.pending_commercial_questions : undefined),
   current_text: currentText,
   profile_name: profileName,
   sellers,
@@ -2290,7 +2346,8 @@ const briefingFields = new Set([
   'artwork_locations', 'artwork_status', 'artwork_technique', 'audiences', 'briefing_status',
   'city_or_postal_code', 'collar', 'colors', 'customer_name', 'customizations',
   'delivery_address', 'delivery_mode', 'fabrics', 'needed_by',
-  'next_required_field', 'notes', 'numbers', 'order_name', 'pickup_location',
+  'next_required_field', 'notes', 'numbers', 'order_name', 'pending_commercial_questions',
+  'pickup_location',
   'product_model', 'product_type', 'purchase_profile', 'purpose', 'quantity',
   'segment', 'sizes', 'sponsors'
 ]);
@@ -2308,7 +2365,7 @@ const DEFERRED = 'Definir com o vendedor';
 const deferredText = (value) => /\\bvendedor/.test(fold(value)) && /(defin|decid|escolh|indic|orient|\\bve\\b|\\bver\\b|veja)/.test(fold(value));
 const rawPatch = decision.briefing_patch ?? {};
 const patch = Object.fromEntries(Object.entries(rawPatch)
-  .filter(([key]) => briefingFields.has(key))
+  .filter(([key]) => briefingFields.has(key) && key !== 'pending_commercial_questions')
   .map(([key, value]) => [key, flatten(value)])
   .map(([key, value]) => [key, typeof value === 'string' && deferredText(value) ? DEFERRED : value])
   .filter(([, value]) => value !== null && value !== undefined && String(value).trim() !== ''
@@ -2348,6 +2405,7 @@ ${L02_RULE}
 ${PRIORITY_RULE}
 ${CONTINUITY_RULE}
 const rawText = String(context.current_text ?? '').normalize('NFC');
+${PENDING_COMMERCIAL_QUESTIONS_RULE}
 const deliveryAlternatives = /\\b(?:hoje\\s+(?:ou|e)\\s+amanha|amanha\\s+(?:ou|e)\\s+hoje)\\b/.test(currentText)
   && /\\b(?:preciso|precisamos|quero|entrega|retirada|retirar|pegar|receber)\\b/.test(currentText);
 const pendingDeliveryAlternatives = previous.needed_by === 'hoje ou amanhã (a confirmar)';
@@ -2959,8 +3017,28 @@ const topics = ['partnership', 'commercial_question', 'deadline_urgency'].includ
 if (unresolvedDeliveryAlternatives) topics.push('Prazo desejado continua entre hoje e amanhã; confirmar com o cliente sem escolher uma data');
 if (commercialQuestion && topics.length === 0) topics.push(rawText.slice(0, 240));
 if (trigger === 'partnership') hints.push('Possível parceria/revenda');
+const pendingQuestions = customerWithdrawal ? [] : openCommercialQuestions(
+  context.pending_commercial_questions,
+  context.target_ambiguous ? [] : context.recent_messages ?? [],
+  rawText,
+  [
+    waitingForQuote ? 'Dar retorno sobre o orçamento solicitado' : '',
+    alternatives ? 'Cotar as opções de ' + alternatives : '',
+  ].filter(Boolean),
+);
+if (context.pending_commercial_questions_supported && pendingQuestions.length) {
+  patch.pending_commercial_questions = pendingQuestions;
+}
+// Leave room for the reason, ficha progress, and operational guidance in the 1000-character handoff.
+const handoffQuestionLength = Math.floor(600 / pendingQuestions.length) - 3;
+const handoffQuestions = pendingQuestions.map((question) => question.length <= handoffQuestionLength
+  ? question : question.slice(0, handoffQuestionLength - 3).trimEnd() + '...');
+const pendingQuestionsLine = handoffQuestions.length
+  ? '\\nPendências comerciais: ' + JSON.stringify(handoffQuestions) + '\\n'
+  : '';
 const summary = [
-  'Motivo: ' + (labels[trigger] ?? 'sem transferência') + '.',
+  'Motivo: ' + (labels[trigger] ?? 'sem transferência') + '.' + pendingQuestionsLine,
+  pendingQuestionsLine ? fichaShare : '',
   waitingForQuote ? 'Cliente cobra retorno: ' + rawText.slice(0, 200) + '. Retomar a pendência sem reiniciar a ficha.' : '',
   quoteVariant ? 'Reconfirmar o valor antes de alterar o pedido. Simulação do cliente: ' + rawText.slice(0, 200) : '',
   asksPrice && asksProductionTime ? 'Responder valor e prazo solicitados juntos.' : '',
@@ -2975,7 +3053,7 @@ const summary = [
   alerts.length ? 'Atenção: ' + alerts.join('; ') + '.' : '',
   missing.length ? 'Faltam: ' + missing.join(', ') + '.' : (trigger === 'briefing_complete' ? '' : 'Pré-ficha completa.'),
   nameRequired ? '' : 'Nome: não informado.',
-  fichaShare,
+  pendingQuestionsLine ? '' : fichaShare,
   deferredFields.length ? 'Para o vendedor definir: ' + deferredFields.join(', ') + '.' : '',
   hints.length ? 'Dica: ' + hints.join('; ') + '.' : '',
   reasoning ? 'IA: ' + reasoning : ''

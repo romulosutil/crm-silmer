@@ -300,6 +300,38 @@
           "afterSha256": "21925622705b96f6b972c8d23fc10141fb1638e783c964a035ce4dc5251afefb"
         }
       ]
+    },
+    {
+      "task": "VND-L08",
+      "date": "2026-12-02",
+      "candidateVersion": "mvp-simple-26",
+      "status": "prepared",
+      "requirements": ["AGT-01", "AGT-03", "AGT-05"],
+      "runbook": "docs/runbooks/vendedor-prioridades.md",
+      "baseCandidateCommit": "25468c77b6099f279a8cfbceb8e8d61c3ca8fb56",
+      "operationalReferenceChanged": false,
+      "changedArtifacts": [
+        {
+          "path": "ops/n8n/workflows/k7tI6T4RhQPyJkn9-mvp-simple.sdk.js",
+          "beforeSha256": "0d464db34e64bf3da0e9327e972ccae5efc106749ddbabb11948ef02ed414c99",
+          "afterSha256": "57f1a2825325f543271182616d9649929c8d04c47d9ba5d1c1b48c539279eac3"
+        },
+        {
+          "path": "ops/n8n/workflows/k7tI6T4RhQPyJkn9-mvp-simple.sanitized.json",
+          "beforeSha256": "0bb3492e84358a348773fa340e4ed95c41da5c5198b64c24cfb78e128c8cbc40",
+          "afterSha256": "63b5fcd667359cd966b647b5b6cda1edfdbfb796d1ec22f9199ba97054650e14"
+        },
+        {
+          "path": "ops/n8n/workflows/0S5ZS1xeDCSoWovs-dev-test.sanitized.json",
+          "beforeSha256": "4f1cd6624f19550b821ba1221257bac70ffe0bcb4f6f26e02b8aeef044eb3d76",
+          "afterSha256": "523d3fb6a99ccc8837c6d36229d5e3bcc97fc391001c4c140961bb9849a32487"
+        },
+        {
+          "path": "ops/n8n/workflows/0S5ZS1xeDCSoWovs-local-test.sanitized.json",
+          "beforeSha256": "21925622705b96f6b972c8d23fc10141fb1638e783c964a035ce4dc5251afefb",
+          "afterSha256": "12a7bd1c4fbd1f9da12ac4575d8daa5b8c88146fbc504093c69b20f6f5adf737"
+        }
+      ]
     }
   ]
 }

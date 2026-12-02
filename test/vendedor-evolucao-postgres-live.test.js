@@ -1715,6 +1715,42 @@ if (connectionString) {
           assert.equal(handoffs.rowCount, 0);
         },
       );
+      await t.test(
+        'VND-L08 keeps transfer questions out of prompt briefings and human inbound',
+        async () => {
+          const phone = '5527990000167';
+          const first = await env.receive(phone, 'wamid.pending-questions.1');
+          const questions = [
+            'Qual o valor do bordado?',
+            'Qual o prazo para 18 peças?',
+          ];
+          assert.equal(first.mode, 'ai_active');
+          assert.equal(first.pending_commercial_questions_supported, true);
+          await env.reply(first, 'pending-questions-reply', {
+            briefing_patch: {
+              product_type: 'regata',
+              pending_commercial_questions: questions,
+            },
+          });
+          await env.sent(first, 'pending-questions-reply');
+          env.advance(1);
+
+          const next = await env.receive(phone, 'wamid.pending-questions.2');
+          assert.deepEqual(next.pending_commercial_questions, questions);
+          assert.deepEqual(next.briefing, { product_type: 'regata' });
+
+          await env.requestHandoff(next, 'pending-questions-handoff', {
+            reason: 'briefing_complete',
+            summary: 'Pré-ficha sintética completa.',
+          });
+          env.advance(1);
+
+          const human = await env.receive(phone, 'wamid.pending-questions.3');
+          assert.notEqual(human.mode, 'ai_active');
+          assert.equal(human.pending_commercial_questions, undefined);
+          assert.deepEqual(human.briefing, { product_type: 'regata' });
+        },
+      );
     } finally {
       await pool.query('DROP SCHEMA IF EXISTS crm_meta CASCADE');
       await pool.query('DROP SCHEMA IF EXISTS crm CASCADE');

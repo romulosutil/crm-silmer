@@ -60,6 +60,7 @@ test('human send completion records only the first confirmed send time', async (
     'sent',
     'sent',
     now,
+    null,
   ]);
 });
 

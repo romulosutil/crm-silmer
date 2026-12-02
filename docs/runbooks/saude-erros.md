@@ -218,6 +218,19 @@ e retornou 29 comandos distintos. A correção desativa o JIT somente na
 transação do rastreamento, depois da autorização e antes da leitura. Os
 limites de 100 ms para locks e de 1 segundo por instrução continuam em vigor.
 
+### Falha antes da autorização — OPS-INBOX-SEND-14
+
+O código `N8N_COMMAND_NOT_RESERVED` indica que a tentativa ativa foi
+encerrada antes da reserva do n8n. A decisão é persistida na mesma
+transação que bloqueia a reserva tardia. A causa HTTP continua na
+tentativa do worker. Em caso de reserva, indício de transporte ou perda
+do lease, o worker segue o fluxo de reconciliação por recibo.
+
+O poll encerra a pendência de falhas terminais de verificação do
+destinatário quando encontra a reserva e o recibo correspondentes e
+confirma a ausência de transporte. O poll preserva o job terminal e a
+tentativa originais. Envios históricos sem prova permanecem visíveis.
+
 ## Cobertura e diagnóstico
 
 | Origem | Códigos                                                        | Como investigar                                                                                     |

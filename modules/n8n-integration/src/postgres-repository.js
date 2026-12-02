@@ -3858,6 +3858,7 @@ async function confirmReservedSend(
        WHERE command_id = $1
          AND conversation_id = $4
          AND status IN ('sending', 'sent', 'failed', 'outcome_unknown')
+         AND delivery_failure_code IS DISTINCT FROM 'N8N_COMMAND_NOT_RESERVED'
          AND (external_message_id IS NULL OR external_message_id = $2)
          AND ($5::text IS NULL OR provider_account_id=$5)
        RETURNING id, delivery_status`,

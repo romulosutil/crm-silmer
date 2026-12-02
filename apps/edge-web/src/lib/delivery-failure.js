@@ -33,6 +33,8 @@ const HINTS = Object.freeze({
   N8N_COMMAND_NETWORK_ERROR:
     'A conexão com a automação de envio caiu antes da resposta.',
   N8N_COMMAND_NOT_FOUND: NOT_FOUND,
+  N8N_COMMAND_NOT_RESERVED:
+    'O CRM encerrou a tentativa antes de autorizar o envio.',
   N8N_COMMAND_PAYLOAD_CHANGED: REFUSED,
   N8N_COMMAND_PAYLOAD_INVALID: REFUSED,
   N8N_COMMAND_RECONCILED_FAILED:

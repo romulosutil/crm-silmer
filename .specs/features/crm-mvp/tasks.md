@@ -1293,6 +1293,16 @@ Em 02/12/2026, o rastreamento atingia o limite de execução do PostgreSQL
 durante a compilação JIT. A consulta desativa JIT localmente, preservando
 autorização, limites, classificação e contrato HTTP.
 
+## OPS-INBOX-SEND-14 — Falha comprovada antes da autorização
+
+Requisitos MSG-02/03, ORC-08 e OPS-ERR-11. Se o worker perder a resposta
+do n8n, o CRM pode encerrar o envio humano que ainda controla sob o mesmo
+bloqueio usado pela reserva. Comando, mensagem, job e tentativa são
+encerrados juntos. A execução tardia não consegue reservar o envio.
+O poll também fecha a pendência de comandos terminais com recibo de
+falha na verificação do destinatário, preservando as tentativas.
+[Operação](../../../docs/runbooks/saude-erros.md#falha-antes-da-autorização--ops-inbox-send-14).
+
 ## OPS-ERR-BOOT-01 — Impedir inicialização sobre schema incompatível (18/11/2026)
 
 Requisitos OPS-ERR-03/04/08 e OPSH-01/02. A API e o worker verificam todas as

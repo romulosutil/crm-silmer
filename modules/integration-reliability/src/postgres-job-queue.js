@@ -490,12 +490,17 @@ export class PostgresJobQueue {
   async #reconcileRejectedN8nRecipients(client, now, queue) {
     await client.query(
       `WITH rejected AS (
-         SELECT j.id, c.last_error_code
+         SELECT j.id, j.status, c.last_error_code
          FROM crm.outbox_jobs j
          JOIN crm.n8n_commands c ON c.command_id = j.n8n_command_id
          JOIN crm.messages m ON m.id = c.message_id
          WHERE j.queue = $1 AND j.job_type = 'n8n.command.deliver'
-           AND j.status = 'outcome_unknown'
+           AND (j.status = 'outcome_unknown' OR (
+             j.status = 'dead_letter' AND EXISTS (
+               SELECT 1 FROM crm.reconciliation_items r
+               WHERE r.job_id = j.id AND r.status = 'open'
+             )
+           ))
            AND c.action = 'send_message' AND c.actor_kind = 'human'
            AND c.status = 'failed' AND c.retryable = false AND c.retry_safe = false
            AND m.command_id = c.command_id
@@ -504,6 +509,7 @@ export class PostgresJobQueue {
            AND m.author_id = c.actor_id
            AND m.automation_epoch = c.automation_epoch
            AND m.external_message_id IS NULL AND c.external_message_id IS NULL
+           AND c.whatsapp_dispatched_at IS NULL
            AND m.delivery_failure_code = c.last_error_code
            AND c.last_error_code IN (
              'EVOLUTION_RECIPIENT_NOT_FOUND',
@@ -531,14 +537,23 @@ export class PostgresJobQueue {
                AND failure.execution_id = m.n8n_execution_id
                AND failure.automation_epoch = c.automation_epoch
                AND failure.outcome->>'failureCode' = c.last_error_code
-               AND failure.outcome->>'deliveryStatus' = 'failed'
+               AND (failure.outcome->>'deliveryStatus' = 'failed' OR (
+                 c.last_error_code IN ('EVOLUTION_RECIPIENT_NOT_FOUND',
+                   'EVOLUTION_RECIPIENT_CHECK_UNAVAILABLE')
+                 AND NOT failure.outcome ? 'deliveryStatus'
+               ))
            )
            AND NOT EXISTS (
              SELECT 1 FROM crm.n8n_events transport
              WHERE transport.message_id = m.id
                AND transport.conversation_id = c.conversation_id
-               AND transport.execution_id = m.n8n_execution_id
-               AND transport.event_type = 'message.send.unknown'
+               AND transport.event_type IN ('message.send.unknown',
+                 'message.sent','message.delivered','message.read')
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM crm.message_delivery_attempts d WHERE d.message_id=m.id
+               AND (d.external_message_id IS NOT NULL
+                 OR d.status IN ('pending','sent','delivered','read','outcome_unknown'))
            )
          ORDER BY j.updated_at, j.id
          FOR UPDATE OF j SKIP LOCKED LIMIT 100
@@ -547,12 +562,16 @@ export class PostgresJobQueue {
          SET status = 'dead_letter', last_error_code = rejected.last_error_code,
              updated_at = greatest(j.updated_at, $2::timestamptz),
              completed_at = greatest(j.completed_at, $2::timestamptz)
-         FROM rejected WHERE j.id = rejected.id
+         FROM rejected WHERE j.id = rejected.id AND rejected.status = 'outcome_unknown'
          RETURNING j.id
        )
        UPDATE crm.reconciliation_items r
        SET status = 'resolved', resolved_at = greatest(r.created_at, $2::timestamptz)
-       FROM concluded WHERE r.job_id = concluded.id AND r.status = 'open'`,
+       WHERE r.status = 'open' AND r.job_id IN (
+         SELECT id FROM concluded
+         UNION ALL
+         SELECT id FROM rejected WHERE status = 'dead_letter'
+       )`,
       [queue, now],
     );
   }

@@ -10,6 +10,7 @@ export const N8N_COMMAND_QUEUE = 'external_effects';
  *   markDelivered: (commandId: string, context: Record<string, unknown>) => Promise<unknown>,
  *   markFailed: (commandId: string, context: Record<string, unknown>) => Promise<unknown>,
  *   markOutcomeUnknown: (commandId: string, context: Record<string, unknown>) => Promise<unknown>,
+ *   failBeforeReservation?: (commandId: string, context: Record<string, unknown>) => Promise<boolean>,
  * }} N8nCommandStore
  */
 
@@ -89,10 +90,19 @@ export function createN8nCommandJobHandler({ client, commandStore }) {
         });
       }
       if (failure.outcome === 'outcome_unknown') {
-        await commandStore.markOutcomeUnknown(commandId, {
+        const context = {
           ...attemptContext,
           errorCode: failure.errorCode,
-        });
+        };
+        if (await commandStore.failBeforeReservation?.(commandId, context)) {
+          return /** @type {const} */ ({
+            outcome: 'failed',
+            errorCode: 'N8N_COMMAND_NOT_RESERVED',
+            retryable: false,
+            retrySafe: false,
+          });
+        }
+        await commandStore.markOutcomeUnknown(commandId, context);
       } else {
         await commandStore.markFailed(commandId, {
           ...attemptContext,

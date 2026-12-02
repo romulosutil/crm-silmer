@@ -199,6 +199,18 @@ export class PostgresN8nCommandStore {
     });
   }
 
+  /** @param {string} commandId @param {Record<string, any>} context */
+  failBeforeReservation(commandId, context) {
+    return this.#settle(commandId, 'failed', {
+      ...context,
+      attemptErrorCode: safeError(context.errorCode),
+      beforeReservation: true,
+      errorCode: 'N8N_COMMAND_NOT_RESERVED',
+      retryable: false,
+      retrySafe: false,
+    });
+  }
+
   /** @param {string} commandId @param {'sent'|'failed'|'outcome_unknown'} status @param {Record<string, any>} context */
   async #settle(commandId, status, context) {
     technicalId(commandId, 'commandId');
@@ -206,6 +218,10 @@ export class PostgresN8nCommandStore {
     const manual = typeof context.reconciledBy === 'string';
     const owner = manual ? null : attemptOwner(context);
     return this.database.transaction(async (/** @type {any} */ client) => {
+      if (context.beforeReservation) {
+        await client.query("SET LOCAL lock_timeout = '1500ms'");
+        await client.query("SET LOCAL statement_timeout = '5s'");
+      }
       await lockCommandConversation(client, commandId);
       const row = (
         await client.query(
@@ -215,13 +231,24 @@ export class PostgresN8nCommandStore {
         )
       ).rows[0];
       if (!row) return false;
-      if (row.status === status) return true;
+      if (row.status === status) return !context.beforeReservation;
       if (status === 'sent' && commandWhatsAppTarget(row, this.envelopeKey))
         return false;
       const allowed = manual
         ? row.status === 'outcome_unknown'
         : row.status === 'processing' && row.locked_by === owner;
       if (!allowed) return false;
+      if (
+        context.beforeReservation &&
+        (manual ||
+          !(await lockUnreservedAttempt(
+            client,
+            commandId,
+            context.jobId,
+            owner,
+          )))
+      )
+        return false;
       // A worker transport error cannot prove failure once Evolution may have run.
       if (row.whatsapp_dispatched_at && status === 'failed' && !manual)
         status = 'outcome_unknown';
@@ -262,6 +289,7 @@ export class PostgresN8nCommandStore {
                                       THEN delivery_status ELSE $4 END,
                delivery_status_at = CASE WHEN delivery_status IN ('delivered','read')
                                          THEN delivery_status_at ELSE $5 END,
+               delivery_failure_code = COALESCE($6, delivery_failure_code),
                sent_at = CASE WHEN $3 = 'sent' THEN COALESCE(sent_at, $5)
                               ELSE sent_at END
            WHERE id = $1 AND ($3 = 'sent' OR
@@ -279,6 +307,7 @@ export class PostgresN8nCommandStore {
                 : 'failed',
             deliveryStatus,
             now,
+            context.beforeReservation ? context.errorCode : null,
           ],
         );
         await appendMessageDeliveryEvent(
@@ -288,12 +317,62 @@ export class PostgresN8nCommandStore {
           now,
         );
       }
+      if (context.beforeReservation) {
+        // The lease and both rows are already locked. A crash cannot leave the
+        // failed command behind an uncertain or runnable job.
+        await client.query(
+          `UPDATE crm.processing_attempts SET state='failed',finished_at=$2,
+             heartbeat_at=$2,error_code=$3,retry_safe=false WHERE id=$1`,
+          [owner, now, context.attemptErrorCode],
+        );
+        await client.query(
+          `UPDATE crm.outbox_jobs SET status='dead_letter',locked_by=NULL,
+             locked_until=NULL,heartbeat_at=NULL,updated_at=$2,completed_at=$2,
+             last_error_code=$3 WHERE id=$1`,
+          [context.jobId, now, context.errorCode],
+        );
+      }
       if (status === 'outcome_unknown') {
         await insertReconciliation(client, commandId, now);
       }
       return true;
     });
   }
+}
+
+/**
+ * The conversation lock serializes this proof with reservation in the API.
+ * Queue recovery can hold the job first, so skip queue locks already held.
+ * @param {any} client @param {string} commandId
+ * @param {string} jobId @param {string|null} attemptId
+ */
+async function lockUnreservedAttempt(client, commandId, jobId, attemptId) {
+  const result = await client.query(
+    `SELECT j.id FROM crm.n8n_commands c
+     JOIN crm.messages m ON m.id=c.message_id AND m.conversation_id=c.conversation_id
+       AND m.command_id=c.command_id AND m.author_id=c.actor_id
+     JOIN crm.outbox_jobs j ON j.id=$2 AND j.n8n_command_id=c.command_id AND j.message_id=m.id
+     JOIN crm.processing_attempts a ON a.id=$3 AND a.job_id=j.id
+       AND a.attempt_no=j.attempt_count AND a.worker_id=j.locked_by
+     WHERE c.command_id=$1 AND c.status='processing' AND c.locked_by=a.id
+       AND c.locked_until>clock_timestamp()
+       AND c.action='send_message' AND c.actor_kind='human'
+       AND m.direction='outbound' AND m.author_kind='human' AND m.status='queued'
+       AND m.delivery_status IS NULL AND m.n8n_execution_id IS NULL
+       AND m.external_message_id IS NULL AND c.external_message_id IS NULL
+       AND c.whatsapp_dispatched_at IS NULL
+       AND j.job_type='n8n.command.deliver' AND j.status='processing'
+       AND j.locked_until>clock_timestamp()
+       AND a.state='sending' AND a.provider='n8n' AND a.effect_started_at IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM crm.order_billing_send_intents b WHERE b.command_id=c.command_id)
+       AND NOT EXISTS (SELECT 1 FROM crm.n8n_events e WHERE e.message_id=m.id
+         AND e.event_type IN ('message.send.requested','message.sent','message.send.unknown',
+           'message.delivered','message.read','message.failed','workflow.failed'))
+       AND NOT EXISTS (SELECT 1 FROM crm.message_delivery_attempts d WHERE d.message_id=m.id)
+     FOR UPDATE OF m,j,a SKIP LOCKED`,
+    [commandId, technicalId(jobId, 'jobId'), attemptId],
+  );
+  return result.rows.length === 1;
 }
 
 /** @param {{database: any, environment?: Record<string, unknown>, envelopeKey?: Buffer}} options */

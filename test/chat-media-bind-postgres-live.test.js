@@ -921,13 +921,17 @@ if (connectionString) {
     assert.equal((await snapshot()).used, '100');
   });
   /** @param {string} [type] @param {Date} [reservationTime] */
-  async function sendForReconciliation(type = 'image', reservationTime) {
+  async function sendForReconciliation(
+    type = 'image',
+    reservationTime,
+    reserve = true,
+  ) {
     const fixture = await mediaPanelCommand(type, reservationTime);
     const queue = new PostgresJobQueue({ database });
     const [job] = await queue.claim({
       queue: 'external_effects',
       workerId: 'synthetic-n8n-worker',
-      leaseMs: 60_000,
+      leaseMs: 300_000,
     });
     assert.ok(job);
     assert.equal(job.jobType, 'n8n.command.deliver');
@@ -942,10 +946,11 @@ if (connectionString) {
       true,
     );
     const reservation = fixture.event('reconcile-reserve');
-    assert.equal(
-      (await fixture.integration.recordEvent(reservation)).send_authorized,
-      true,
-    );
+    if (reserve)
+      assert.equal(
+        (await fixture.integration.recordEvent(reservation)).send_authorized,
+        true,
+      );
     const timeout = () =>
       queue.settle({
         ...attempt,
@@ -985,6 +990,7 @@ if (connectionString) {
       queue.claim({ queue: 'external_effects', workerId });
     return {
       ...fixture,
+      attempt,
       job,
       timeout,
       confirm,
@@ -994,6 +1000,116 @@ if (connectionString) {
       reservation,
     };
   }
+  test('OPS-INBOX-SEND-14: a terminal unreserved send fences out late reservation and success', async () => {
+    const f = await sendForReconciliation('text', undefined, false);
+    const store = new PostgresN8nCommandStore({ database, envelopeKey: KEY });
+    await pool.query(
+      'UPDATE crm.n8n_commands SET locked_by=$2 WHERE command_id=$1',
+      [f.row.command_id, f.attempt.attemptId],
+    );
+    const context = { ...f.attempt, errorCode: 'N8N_COMMAND_TIMEOUT' };
+    assert.equal(
+      await store.failBeforeReservation(f.row.command_id, context),
+      true,
+    );
+    await assert.rejects(f.integration.recordEvent(f.reservation), {
+      statusCode: 409,
+    });
+    await assert.rejects(f.confirm(), { statusCode: 404 });
+    assert.equal(await store.loadForDelivery(f.row.command_id), null);
+    assert.equal(await f.timeout(), false);
+    assert.deepEqual(await f.poll(), []);
+    const { job, reconciliation } = await f.state();
+    assert.equal(job.status, 'dead_letter');
+    assert.equal(job.last_error_code, 'N8N_COMMAND_NOT_RESERVED');
+    assert.equal(reconciliation, null);
+    const [{ attempt }] = (await f.evidence()).attempts;
+    assert.equal(attempt.state, 'failed');
+    assert.equal(attempt.error_code, 'N8N_COMMAND_TIMEOUT');
+    assert.deepEqual(
+      (
+        await pool.query(
+          'SELECT status, delivery_failure_code, n8n_execution_id FROM crm.messages WHERE id=$1',
+          [f.sent.id],
+        )
+      ).rows[0],
+      {
+        status: 'failed',
+        delivery_failure_code: 'N8N_COMMAND_NOT_RESERVED',
+        n8n_execution_id: null,
+      },
+    );
+  });
+
+  test('OPS-INBOX-SEND-14: an existing reservation keeps the original execution valid', async () => {
+    const f = await sendForReconciliation('text');
+    const store = new PostgresN8nCommandStore({ database, envelopeKey: KEY });
+    await pool.query(
+      'UPDATE crm.n8n_commands SET locked_by=$2 WHERE command_id=$1',
+      [f.row.command_id, f.attempt.attemptId],
+    );
+    assert.equal(
+      await store.failBeforeReservation(f.row.command_id, {
+        ...f.attempt,
+        errorCode: 'N8N_COMMAND_REMOTE_UNAVAILABLE',
+      }),
+      false,
+    );
+    await f.confirm();
+    assert.equal(
+      (
+        await pool.query(
+          'SELECT status FROM crm.n8n_commands WHERE command_id=$1',
+          [f.row.command_id],
+        )
+      ).rows[0].status,
+      'sent',
+    );
+  });
+
+  test('OPS-INBOX-SEND-14: a legacy recipient receipt closes a dead-letter reconciliation', async () => {
+    const f = await timeoutRecipientCheck();
+    const code = 'EVOLUTION_RECIPIENT_CHECK_UNAVAILABLE';
+    // Seed the projection and immutable receipt left by the older handler.
+    await pool.query(
+      `UPDATE crm.messages SET status='failed',delivery_status='failed',
+         delivery_status_at=now(),delivery_failure_code=$2 WHERE id=$1`,
+      [f.sent.id, code],
+    );
+    await pool.query(
+      `UPDATE crm.n8n_commands SET status='failed',last_error_code=$2,
+         retryable=false,retry_safe=false WHERE command_id=$1`,
+      [f.row.command_id, code],
+    );
+    const receipt = await pool.query(
+      `INSERT INTO crm.n8n_events
+         (id,idempotency_scope,idempotency_key,external_event_id,event_type,
+          fingerprint,conversation_id,message_id,run_id,correlation_id,
+          outcome,occurred_at,processed_at,workflow_key,workflow_version,
+          execution_id,automation_epoch,source_revision)
+       SELECT $1,idempotency_scope,'legacy-recipient-abort','legacy-recipient-abort',
+              'workflow.failed',repeat('c',64),conversation_id,message_id,run_id,
+              correlation_id,$2::jsonb,occurred_at,processed_at,workflow_key,
+              workflow_version,execution_id,automation_epoch,source_revision
+       FROM crm.n8n_events
+       WHERE message_id=$3 AND event_type='message.send.requested'`,
+      [randomUUID(), JSON.stringify({ failureCode: code }), f.sent.id],
+    );
+    assert.equal(receipt.rowCount, 1);
+    await pool.query(
+      `UPDATE crm.outbox_jobs SET status='dead_letter', last_error_code='N8N_COMMAND_REJECTED'
+       WHERE id=$1`,
+      [f.job.id],
+    );
+    const before = await f.state();
+    const evidence = await f.evidence();
+    assert.equal(before.reconciliation.status, 'open');
+    assert.deepEqual(await f.poll(), []);
+    const after = await f.state();
+    assert.equal(after.reconciliation.status, 'resolved');
+    assert.deepEqual(after.job, before.job);
+    assert.deepEqual(await f.evidence(), evidence);
+  });
   /** @param {string} [type] @param {Date} [reservationTime] */
   async function timeoutRecipientCheck(type = 'text', reservationTime) {
     const f = await sendForReconciliation(type, reservationTime);

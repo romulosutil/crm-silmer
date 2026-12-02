@@ -177,6 +177,48 @@ test('timeout after the point of no return becomes outcome_unknown', async () =>
   );
 });
 
+test('OPS-INBOX-SEND-14: the worker closes a timeout only after proving no reservation', async () => {
+  for (const proved of [true, false]) {
+    const store = storeFixture();
+    const handler = createN8nCommandJobHandler({
+      client: {
+        prepareDelivery(/** @type {{payloadHash: string}} */ command) {
+          return {
+            payloadHash: command.payloadHash,
+            async execute() {
+              throw new N8nCommandDeliveryError('N8N_COMMAND_TIMEOUT', {
+                retryable: true,
+              });
+            },
+          };
+        },
+      },
+      commandStore: {
+        ...store,
+        async failBeforeReservation(commandId, context) {
+          store.calls.push(['prove', commandId, context]);
+          return proved;
+        },
+      },
+    });
+    assert.deepEqual(
+      await handler(job(), { markEffectStarted: async () => true }),
+      {
+        errorCode: proved ? 'N8N_COMMAND_NOT_RESERVED' : 'N8N_COMMAND_TIMEOUT',
+        outcome: proved ? 'failed' : 'outcome_unknown',
+        retryable: false,
+        retrySafe: false,
+      },
+    );
+    assert.deepEqual(
+      store.calls.map((call) => call[0]),
+      proved
+        ? ['load', 'processing', 'prove']
+        : ['load', 'processing', 'prove', 'unknown'],
+    );
+  }
+});
+
 test('partial HTTP acknowledgement settles the command as unknown without resending', async () => {
   const store = storeFixture();
   const payload = { action: 'send_message', command_id: COMMAND_ID };

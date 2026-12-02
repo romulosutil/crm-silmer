@@ -303,6 +303,43 @@ test('accepts only the structured pre-ficha fields used by the guided agent', as
   );
 });
 
+test('VND-L08 validates the internal list of commercial questions', async () => {
+  const { calls, service } = harness();
+  const event = (/** @type {unknown} */ questions) =>
+    service.recordEvent({
+      automation_epoch: 3,
+      briefing_patch: { pending_commercial_questions: questions },
+      conversation_id: 'conversation-synthetic',
+      event_id: 'synthetic-pending-questions',
+      event_type: 'handoff.requested',
+      handoff: { reason: 'briefing_complete', summary: 'Pré-ficha completa.' },
+      occurred_at: NOW.toISOString(),
+      source_revision: 7,
+      schema_version: '1.0',
+      technical: TECHNICAL,
+    });
+
+  const questions = ['Quanto custa o bordado?', 'Qual o mínimo para a regata?'];
+  await event(questions);
+  assert.deepEqual(
+    calls[0].input.briefingPatch.pending_commercial_questions,
+    questions,
+  );
+  for (const invalid of [
+    null,
+    [],
+    'Preço?',
+    [2],
+    [' '],
+    ['a\nb'],
+    ['x'.repeat(101)],
+    Array(16).fill('Dúvida?'),
+  ]) {
+    await assert.rejects(event(invalid), N8nValidationError);
+  }
+  assert.equal(calls.length, 1);
+});
+
 test('accepts the collar as its own pre-ficha field (ADR 012)', async () => {
   const { calls, service } = harness();
   /** @param {string} id @param {Record<string, unknown>} briefingPatch */

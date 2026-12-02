@@ -95,6 +95,7 @@ const GRADE_KEYS = new Set(['tamanho', 'quantidade']);
 const BRIEFING_INTERNAL_KEYS = new Set([
   'briefing_status',
   'next_required_field',
+  'pending_commercial_questions',
 ]);
 // The briefing fields that describe the first item: any of them opens it, as
 // does a named technique. Who makes the art (`artwork_status`) belongs to the

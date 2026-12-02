@@ -94,7 +94,6 @@ O CI da nova revisão de integração repetirá o gate normal; a evidência remo
 não é uma execução local. Não há evidência de publicação ou ganho de
 atendimento real nesta entrega.
 
-
 ## Revisão de integração — 06/11/2026
 
 A identificação da triagem usa ADR 063/RFC 051; ADR 062 de centavos exatos e
@@ -111,6 +110,30 @@ metadata e demais nós; os quatro fingerprints candidatos foram atualizados.
 Nenhuma migration, dependência, API, flag ou workflow publicado foi alterado.
 O CI da revisão integrada executará novamente seus gates de PostgreSQL,
 E2E/axe, auditoria e imagens antes do merge.
+
+## VND-L08 — Perguntas comerciais em aberto
+
+Implantar o CRM e a Inbox primeiro. A resposta de inbound anuncia
+`pending_commercial_questions_supported`, que o candidato `mvp-simple-26`
+verifica antes de enviar o campo no `briefing_patch`. O campo fica no
+briefing cifrado da conversa ou do Assunto já resolvido e é reservado à
+transferência. A API entrega a lista fora do briefing usado nos prompts e
+somente quando o agente atende. Na ausência do campo gravado, o workflow usa o histórico
+recente disponível desde a última resposta humana. O aviso ao cliente
+preserva a regra de preço e prazo existentes.
+
+Validar no DEV uma conversa fictícia que pergunta preço e prazo em um
+turno e completa a pré-ficha depois. A Inbox deve exibir os dois itens em
+“A responder” antes de expandir. Após assumir, o mesmo resumo aparece como
+“Na transferência”. A lista aceita até 15 perguntas de até 100 caracteres
+e abrevia textos longos no resumo quando necessário para respeitar o limite
+da API. A consulta deve usar a sessão com acesso ao atendimento.
+
+A publicação no Evolution é feita pelo delta revisado dos nós de contexto e
+decisão sobre o export vivo. Conferir hashes, os guards e o encadeamento antes
+de publicar. O rollback restaura os dois corpos anteriores a partir do backup
+da versão efetivamente publicada. Os resumos já gravados continuam legíveis
+pela Inbox atual.
 
 ## VND-L06 — Contexto e interpretação (11/11/2026)
 

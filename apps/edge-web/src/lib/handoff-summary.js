@@ -62,8 +62,25 @@ const TONES = /** @type {Record<string, string>} */ ({
 export function handoffSummaryLines(summary) {
   const text = typeof summary === 'string' ? summary.trim() : '';
   if (!text) return [];
+  const pendingQuestions =
+    /^Motivo: [^\n]+\nPendências comerciais: ([^\n]+)\n/u.exec(text);
   const parts = [];
+  let questions = [];
   let rest = text;
+  if (pendingQuestions) {
+    try {
+      const items = JSON.parse(pendingQuestions[1]);
+      if (
+        Array.isArray(items) &&
+        items.every((item) => typeof item === 'string' && item.trim())
+      ) {
+        questions = items;
+        rest = text.replace(/\nPendências comerciais: [^\n]+\n/u, ' ');
+      }
+    } catch {
+      // Existing or malformed summaries still render as plain text.
+    }
+  }
   for (;;) {
     // The agent's own reasoning comes last and is free text: it is never split.
     if (/^IA:/u.test(rest)) {
@@ -80,7 +97,17 @@ export function handoffSummaryLines(summary) {
     parts.push(rest.slice(0, match.index));
     rest = rest.slice(match.index + match[0].length);
   }
-  return parts.map((part, index) => lineOf(part.trim(), index));
+  const lines = parts.map((part, index) => lineOf(part.trim(), index));
+  if (questions.length) {
+    lines.splice(1, 0, {
+      key: 'pending-commercial-questions',
+      label: 'Pendências comerciais',
+      text: '',
+      items: questions,
+      tone: '',
+    });
+  }
+  return lines;
 }
 
 /**

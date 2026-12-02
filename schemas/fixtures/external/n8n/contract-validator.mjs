@@ -338,7 +338,11 @@ export function validateEvent(payload, contract, options = {}) {
         observation.briefing_patch,
         contract.briefingPatchFields.filter(
           (/** @type {string} */ field) =>
-            !['briefing_status', 'next_required_field'].includes(field),
+            ![
+              'briefing_status',
+              'next_required_field',
+              'pending_commercial_questions',
+            ].includes(field),
         ),
       );
       for (const value of Object.values(observation.briefing_patch)) {
@@ -547,6 +551,22 @@ export function validateTranscript(transcript) {
 export function validateBriefingPatch(patch, contract) {
   object(patch, 'INVALID_BRIEFING_PATCH');
   rejectUnknown(patch, contract.briefingPatchFields);
+  const questions = patch.pending_commercial_questions;
+  if (
+    questions !== undefined &&
+    (!Array.isArray(questions) ||
+      questions.length < 1 ||
+      questions.length > 15 ||
+      questions.some(
+        (question) =>
+          typeof question !== 'string' ||
+          !question.trim() ||
+          question.length > 100 ||
+          /[\r\n]/u.test(question),
+      ))
+  ) {
+    fail('INVALID_BRIEFING_PATCH');
+  }
   return true;
 }
 

@@ -694,6 +694,8 @@ export function createHealthErrorsRuntime({
         await client.query("SET LOCAL lock_timeout = '100ms'");
         await client.query("SET LOCAL statement_timeout = '1s'");
         await identity.authorizeHealthErrors(auth, client);
+        // The short trace query can spend its entire timeout compiling the plan.
+        await client.query('SET LOCAL jit = off');
         const { rows } = await client.query(SEND_TRACES_SQL, [
           SEND_TRACE_LIMIT + 1,
         ]);

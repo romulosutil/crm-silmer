@@ -1280,6 +1280,10 @@ PostgreSQL cobre autorização, vínculo, privacidade e ausência de mutação;
 E2E cobre teclado, foco, ausência de comandos e acessibilidade.
 [Operação](../../../docs/runbooks/saude-erros.md#rastrear-envios-incertos--ops-inbox-send-13).
 
+Em 02/12/2026, o rastreamento atingia o limite de execução do PostgreSQL
+durante a compilação JIT. A consulta desativa JIT localmente, preservando
+autorização, limites, classificação e contrato HTTP.
+
 ## OPS-ERR-BOOT-01 — Impedir inicialização sobre schema incompatível (18/11/2026)
 
 Requisitos OPS-ERR-03/04/08 e OPSH-01/02. A API e o worker verificam todas as

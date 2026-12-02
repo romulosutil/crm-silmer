@@ -210,6 +210,14 @@ bruta é retornado.
 Rollback consiste em restaurar a versão anterior do app. A consulta não
 adiciona tabela ou amplia a retenção dos registros operacionais.
 
+Em 02/12/2026, a consulta autenticada retornava HTTP 503. A mesma consulta,
+executada em transação somente leitura com a conexão da API, atingiu o limite
+de 1 segundo do PostgreSQL (SQLSTATE `57014`). O plano previa 234 funções
+compiladas por JIT. Com `SET LOCAL jit = off`, a consulta respondeu em 151 ms
+e retornou 29 comandos distintos. A correção desativa o JIT somente na
+transação do rastreamento, depois da autorização e antes da leitura. Os
+limites de 100 ms para locks e de 1 segundo por instrução continuam em vigor.
+
 ## Cobertura e diagnóstico
 
 | Origem | Códigos                                                        | Como investigar                                                                                     |

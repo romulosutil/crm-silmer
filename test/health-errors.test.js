@@ -166,6 +166,50 @@ test('OPS-ERR-01: a valid cookie still needs current identity authorization befo
   );
 });
 
+test('OPS-INBOX-SEND-13: disables JIT locally before reading traces and keeps the query limits', async () => {
+  /** @type {string[]} */
+  const steps = [];
+  const client = {
+    query: async (
+      /** @type {string} */ sql,
+      /** @type {number[]} */ params = [],
+    ) => {
+      steps.push(params.length ? 'read traces' : sql);
+      return { rows: [] };
+    },
+  };
+  const runtime = createHealthErrorsRuntime({
+    database: { transaction: (/** @type {Function} */ work) => work(client) },
+    identity: {
+      authorizeHealthErrors: async (
+        /** @type {{action: string, sessionToken: string}} */ auth,
+        /** @type {unknown} */ identityClient,
+      ) => {
+        assert.equal(identityClient, client);
+        assert.deepEqual(auth, {
+          action: 'health.errors.read',
+          sessionToken: 'test',
+        });
+        steps.push('authorize');
+      },
+    },
+    envelopeKey: Buffer.alloc(32),
+  });
+
+  const trace = await runtime.traceSends({
+    cookie: 'crm_session=test',
+    secFetchSite: 'same-origin',
+  });
+  assert.deepEqual(trace.items, []);
+  assert.deepEqual(steps, [
+    "SET LOCAL lock_timeout = '100ms'",
+    "SET LOCAL statement_timeout = '1s'",
+    'authorize',
+    'SET LOCAL jit = off',
+    'read traces',
+  ]);
+});
+
 test('OPS-ERR-04: API collection persists no exception, body, URL, foreign code or invalid trace', async () => {
   /** @type {unknown[][]} */
   const values = [];

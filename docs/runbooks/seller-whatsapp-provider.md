@@ -141,14 +141,28 @@ saem do processo. Antes do envio também são recusados chats que o CRM nunca
 usa: `remoteJid` terminado em `@g.us`, `@broadcast` (inclui `status@broadcast`)
 ou `@newsletter`, e mensagens com `participant`/`participantAlt`. Em
 `messages.update` só passa recibo de mensagem própria (`fromMe=true`) com
-status `ERROR`, `DELIVERY_ACK`, `READ` ou `PLAYED`; `SERVER_ACK` já é
-representado pelo resultado HTTP do envio. Os filtros espelham
+status `ERROR`, `SERVER_ACK`, `DELIVERY_ACK`, `READ` ou `PLAYED`. O
+workflow pessoal encaminha `SERVER_ACK` como `message.accepted`. O CRM
+vincula o recibo à conta, linha, vínculo, geração e ID exato da mensagem.
+Para a mensagem espelhada de um aparelho, mostra **Aceita pelo servidor**.
+Recibos podem chegar antes do eco e ficam disponíveis para a associação.
+Entrega, leitura e falha registrada prevalecem sobre a aceitação.
+Os filtros espelham
 `validateEvolutionEvent`, exceto que `messages.upsert` com `fromMe=true`
 segue para o CRM: é o eco do que o vendedor digitou no aparelho (WAP-09).
 Mensagem enviada pelo CRM não gera eco em `messages.upsert` (Evolution 2.3.7
 usa `emitOwnEvents:false`); sua confirmação vem do resultado HTTP e dos
 recibos `messages.update`. Evento de geração antiga é recusado com 403 fixo no
 ingresso n8n; o 409 `WHATSAPP_GENERATION_STALE` do CRM é a segunda barreira.
+
+**Publicação do recibo de aceitação (WAP-10).** Confirme a migration
+`0091_whatsapp_server_receipts` na API antes de publicar o workflow pessoal.
+Aplique [o patch offline](../../ops/n8n/patch-wap-server-receipts.mjs) a uma
+exportação privada desse workflow. Revise os três nós alterados e preserve
+a versão atual para reversão. A imagem Evolution gerada vem por último e
+passa a encaminhar o `SERVER_ACK`. Confira o primeiro recibo natural.
+Recibos históricos só entram por prova exata do provedor. O processo de
+reconciliação por recibos não executa o transporte.
 
 **Recepção parada com socket aberto (WAP-09/WAP-E12).** A versão fixada do
 Baileys pode continuar enviando enquanto o servidor retém as entradas na

@@ -16,6 +16,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { patchWapServerReceipts } from '../ops/n8n/patch-wap-server-receipts.mjs';
 import { patchPanelReservationFastPath } from '../ops/n8n/patch-panel-reservation-fast-path.mjs';
 import {
   buildWapProductionWorkflows,
@@ -85,6 +86,58 @@ const config = () => ({
   personalSendLineIds: [lineA],
 });
 const built = buildWapProductionWorkflows(main(), config());
+
+test('WAP-10: the published-workflow patch changes only the receipt nodes and detects drift', () => {
+  const older = structuredClone(built.inbound);
+  const names = [
+    'Evolution - Validar origem (MVP)',
+    'Evolution - Montar evento WhatsApp (MVP)',
+    'Preparar status de entrega (MVP)',
+  ];
+  const changes = [
+    (/** @type {string} */ code) =>
+      code.replace(
+        /      if \(\n        event\?\.event === 'messages\.update'[\s\S]+?\n      \}\n/u,
+        '',
+      ),
+    (/** @type {string} */ code) =>
+      code.replace(
+        /  if \(input\.event\?\.kind === 'ack'[\s\S]+?\n  \}\n/u,
+        '',
+      ),
+    (/** @type {string} */ code) =>
+      code.replace("'failed', 'accepted'];", "'failed'];"),
+  ];
+  names.forEach((name, index) => {
+    const node = older.nodes.find(
+      (/** @type {any} */ node) => node.name === name,
+    );
+    const original = node.parameters.jsCode;
+    node.parameters.jsCode = changes[index](original);
+    assert.notEqual(node.parameters.jsCode, original);
+  });
+  const snapshot = structuredClone(older);
+  const patched = patchWapServerReceipts(older);
+  assert.deepEqual(patched.changedNodeNames, names);
+  assert.deepEqual(patched.workflow, built.inbound);
+  assert.deepEqual(older, snapshot);
+  assert.deepEqual(
+    patchWapServerReceipts(patched.workflow).changedNodeNames,
+    [],
+  );
+  assert.throws(
+    () => patchWapServerReceipts(built['main-personal-send']),
+    /WRONG_WORKFLOW/u,
+  );
+  const status = older.nodes.find(
+    (/** @type {any} */ node) => node.name === names[2],
+  );
+  status.parameters.jsCode = status.parameters.jsCode.replace(
+    "'sent',",
+    "'unrecognized',",
+  );
+  assert.throws(() => patchWapServerReceipts(older), /PATCH_DRIFT/u);
+});
 
 test('WAP-09 rotates only the five allowlists in published workflows and preserves unrelated edits', () => {
   const compile = (/** @type {string[]} */ ids, native = false) => {

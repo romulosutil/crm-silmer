@@ -868,14 +868,24 @@ test(
       await pool.query(
         "UPDATE crm.messages SET delivery_status='delivered' WHERE id='archive-message-13'",
       );
-      for (const type of ['message.sent', 'message.delivered']) {
-        await pool.query(
-          `INSERT INTO crm.n8n_events(id,idempotency_scope,idempotency_key,external_event_id,event_type,
-            fingerprint,conversation_id,message_id,correlation_id,occurred_at,processed_at)
-          VALUES($1,'trace-fixture',$1,$1,$2,$3,'archive-conversation','archive-message-13',$1,now(),now())`,
-          [`trace-fixture-${type}`, type, 'd'.repeat(64)],
-        );
-      }
+      await pool.query(
+        `INSERT INTO crm.n8n_events(id,idempotency_scope,idempotency_key,external_event_id,event_type,
+          fingerprint,conversation_id,message_id,correlation_id,outcome,occurred_at,processed_at)
+        VALUES('trace-fixture-callback','trace-fixture','trace-fixture-callback','trace-fixture-callback',
+          'message.sent',$1,'archive-conversation','archive-message-13','trace-fixture-callback',
+          $2::jsonb,now(),now())`,
+        [
+          'd'.repeat(64),
+          JSON.stringify({
+            deliveryStatus: 'delivered',
+            source: {
+              accountId: 'synthetic-account',
+              bindingId: 'synthetic-binding',
+              generation: 1,
+            },
+          }),
+        ],
+      );
 
       const beforeTrace = await originalEffects();
       const traced = await traceSends();

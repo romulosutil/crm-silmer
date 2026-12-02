@@ -510,9 +510,15 @@ const SEND_TRACES_SQL = `
            max(e.processed_at) FILTER (WHERE e.event_type='message.send.unknown'
              AND e.execution_id=m.n8n_execution_id) AS unknown_at,
            max(e.processed_at) FILTER (WHERE e.event_type='message.sent') AS sent_at,
-           max(e.processed_at) FILTER (WHERE e.event_type='message.delivered') AS delivered_at,
-           max(e.processed_at) FILTER (WHERE e.event_type='message.read') AS read_at,
-           max(e.processed_at) FILTER (WHERE e.event_type='message.failed') AS delivery_failed_at
+           max(e.processed_at) FILTER (WHERE e.event_type='message.delivered' OR
+             (e.event_type='message.sent' AND e.outcome ? 'source'
+               AND e.outcome->>'deliveryStatus'='delivered')) AS delivered_at,
+           max(e.processed_at) FILTER (WHERE e.event_type='message.read' OR
+             (e.event_type='message.sent' AND e.outcome ? 'source'
+               AND e.outcome->>'deliveryStatus'='read')) AS read_at,
+           max(e.processed_at) FILTER (WHERE e.event_type='message.failed' OR
+             (e.event_type='message.sent' AND e.outcome ? 'source'
+               AND e.outcome->>'deliveryStatus'='failed')) AS delivery_failed_at
     FROM crm.n8n_events e
     WHERE e.message_id=m.id AND e.conversation_id=m.conversation_id
   ) events ON true

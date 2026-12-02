@@ -10,6 +10,17 @@ PRs ou ciclos completos de preparação e validação. O gate prioritário é
 **WAP-E07**, equivalente ao aceite WAP-T02a-05. Primeira saída continua depois.
 Nenhum item de runtime está concluído por esta revisão documental.
 
+## WAP-10 e OPS-INBOX-SEND-15 — confirmação por recibo
+
+- [x] Correlacionar a aceitação do Evolution à mensagem do aparelho por conta,
+      linha, vínculo, geração e ID externo.
+- [x] Preservar a prova quando o recibo chega antes da mensagem e conservar
+      entrega, leitura e falha conclusivas.
+- [x] Encerrar a pendência da fila quando a confirmação autenticada do
+      despacho chega depois de o worker perder a resposta.
+- [ ] Confirmar publicação coordenada da API, do workflow pessoal e da
+      imagem Evolution no ambiente alvo.
+
 ## WAP-E12 — liberação da equipe comercial em 20/11/2026
 
 O proprietário autorizou o acesso dos vendedores e administradores comerciais

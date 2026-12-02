@@ -455,7 +455,8 @@ export class PostgresJobQueue {
            AND j.status = 'outcome_unknown'
            AND c.action = 'send_message' AND c.status = 'sent'
            AND m.command_id = c.command_id
-           AND m.conversation_id = c.conversation_id AND m.status = 'sent'
+           AND j.message_id = m.id AND m.conversation_id = c.conversation_id
+           AND (m.status = 'sent' OR (m.status = 'failed' AND m.delivery_status = 'failed'))
            AND m.external_message_id IS NOT NULL
            AND m.external_message_id = c.external_message_id
            AND EXISTS (

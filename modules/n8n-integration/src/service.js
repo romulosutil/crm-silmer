@@ -10,6 +10,7 @@ import { fingerprint } from './crypto.js';
 
 const EVENT_TYPES = new Set([
   'handoff.requested',
+  'message.accepted',
   'message.delivered',
   'message.external.sent',
   'message.failed',
@@ -21,6 +22,7 @@ const EVENT_TYPES = new Set([
   'workflow.failed',
 ]);
 const EVENTS_WITH_RESOLVABLE_CONVERSATION = new Set([
+  'message.accepted',
   'message.delivered',
   'message.failed',
   'message.read',
@@ -274,6 +276,28 @@ export function createN8nIntegrationService({
         'event_type',
       );
       const occurredAt = instant(input?.occurred_at, 'occurred_at');
+      if (eventType === 'message.accepted') {
+        const allowed = new Set([
+          'schema_version',
+          'event_id',
+          'event_type',
+          'occurred_at',
+          'conversation_id',
+          'external_message_id',
+          'source',
+          'technical',
+        ]);
+        if (
+          !input.source ||
+          !input.external_message_id ||
+          (input.conversation_id !== null &&
+            input.conversation_id !== undefined) ||
+          Object.keys(input).some((field) => !allowed.has(field))
+        )
+          throw new N8nValidationError(
+            'message.accepted requires a personal WhatsApp source and an external message identifier',
+          );
+      }
       if (eventType === 'message.external.sent') {
         const fact = normalizeExternalSend(input, technical, occurredAt);
         return translateConflict(() => repository.recordEvent(fact, runtime));

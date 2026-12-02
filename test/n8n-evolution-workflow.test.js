@@ -673,6 +673,43 @@ test('WAP-E08 personal fromMe upsert projects an external fact and no inbound', 
   const normalize = 'Normalizar evento WhatsApp (MVP)';
   const prepare = 'Preparar saída observada (WAP)';
   const media = 'Preparar mídia observada (WAP)';
+  const serverAck = event({
+    event: 'messages.update',
+    source,
+    data: {
+      keyId: raw.data.key.id,
+      remoteJid: raw.data.key.remoteJid,
+      fromMe: true,
+      status: 'SERVER_ACK',
+    },
+  });
+  assert.equal(validateEvolutionEvent(serverAck, config), null);
+  const status = convertObservedEvolutionEvent(
+    validateObservedEvolutionEvent(serverAck, options),
+    null,
+    options,
+  );
+  assert.equal(status.statuses[0].status, 'accepted');
+  const statusNode = candidate.nodes.find(
+    (/** @type {any} */ n) => n.name === 'Preparar status de entrega (MVP)',
+  );
+  const receipt = vm.runInNewContext(
+    `(()=>{${statusNode.parameters.jsCode}})()`,
+    {
+      $json: {
+        status: status.statuses[0].status,
+        event_id: 'server-ack-fixture',
+        external_message_id: status.statuses[0].id,
+        occurred_at: serverAck.date_time,
+      },
+      $execution: { id: '42' },
+      $: () => ({ item: { json: { source } } }),
+    },
+  );
+  assert.equal(receipt.json.payload.event_type, 'message.accepted');
+  assert.equal(receipt.json.payload.external_message_id, raw.data.key.id);
+  assert.equal(receipt.json.payload.command_id, undefined);
+  assert.deepEqual({ ...receipt.json.payload.source }, source);
   assert.equal(runItem(normalize, result), null);
   assert.equal(runItem(normalize, {}), null);
   assert.equal(runItem(prepare, { messages: [{}] }), null);

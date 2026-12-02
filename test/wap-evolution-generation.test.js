@@ -711,6 +711,10 @@ test('WAP-E12: message envelopes the CRM never uses are refused at the source', 
   });
   runtime.bindNextSocket('synthetic-a', a1, token1);
   const context = runtime.captureSocket('synthetic-a', {});
+  assert.deepEqual(
+    runtime.envelope(context, update({}, { status: 'SERVER_ACK' })).source,
+    a1,
+  );
   const rejected = [
     upsertKey({ remoteJid: '120363000000000001@g.us' }),
     upsertKey({ remoteJid: 'status@broadcast' }),
@@ -726,7 +730,6 @@ test('WAP-E12: message envelopes the CRM never uses are refused at the source', 
     update({}, { participant: '5511000000008@s.whatsapp.net' }),
     update({}, { fromMe: false }),
     update({}, { fromMe: undefined }),
-    update({}, { status: 'SERVER_ACK' }),
     update({}, { status: 'PENDING' }),
     update({}, { status: undefined }),
     upsert({ instance: 'synthetic-b' }),

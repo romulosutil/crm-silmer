@@ -143,7 +143,7 @@ test('PNL-05: "Vendido por dia" is the last seven São Paulo days, today last, w
   const today = await orders.summary();
   assert.equal(today.today, '2026-10-15');
   assert.deepEqual(today.daily, expected);
-  for (const period of ['7dias', 'mes']) {
+  for (const period of ['7dias', '30dias', 'mes']) {
     const other = await orders.summary({ period });
     assert.deepEqual(other.daily, expected);
   }
@@ -154,11 +154,12 @@ test('PNL-05: "Vendido por dia" is the last seven São Paulo days, today last, w
       ['2026-10-09', '2026-10-15'],
       ['2026-10-09', '2026-10-15'],
       ['2026-10-09', '2026-10-15'],
+      ['2026-10-09', '2026-10-15'],
     ],
   );
   assert.deepEqual(
     queries.map((query) => query.from),
-    ['2026-10-15', '2026-10-09', '2026-10-01'],
+    ['2026-10-15', '2026-10-09', '2026-09-16', '2026-10-01'],
   );
   // A repository without days still answers seven empty days.
   repository.summary = async () => ({

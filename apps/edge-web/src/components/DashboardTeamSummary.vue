@@ -48,11 +48,9 @@ const reads = [
 const activeReads = computed(() =>
   props.sellerId ? reads : reads.slice(0, 3),
 );
-const query = computed(() =>
-  props.period === '30dias'
-    ? 'days=30'
-    : 'period=' + encodeURIComponent(props.period),
-);
+// ADR 105: the same period key as the commercial result, so both read the
+// same São Paulo window.
+const query = computed(() => 'period=' + encodeURIComponent(props.period));
 const periodLabel = computed(
   () => PERIODS.find((p) => p.key === props.period)?.label ?? '30 dias',
 );
@@ -61,11 +59,7 @@ const sources = computed(() =>
     const data = read.data.value;
     if (path === 'metrics/cohorts' && (data?.seller || '') !== props.sellerId)
       return null;
-    return data &&
-      (data.period === props.period ||
-        (props.period === '30dias' && data.days === 30))
-      ? data
-      : null;
+    return data?.period === props.period ? data : null;
   }),
 );
 const table = computed(() => sellerTable(...sources.value));

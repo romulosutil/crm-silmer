@@ -26,7 +26,7 @@ test('uma leitura inicial indisponível deixa o vendido desconhecido até tentar
   await page.route('**/api/v1/orders/commercial-result?**', (route) =>
     failing
       ? route.fulfill({ status: 503, json: { code: 'UNAVAILABLE' } })
-      : route.fulfill({ json: commercialReport('mes') }),
+      : route.fulfill({ json: commercialReport('30dias') }),
   );
   await page.goto('/dashboard');
   const result = page.getByRole('region', { name: 'Vendas do período' });
@@ -49,7 +49,7 @@ test('uma falha de atualização conserva a última leitura apenas no próprio p
     if (failNext)
       return route.fulfill({ status: 503, json: { code: 'UNAVAILABLE' } });
     const key =
-      new URL(route.request().url()).searchParams.get('period') ?? 'mes';
+      new URL(route.request().url()).searchParams.get('period') ?? '30dias';
     return route.fulfill({ json: commercialReport(key) });
   });
   await page.goto('/dashboard');
@@ -125,14 +125,14 @@ test('uma resposta lenta não substitui o recorte escolhido depois dela', async 
   await expect(result.locator('dd').first()).toHaveText('R$ 300,00');
   await page.getByRole('radio', { name: '7 dias', exact: true }).check();
   await received;
-  await page.getByRole('radio', { name: 'Mês', exact: true }).check();
+  await page.getByRole('radio', { name: '30 dias', exact: true }).check();
   await expect(result.locator('dd').first()).toHaveText('R$ 1.100,00');
   release();
   await expect(
     result.getByRole('link', { name: 'Conferir pedidos', exact: true }),
   ).toHaveAttribute(
     'href',
-    '/pedidos?status=confirmado&de=2026-10-01&ate=2026-10-15',
+    '/pedidos?status=confirmado&de=2026-09-16&ate=2026-10-15',
   );
 });
 
@@ -143,7 +143,7 @@ test('revogar a leitura remove os valores da tela na próxima consulta', async (
   let allowed = true;
   await page.route('**/api/v1/orders/commercial-result?**', (route) =>
     allowed
-      ? route.fulfill({ json: commercialReport('mes') })
+      ? route.fulfill({ json: commercialReport('30dias') })
       : route.fulfill({ status: 403, json: { code: 'FORBIDDEN' } }),
   );
   await page.goto('/dashboard');

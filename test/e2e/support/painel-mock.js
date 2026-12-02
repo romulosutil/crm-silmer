@@ -25,18 +25,23 @@ function groupTotals(groups) {
   };
 }
 
+/** @param {string} day YYYY-MM-DD */
+function nextDay(day) {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+}
+
 /** @param {string} key */
 export function commercialReport(key) {
   const { from, to } = ordersSummary(key).period;
   const eligible = commercialGroups.filter((row) => row.day >= from);
-  const daily = Array.from(
-    { length: 16 - Number(from.slice(-2)) },
-    (_, index) => {
-      const day =
-        '2026-10-' + String(index + Number(from.slice(-2))).padStart(2, '0');
-      return { day, ...groupTotals(eligible.filter((row) => row.day === day)) };
-    },
-  );
+  const daily = [];
+  for (let day = from; day <= to; day = nextDay(day))
+    daily.push({
+      day,
+      ...groupTotals(eligible.filter((row) => row.day === day)),
+    });
   const partial = key === 'hoje';
   return {
     period: {
@@ -64,8 +69,8 @@ export function commercialReport(key) {
             to: '2026-10-14',
             ...groupTotals(commercialGroups.slice(1, 2)),
           }
-        : key === 'mes'
-          ? { from: '2026-09-01', to: '2026-09-14', ...groupTotals([]) }
+        : key === '30dias'
+          ? { from: '2026-08-18', to: '2026-09-15', ...groupTotals([]) }
           : { from: '2026-10-03', to: '2026-10-08', ...groupTotals([]) },
     },
   };
@@ -73,7 +78,7 @@ export function commercialReport(key) {
 
 /** @param {URL} url */
 function commercialRead(url) {
-  const period = url.searchParams.get('period') ?? 'mes';
+  const period = url.searchParams.get('period') ?? '30dias';
   if (url.pathname === '/api/v1/orders/commercial-result')
     return commercialReport(period);
   if (url.pathname === '/api/v1/dashboard/checkpoint')
@@ -510,7 +515,7 @@ export function ordersSummary(key) {
   const byPeriod = /** @type {Record<string, [number, number, string]>} */ ({
     '7dias': [5, 1_230_000, '2026-10-09'],
     hoje: [1, 180_000, '2026-10-15'],
-    mes: [9, 2_480_000, '2026-10-01'],
+    '30dias': [9, 2_480_000, '2026-09-16'],
   });
   const [confirmedCount, soldAmountCents, from] = byPeriod[key];
   return {
@@ -591,7 +596,7 @@ export async function mockPainel(
       return json(ordersSummary(key));
     }
     if (url.pathname === '/api/v1/orders/commercial-result')
-      periods.push(url.searchParams.get('period') ?? 'mes');
+      periods.push(url.searchParams.get('period') ?? '30dias');
     const commercial = manager ? commercialRead(url) : null;
     if (commercial) return json(commercial);
     if (url.pathname === '/api/v1/inbox/summary') return json(queue);

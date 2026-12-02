@@ -15,7 +15,11 @@ const weekdayFormatter = new Intl.DateTimeFormat('pt-BR', {
 export const PERIODS = Object.freeze([
   Object.freeze({ key: 'hoje', label: 'Hoje', sold: 'Vendido hoje' }),
   Object.freeze({ key: '7dias', label: '7 dias', sold: 'Vendido em 7 dias' }),
-  Object.freeze({ key: 'mes', label: 'Mês', sold: 'Vendido no mês' }),
+  Object.freeze({
+    key: '30dias',
+    label: '30 dias',
+    sold: 'Vendido em 30 dias',
+  }),
 ]);
 
 /** @param {unknown} cents */

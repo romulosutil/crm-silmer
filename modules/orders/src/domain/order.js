@@ -88,11 +88,12 @@ export function operationalDay(instant) {
 }
 
 /**
- * The Painel's periods: today, the last seven days (today included) and the
- * month so far, all on São Paulo days.
+ * The Painel's periods: today, the last seven and the last thirty days (today
+ * included), all on São Paulo days. "mes" (the month so far) is kept for the
+ * portfolio overview and for links saved before ADR 105.
  */
 export const SUMMARY_PERIODS = Object.freeze(
-  /** @type {const} */ (['hoje', '7dias', 'mes']),
+  /** @type {const} */ (['hoje', '7dias', '30dias', 'mes']),
 );
 
 /**
@@ -123,7 +124,9 @@ export function summaryPeriod(key, now) {
       ? today
       : key === '7dias'
         ? shiftDay(today, -6)
-        : `${today.slice(0, 8)}01`;
+        : key === '30dias'
+          ? shiftDay(today, -29)
+          : `${today.slice(0, 8)}01`;
   return Object.freeze({
     from,
     key,

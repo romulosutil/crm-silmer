@@ -839,7 +839,7 @@ test('exposes the CRM screens as authenticated Vue routes', async ({
     page.getByRole('link', { name: 'Conferir pedidos', exact: true }),
   ).toHaveAttribute(
     'href',
-    '/pedidos?status=confirmado&de=2026-10-01&ate=2026-10-15',
+    '/pedidos?status=confirmado&de=2026-09-16&ate=2026-10-15',
   );
   await expect(
     page.getByRole('radio', { name: 'Central ao vivo' }),

@@ -2,7 +2,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { mockPainel } from './support/painel-mock.js';
 
-test('o resultado concilia o mês e abre os pedidos do mesmo período por teclado', async ({
+test('o resultado concilia 30 dias e abre os pedidos do mesmo período por teclado', async ({
   page,
 }) => {
   const mock = await mockPainel(page);
@@ -27,15 +27,15 @@ test('o resultado concilia o mês e abre os pedidos do mesmo período por teclad
   await confirm.focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(
-    '/pedidos?status=confirmado&de=2026-10-01&ate=2026-10-15',
+    '/pedidos?status=confirmado&de=2026-09-16&ate=2026-10-15',
   );
   await expect
     .poll(() => mock.orderLists.at(-1)?.get('from'))
-    .toBe('2026-10-01');
+    .toBe('2026-09-16');
   expect(mock.orderLists.at(-1)?.get('to')).toBe('2026-10-15');
   await page.goBack();
   await expect(
-    page.getByRole('radio', { name: 'Mês', exact: true }),
+    page.getByRole('radio', { name: '30 dias', exact: true }),
   ).toBeChecked();
   await expect(
     result.getByRole('link', { name: 'Conferir pedidos', exact: true }),

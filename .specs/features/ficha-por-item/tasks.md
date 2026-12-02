@@ -104,3 +104,13 @@ Requisitos: [spec.md](spec.md). Decisão:
   revalidação da versão, conforme [ADR 099](../../../docs/adr/099-arte-final-na-ficha-para-impressao.md).
 - Verificar a rota, as continuações e os avisos sem arte, incluindo pedidos
   com arquivos de referência e formatos sem prévia.
+
+### FPI-T09: reorganizar cabeçalho e colunas do PDF para impressão
+
+- [x] Tirar "Cor" do Modelo e criar a coluna Cor; "Malha e aplicação" vira
+      "Malha"; a Aplicação sobe para o cabeçalho e, com a Previsão de entrega,
+      ganha destaque (FPI-15, pedido do solicitante em 02/12/2026).
+- Depends on: FPI-T08.
+- Done when: a amostra aprovada de 26/11/2026 continua numa página no
+  Chromium e o novo teste de FPI-15 cobre colunas, cabeçalho e destaque.
+- Tests: `test/e2e/ficha-impressao.spec.js`.

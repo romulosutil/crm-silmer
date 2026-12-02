@@ -16,11 +16,16 @@ body { margin: 0; color: #171717; font: 13px/1.35 Arial, sans-serif; }
 h1, h2, p, ol, dl, dd { margin: 0; }
 h1 { font-size: 22px; }
 h2 { font-size: 15px; }
-header { margin-bottom: 12px; }
+header { margin-bottom: 8px; }
 .title { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; border-bottom: 2px solid #222; padding-bottom: 4px; }
-.details { display: grid; grid-template-columns: 2fr 2fr 1fr 1fr 1fr; gap: 4px 12px; padding-top: 6px; overflow-wrap: anywhere; }
+.details { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px 14px; padding-top: 6px; overflow-wrap: anywhere; }
+.details > div { flex: 1 1 0; min-width: 0; }
+.details > .wide { flex-grow: 1.8; }
 dt, .hint { color: #444; }
 dd { font-weight: 600; }
+.details > .key { flex: 0 1 auto; border: 2px solid #171717; padding: 2px 10px; }
+.key dt { color: #171717; font-weight: 700; }
+.key dd { font-size: 16px; font-weight: 700; }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 thead { display: table-header-group; }
 th, td { border: 1px solid #a6a6a6; padding: 3px 5px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
@@ -46,7 +51,7 @@ thead th { background: #eeeeee; }
 .production-and-art, .approved-art { break-inside: avoid; }
 .approved-art { margin-top: 10px; }
 .approved-art h2 { margin-bottom: 4px; }
-.approved-art img { display: block; margin: 0 auto; max-width: 100%; max-height: 50mm; object-fit: contain; }
+.approved-art img { display: block; margin: 0 auto; max-width: 100%; max-height: 46mm; object-fit: contain; }
 .approved-art p { color: #444; }
 .art-continuation { break-before: page; }
 .art-continuation img { max-height: 170mm; }
@@ -63,6 +68,33 @@ function detail(label, value) {
   return content ? `<div><b>${label}</b> ${display(content)}</div>` : '';
 }
 
+/**
+ * The technique ("Aplicação") of the order for the header. Each item keeps
+ * its own; when they differ, the header names the items of each one.
+ *
+ * @param {any[]} items @param {unknown} legacy
+ */
+function applications(items, legacy) {
+  /** @type {Map<string, {label: string, numbers: number[]}>} */
+  const groups = new Map();
+  items.forEach((item, index) => {
+    const label = filledText(item?.tipo_servico);
+    if (!label) return;
+    const key = label.toLocaleLowerCase('pt-BR');
+    const group = groups.get(key) ?? { label, numbers: [] };
+    group.numbers.push(index + 1);
+    groups.set(key, group);
+  });
+  const all = [...groups.values()];
+  if (all.length < 2) return all[0]?.label ?? legacy;
+  return all
+    .map(
+      ({ label, numbers }) =>
+        `${label} (${numbers.length > 1 ? 'itens' : 'item'} ${numbers.join(', ')})`,
+    )
+    .join(' · ');
+}
+
 /** @param {any} item @param {number} rows */
 function specifications(item, rows) {
   const audience = filledText(item.publico);
@@ -70,8 +102,9 @@ function specifications(item, rows) {
     ? item.malhas.map(printedFabric).filter(Boolean).join(' / ')
     : '';
   return [
-    `<b>${text(item.tipo)}</b>${detail('Detalhe', item.modelo)}${detail('Cor', item.cor)}${audience ? `<div>${display(audience[0].toUpperCase() + audience.slice(1))}</div>` : ''}`,
-    `${text(malhas)}${detail('Aplicação', item.tipo_servico)}${detail('Estampa', item.estampa)}`,
+    `<b>${text(item.tipo)}</b>${detail('Detalhe', item.modelo)}${detail('Estampa', item.estampa)}${audience ? `<div>${display(audience[0].toUpperCase() + audience.slice(1))}</div>` : ''}`,
+    text(item.cor),
+    text(malhas),
     text(item.cor_frente),
     text(item.cor_costas),
     text(item.cor_manga_direita),
@@ -113,7 +146,7 @@ function itemsTable(items, orderNumber) {
             line === 0
               ? `<th scope="rowgroup" rowspan="${span}" class="item-index">${index + 1}</th>${specifications(item, span)}`
               : line >= span
-                ? '<td colspan="8"></td>'
+                ? '<td colspan="9"></td>'
                 : '';
           return `<tr class="grade-row${line === 0 ? ' item-start' : ''}">${details}<td>${text(size)}</td><td class="quantity">${sizes.length ? display(quantity) : '—'}</td><td aria-label="Conferido à mão"></td></tr>`;
         })
@@ -123,17 +156,17 @@ function itemsTable(items, orderNumber) {
     .join('');
   return `<table aria-label="Itens, especificações e grade">
       <colgroup>
-        <col style="width:4%"><col style="width:15%"><col style="width:16%">
-        <col style="width:8%"><col style="width:8%"><col style="width:8%"><col style="width:8%">
-        <col style="width:12%"><col style="width:9%"><col style="width:4%"><col style="width:8%">
+        <col style="width:4%"><col style="width:18%"><col style="width:9%"><col style="width:11%">
+        <col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:7%">
+        <col style="width:11%"><col style="width:6%"><col style="width:5%"><col style="width:8%">
       </colgroup>
       <thead>
-        <tr><th colspan="11" class="table-title"><div><h2>Itens, especificações e grade</h2><span>Pedido ${orderNumber}</span></div></th></tr>
-        <tr><th scope="col">Item</th><th scope="col">Modelo</th><th scope="col">Malha e aplicação</th>
+        <tr><th colspan="12" class="table-title"><div><h2>Itens, especificações e grade</h2><span>Pedido ${orderNumber}</span></div></th></tr>
+        <tr><th scope="col">Item</th><th scope="col">Modelo</th><th scope="col">Cor</th><th scope="col">Malha</th>
         <th scope="col">Frente</th><th scope="col">Costas</th><th scope="col">Manga dir.</th><th scope="col">Manga esq.</th>
         <th scope="col">Gola e viés</th><th scope="col">Tam.</th><th scope="col" class="quantity">Qtd.</th><th scope="col">Conferido</th></tr>
       </thead>
-      ${body}<tbody><tr class="total"><th scope="row" colspan="9">Total de peças</th><td class="quantity">${display(total)}</td><td></td></tr></tbody>
+      ${body}<tbody><tr class="total"><th scope="row" colspan="10">Total de peças</th><td class="quantity">${display(total)}</td><td></td></tr></tbody>
     </table>`;
 }
 
@@ -155,12 +188,16 @@ function productionTable(orderNumber) {
 export function renderFichaParaImpressao(pedido, artwork = {}) {
   const items = Array.isArray(pedido.itens) ? pedido.itens : [];
   const orderNumber = text(pedido.numero);
+  // The delivery forecast and the technique stand out from the rest of the
+  // header: they are what the shop floor reads first.
+  /** @type {[string, unknown, string?][]} */
   const metadata = [
-    ['Cliente', pedido.cliente],
-    ['Nome do pedido', pedido.nome],
+    ['Cliente', pedido.cliente, 'wide'],
+    ['Nome do pedido', pedido.nome, 'wide'],
     ['Vendedor', pedido.vendedor],
     ['Pedido em', pedido.data],
-    ['Previsão de entrega', pedido.data_entrega_confirmada],
+    ['Previsão de entrega', pedido.data_entrega_confirmada, 'key'],
+    ['Aplicação', applications(items, pedido.aplicacao), 'key'],
   ];
   const delivered = filledText(pedido.lastro?.entrega_realizada);
   if (delivered) metadata.push(['Entregue em', delivered]);
@@ -181,7 +218,7 @@ export function renderFichaParaImpressao(pedido, artwork = {}) {
 <body>
   <header>
     <div class="title"><h1>Ficha de pedido ${orderNumber}</h1><span>Silmer</span></div>
-    <dl class="details">${metadata.map(([label, value]) => `<div><dt>${label}</dt><dd>${text(value)}</dd></div>`).join('')}</dl>
+    <dl class="details">${metadata.map(([label, value, kind]) => `<div${kind ? ` class="${kind}"` : ''}><dt>${label}</dt><dd>${text(value)}</dd></div>`).join('')}</dl>
   </header>
   ${itemsTable(items, orderNumber)}
   ${notes.length ? `<section class="notes"><h2>Observações do pedido ${orderNumber}</h2><ol>${notes.map((note) => `<li class="note">${display(note)}</li>`).join('')}</ol></section>` : ''}

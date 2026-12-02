@@ -307,6 +307,32 @@ test(
           assert.equal((await signals.sample(queues)).commands, false);
         },
       );
+
+      await t.test(
+        'the WAP control worker queue publishes; unknown queues stay rejected',
+        async () => {
+          const result = await signals.publish({
+            queue: 'whatsapp_control',
+            pollCompletedAt: new Date(),
+          });
+          assert.ok(result.heartbeat > Date.now() / 1000 - 10);
+          assert.equal(
+            (
+              await pool.query(
+                "SELECT count(*)::int AS total FROM crm.operational_worker_health WHERE queue='whatsapp_control'",
+              )
+            ).rows[0].total,
+            1,
+          );
+          await assert.rejects(
+            signals.publish({
+              queue: 'synthetic_queue',
+              pollCompletedAt: null,
+            }),
+            { code: '23514' },
+          );
+        },
+      );
     } finally {
       await pool.query('DROP SCHEMA IF EXISTS crm_meta CASCADE');
       await pool.query('DROP SCHEMA IF EXISTS crm CASCADE');

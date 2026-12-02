@@ -146,6 +146,7 @@ const categoricalPolicies = new Map([
         'external_effects',
         'chat_media',
         'media-retention',
+        'whatsapp_control',
       ]),
       fallback: 'unknown_queue',
     },

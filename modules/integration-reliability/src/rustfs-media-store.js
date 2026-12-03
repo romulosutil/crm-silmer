@@ -9,6 +9,7 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
+import { CHAT_DOCUMENT_EXTENSIONS } from '../../shared/src/chat-document-types.js';
 
 export class MediaStorageUnavailableError extends Error {
   /** @param {string} [message] */
@@ -132,7 +133,7 @@ export class RustfsMediaStore {
         'audio/ogg',
         'audio/mp4',
         'video/mp4',
-        'application/pdf',
+        ...Object.keys(CHAT_DOCUMENT_EXTENSIONS),
       ].includes(mimeType)
     )
       throw new TypeError('Invalid validated media metadata');

@@ -208,7 +208,7 @@ function validateContent(content) {
 
 /** @param {string} type @param {any} content */
 function validateHumanMessageContent(type, content) {
-  if (!['text', 'image', 'audio', 'video'].includes(type))
+  if (!['text', 'image', 'audio', 'video', 'document'].includes(type))
     throw new InboxValidationError('Unsupported human message type');
   if (type === 'text') return;
   if (

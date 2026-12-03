@@ -162,6 +162,14 @@ export async function orderPdfStillCurrent(client, command, target, key) {
   );
   if (payload.message?.type !== 'document') return !payload.order_pdf;
   const order = payload.order_pdf;
+  if (!order) {
+    const result = await client.query(
+      `SELECT id FROM crm.chat_media WHERE message_id=$1 AND conversation_id=$2
+       AND kind='document' AND origin='attachment' FOR SHARE`,
+      [command.message_id, command.conversation_id],
+    );
+    return Boolean(result.rows[0]);
+  }
   if (
     !target ||
     typeof order?.id !== 'string' ||

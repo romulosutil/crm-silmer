@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { CHAT_DOCUMENT_EXTENSIONS } from '../../../../../modules/shared/src/chat-document-types.js';
 import AppIcon from '../AppIcon.vue';
 import { ApiError, commandKey, upload } from '../../lib/api-client.js';
 import { openDialog } from '../../lib/ui.js';
@@ -8,6 +9,18 @@ import {
   thumbnailFor,
   uploadErrorMessage,
 } from '../../lib/order-files.js';
+
+const imageExtensions = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
+const documentExtensions = {
+  ...CHAT_DOCUMENT_EXTENSIONS,
+  'application/vnd.corel-draw': 'cdr',
+  'application/x-vnd.corel.draw.document+zip': 'cdr',
+};
 
 const props = defineProps({
   media: { type: Object, required: true },
@@ -125,23 +138,13 @@ async function imageFile(signal) {
     signal,
   });
   if (!response.ok) throw new ApiError(response.status, {});
-  const extensions = {
-    'image/jpeg': 'jpg',
-    'image/png': 'png',
-    'image/webp': 'webp',
-    'image/gif': 'gif',
-    'application/pdf': 'pdf',
-    'application/vnd.corel-draw': 'cdr',
-    'application/x-vnd.corel.draw.document+zip': 'cdr',
-  };
   const mime = (response.headers.get('Content-Type') ?? '')
     .split(';')[0]
     .trim();
   const isDocument = props.media.kind === 'document';
+  const extensions = isDocument ? documentExtensions : imageExtensions;
   if (
-    !(mime in extensions) ||
-    (isDocument && !['pdf', 'cdr'].includes(extensions[mime])) ||
-    (!isDocument && ['pdf', 'cdr'].includes(extensions[mime])) ||
+    !Object.hasOwn(extensions, mime) ||
     (isDocument && props.media.mimeType && mime !== props.media.mimeType)
   )
     throw new ApiError(415, { code: 'FILE_TYPE_NOT_ALLOWED' });
@@ -250,12 +253,7 @@ const contentUrl = computed(() => {
     : null;
 });
 const documentFormat = computed(() =>
-  [
-    'application/vnd.corel-draw',
-    'application/x-vnd.corel.draw.document+zip',
-  ].includes(props.media.mimeType)
-    ? 'CDR'
-    : 'PDF',
+  (documentExtensions[props.media.mimeType] ?? 'pdf').toUpperCase(),
 );
 const unavailable = computed(
   () => failed.value || !contentUrl.value || props.media.state !== 'attached',

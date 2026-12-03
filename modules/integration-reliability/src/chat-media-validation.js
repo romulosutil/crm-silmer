@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { lstat } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
+import { TextDecoder } from 'node:util';
+import { CHAT_DOCUMENT_EXTENSIONS } from '../../shared/src/chat-document-types.js';
 import { executeMediaCommand } from './media-command.js';
 
 import { ClamAvMediaScanner } from './clamav-media-scanner.js';
@@ -10,6 +12,7 @@ export const CHAT_MEDIA_LIMITS = Object.freeze({
   image: 5 * 1024 * 1024,
   audio: 16 * 1024 * 1024,
   video: 16 * 1024 * 1024,
+  document: 16 * 1024 * 1024,
 });
 const SIGNATURE_MAX_AGE = 36 * 3600000;
 
@@ -92,6 +95,19 @@ async function fileSha256(path) {
   return digest.digest('hex');
 }
 
+/** CSV has no magic number. Libmagic may report a simple table as plain text.
+ * @param {string} path @param {AbortSignal} [signal] */
+async function validateCsvText(path, signal) {
+  const bytes = await readFile(path, { signal });
+  let text;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    text = new TextDecoder('windows-1252').decode(bytes);
+  }
+  if (!text.trim() || /[\p{Cc}&&[^\t\r\n]]/v.test(text)) reject();
+}
+
 export class ChatMediaValidator {
   #scanner;
   #execute;
@@ -111,7 +127,7 @@ export class ChatMediaValidator {
   async validate({ path, kind, origin, declaredMimeType, signal }) {
     const generatedPdf = kind === 'document' && origin === 'order_pdf';
     const maxBytes = generatedPdf
-      ? 16 * 1024 * 1024
+      ? CHAT_MEDIA_LIMITS.document
       : validateMediaDeclaration({ kind, origin }).maxBytes;
     let stats;
     try {
@@ -142,14 +158,24 @@ export class ChatMediaValidator {
       kind,
       origin,
     );
-    if (generatedPdf) {
-      if (mimeType !== 'application/pdf' || declared !== mimeType)
+    if (kind === 'document') {
+      const extension =
+        CHAT_DOCUMENT_EXTENSIONS[
+          /** @type {keyof typeof CHAT_DOCUMENT_EXTENSIONS} */ (declared)
+        ];
+      if (
+        !Object.hasOwn(CHAT_DOCUMENT_EXTENSIONS, declared) ||
+        (generatedPdf && extension !== 'pdf') ||
+        (declared !== mimeType &&
+          !(extension === 'csv' && mimeType === 'text/plain'))
+      )
         return reject();
+      if (extension === 'csv') await validateCsvText(path, signal);
       return {
-        mimeType,
+        mimeType: declared,
         sizeBytes: stats.size,
         sha256: await fileSha256(path),
-        container: 'pdf',
+        container: extension,
         audioCodec: null,
         audioChannels: null,
         videoCodec: null,

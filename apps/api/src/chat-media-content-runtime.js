@@ -1,4 +1,5 @@
 import { Transform } from 'node:stream';
+import { CHAT_DOCUMENT_EXTENSIONS } from '../../../modules/shared/src/chat-document-types.js';
 import { mediaError } from './chat-media-runtime.js';
 
 /** @param {any} dependencies @param {any} input */
@@ -21,12 +22,22 @@ export async function readChatMediaContent(
   )
     throw mediaError(409);
   const size = Number(row.size_bytes);
+  const documentExtension =
+    row.kind === 'document' &&
+    Object.hasOwn(CHAT_DOCUMENT_EXTENSIONS, row.detected_mime_type)
+      ? CHAT_DOCUMENT_EXTENSIONS[
+          /** @type {keyof typeof CHAT_DOCUMENT_EXTENSIONS} */ (
+            row.detected_mime_type
+          )
+        ]
+      : null;
   if (
     !store ||
     row.storage_bucket_alias !== bucketAlias ||
     !Number.isSafeInteger(size) ||
     size < 1 ||
-    !/^[a-f0-9]{64}$/u.test(row.content_sha256 ?? '')
+    !/^[a-f0-9]{64}$/u.test(row.content_sha256 ?? '') ||
+    (row.kind === 'document' && !documentExtension)
   )
     throw mediaError(503);
   let start = 0;
@@ -103,9 +114,9 @@ export async function readChatMediaContent(
       'Accept-Ranges': 'bytes',
       'Content-Type': row.detected_mime_type,
       'Content-Length': String(expectedLength),
-      ...(row.kind === 'document'
+      ...(documentExtension
         ? {
-            'Content-Disposition': 'attachment; filename="ficha.pdf"',
+            'Content-Disposition': `attachment; filename="${row.origin === 'order_pdf' ? 'ficha' : 'documento'}.${documentExtension}"`,
             'Content-Security-Policy': "default-src 'none'; sandbox",
           }
         : {}),

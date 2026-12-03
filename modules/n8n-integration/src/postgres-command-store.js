@@ -111,7 +111,7 @@ export class PostgresN8nCommandStore {
         await client.query(
           `SELECT command.command_id, command.action, command.actor_kind,
                   command.automation_epoch, command.fingerprint, command.payload_envelope,
-                  command.conversation_id, command.actor_id,
+                  command.conversation_id, command.actor_id, command.message_id,
                   command.status, command.retryable, command.retry_safe,
                   conversation.automation_state, conversation.automation_epoch
                     AS current_epoch,

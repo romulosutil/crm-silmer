@@ -108,8 +108,8 @@ export class PostgresN8nCommandOutbox {
       this.contactEnvelopeKey,
     );
     if (
-      row.message_type === 'document' &&
-      (!input.orderPdf ||
+      input.orderPdf &&
+      (row.message_type !== 'document' ||
         !target ||
         identity.externalIdentityId !== input.orderPdf.to)
     )
@@ -126,13 +126,17 @@ export class PostgresN8nCommandOutbox {
           [row.id, row.conversation_id],
         )
       ).rows[0];
-      mediaReference = retainedMediaReference(bound, {
-        id: row.id,
-        conversationId: row.conversation_id,
-        actorId: row.author_id,
-        type: row.message_type,
-        content: message,
-      });
+      mediaReference = retainedMediaReference(
+        bound,
+        {
+          id: row.id,
+          conversationId: row.conversation_id,
+          actorId: row.author_id,
+          type: row.message_type,
+          content: message,
+        },
+        Boolean(input.orderPdf),
+      );
     }
     const payload = {
       ...(input.billingSend === true ? { billing_send: true } : {}),

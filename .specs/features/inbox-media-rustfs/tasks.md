@@ -658,3 +658,11 @@ delegação caso desejada; não criar workers automaticamente nesta etapa.
 Aplicar a autorização explícita do usuário para RustFS/gravação/retenção;
 não pedir essas decisões novamente. Criar acesso ou realizar deploy exige
 identificar a ação exata quando a implementação chegar a esse ponto.
+
+## T34 — Documentos enviados pelo vendedor
+
+**Requisito** MED-35. Aceitar DOC, PDF, CSV e XLS no compositor do WhatsApp,
+reusar validação e armazenamento privados, reservar o anexo pelo n8n e permitir
+download autenticado no histórico. Verificar seleção e envio na interface,
+validação negativa, vinculação ao comando e preparo do envio Evolution.
+Publicação coordenada pelo [runbook](../../../docs/runbooks/rustfs-chat-media.md#documentos-enviados-pelo-clipe).

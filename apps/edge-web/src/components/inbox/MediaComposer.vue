@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { CHAT_DOCUMENT_EXTENSIONS } from '../../../../../modules/shared/src/chat-document-types.js';
 import AppIcon from '../AppIcon.vue';
 import { ApiError, commandKey, request } from '../../lib/api-client.js';
 import { openDialog } from '../../lib/ui.js';
@@ -103,14 +104,34 @@ const extensionHints = Object.freeze({
   m4a: 'audio/mp4',
   mp4: 'video/mp4',
 });
+const documentMimeByExtension = Object.fromEntries(
+  Object.entries(CHAT_DOCUMENT_EXTENSIONS).map(([mime, extension]) => [
+    extension,
+    mime,
+  ]),
+);
+const acceptedTypes = [
+  ...Object.keys(extensionHints).map((extension) => `.${extension}`),
+  ...Object.values(CHAT_DOCUMENT_EXTENSIONS).map(
+    (extension) => `.${extension}`,
+  ),
+  ...Object.keys(mimeHints),
+  ...Object.keys(CHAT_DOCUMENT_EXTENSIONS),
+].join(',');
 /** @param {File} candidate */
 function hint(candidate) {
+  const extension = candidate.name.split('.').at(-1)?.toLowerCase();
+  // On Windows, .csv can be reported as an Excel workbook by the browser.
+  if (Object.hasOwn(documentMimeByExtension, extension))
+    return { mime: documentMimeByExtension[extension], kind: 'document' };
+  if (Object.hasOwn(CHAT_DOCUMENT_EXTENSIONS, candidate.type))
+    return { mime: candidate.type, kind: 'document' };
   const normalized = ['audio/m4a', 'audio/x-m4a'].includes(candidate.type)
     ? 'audio/mp4'
     : candidate.type;
   const mime = Object.hasOwn(mimeHints, normalized)
     ? normalized
-    : extensionHints[candidate.name.split('.').at(-1)?.toLowerCase()];
+    : extensionHints[extension];
   return mime ? { mime, kind: mimeHints[mime] } : null;
 }
 function cancel() {
@@ -233,7 +254,7 @@ async function selectCandidate(selected, origin = 'attachment') {
       ? { mime: selected.type, kind: 'audio' }
       : hint(selected);
   if (!declaration) {
-    error.value = 'Escolha JPEG, PNG, MP3, OGG, M4A ou MP4.';
+    error.value = 'Escolha JPG, PNG, PDF, DOC, CSV, XLS, MP3, OGG, M4A ou MP4.';
     return;
   }
   const limit = (declaration.kind === 'image' ? 5 : 16) * 1024 * 1024;
@@ -252,7 +273,8 @@ async function selectCandidate(selected, origin = 'attachment') {
         });
   kind.value = declaration.kind;
   fileOrigin.value = origin;
-  preview.value = URL.createObjectURL(file.value);
+  if (kind.value !== 'document')
+    preview.value = URL.createObjectURL(file.value);
   context = {
     conversationId: props.conversationId,
     expectedVersion: props.expectedVersion,
@@ -531,7 +553,7 @@ watch(
       type="file"
       class="media-composer__file-input"
       aria-label="Arquivo para anexar"
-      accept=".jpg,.jpeg,.png,.mp3,.ogg,.m4a,.mp4,image/jpeg,image/png,audio/mpeg,audio/ogg,audio/mp4,video/mp4"
+      :accept="acceptedTypes"
       :disabled="disabled || state === 'sending'"
       :aria-describedby="statusId"
       @change="selectFile"
@@ -604,7 +626,7 @@ watch(
         aria-label="Prévia do áudio"
       ></audio>
       <video
-        v-else
+        v-else-if="kind === 'video'"
         :src="preview"
         controls
         preload="metadata"

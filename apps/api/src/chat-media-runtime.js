@@ -14,6 +14,7 @@ import {
   validateMediaDeclaration,
 } from '@crm-silmer/integration-reliability';
 import { encryptJson } from '@crm-silmer/n8n-integration';
+import { CHAT_DOCUMENT_EXTENSIONS } from '../../../modules/shared/src/chat-document-types.js';
 import { readChatMediaContent } from './chat-media-content-runtime.js';
 
 /** @param {number} statusCode */
@@ -147,6 +148,11 @@ export function createChatMediaApiRuntime({
     /** @param {any} input */
     async upload(input) {
       const { maxBytes } = validateMediaDeclaration(input);
+      if (
+        input.kind === 'document' &&
+        !Object.hasOwn(CHAT_DOCUMENT_EXTENSIONS, input.declaredMimeType)
+      )
+        throw mediaError(422);
       const id = randomUUID();
       let admitted = false;
       let committed = false;

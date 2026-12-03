@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { CHAT_DOCUMENT_EXTENSIONS } from '../modules/shared/src/chat-document-types.js';
 
 import {
   ChatMediaValidator,
@@ -56,6 +57,49 @@ async function fixture(options = {}) {
     validator,
     cleanup: () => rm(root, { recursive: true, force: true }),
   };
+}
+
+for (const [mime, extension] of Object.entries(CHAT_DOCUMENT_EXTENSIONS)) {
+  test(`MED-35 validates ${extension} with its detected format and refuses mismatches`, async () => {
+    const f = await fixture({
+      mime: extension === 'csv' ? 'text/plain' : mime,
+      probeFailure: true,
+    });
+    try {
+      if (extension === 'csv')
+        await writeFile(
+          f.path,
+          Buffer.from('nome;preço\r\nItem;12\r\n', 'latin1'),
+        );
+      const input = {
+        path: f.path,
+        kind: 'document',
+        origin: 'attachment',
+        declaredMimeType: mime,
+      };
+      const result = await f.validator.validate(input);
+      assert.equal(result.mimeType, mime);
+      assert.equal(result.container, extension);
+      assert.match(result.sha256, /^[a-f0-9]{64}$/u);
+      await assert.rejects(
+        f.validator.validate({ ...input, declaredMimeType: 'image/png' }),
+        { reason: 'invalid_format' },
+      );
+      if (extension !== 'pdf')
+        await assert.rejects(
+          f.validator.validate({ ...input, origin: 'order_pdf' }),
+          { reason: 'invalid_format' },
+        );
+      if (extension === 'csv') {
+        await writeFile(f.path, Buffer.from([97, 0, 98]));
+        await assert.rejects(f.validator.validate(input), {
+          reason: 'invalid_format',
+        });
+      }
+    } finally {
+      await f.cleanup();
+    }
+  });
 }
 
 for (const [

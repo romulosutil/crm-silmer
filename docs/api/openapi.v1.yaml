@@ -2868,8 +2868,9 @@ paths:
       description: >-
         Campos kind, origin e expectedVersion precedem um único campo file.
         Arquivo vazio ou declaração inválida usa 422, excesso de bytes 413.
-        Inspeção real de formato/codec ocorre no worker após 202. Replay mede
-        bytes reais e declaração sem nova reserva; payload diferente ou
+        Documentos enviados pelo clipe usam origin attachment e aceitam PDF, DOC,
+        CSV e XLS de até 16 MiB. O worker inspeciona formato e codec após o 202.
+        Replay mede bytes reais e declaração sem nova reserva; payload diferente ou
         recebimento ainda ativo usa 409. Upload não altera ownership ou epoch.
         Falhas usam application/problem+json com type, title, status e request_id,
         accepted=false e error.code estável (INVALID_CREDENTIALS, FORBIDDEN,
@@ -2894,7 +2895,7 @@ paths:
               additionalProperties: false
               required: [kind, origin, expectedVersion, file]
               properties:
-                kind: { type: string, enum: [image, audio, video] }
+                kind: { type: string, enum: [image, audio, video, document] }
                 origin: { type: string, enum: [attachment, recording] }
                 expectedVersion: { type: integer, minimum: 1 }
                 file: { type: string, format: binary }
@@ -2929,8 +2930,8 @@ paths:
         Cache-Control private,no-store, X-Content-Type-Options nosniff e Accept-Ranges bytes.
         Indisponibilidade transitória não altera estado durable ou quota.
         Anexo inbound media-UUID segue o TTL transitório e fica indisponível após
-        encerramento. PDF validado usa Content-Disposition attachment e limite
-        de 16 MiB. A ficha gerada pelo CRM segue a retenção da mídia vinculada.
+        encerramento. Documentos validados usam Content-Disposition attachment e
+        limite de 16 MiB. A ficha gerada pelo CRM segue a retenção da mídia vinculada.
       parameters:
         - $ref: '#/components/parameters/ConversationId'
         - name: mediaId
@@ -3002,8 +3003,9 @@ paths:
                   ]
                 properties:
                   mediaId: { type: string, format: uuid }
-                  kind: { type: string, enum: [image, audio, video] }
-                  origin: { type: string, enum: [attachment, recording] }
+                  kind: { type: string, enum: [image, audio, video, document] }
+                  origin:
+                    { type: string, enum: [attachment, recording, order_pdf] }
                   state:
                     {
                       type: string,
@@ -6525,17 +6527,18 @@ components:
       properties:
         content: { type: object, additionalProperties: true }
         expectedVersion: { type: integer, minimum: 1 }
-        messageType: { type: string, enum: [text, image, audio, video] }
+        messageType:
+          { type: string, enum: [text, image, audio, video, document] }
         reason: { type: string, minLength: 1, maxLength: 512 }
       description: >-
-        CHAT_MEDIA_ENABLED=false impede novos envios image/audio/video (403),
+        CHAT_MEDIA_ENABLED=false impede novos envios image/audio/video/document (403),
         preservando texto e leitura. Mídia só aceita referência canônica mediaId;
         chave, URL, filename e attachmentId arbitrários são proibidos.
       oneOf:
         - properties:
             messageType: { const: text }
         - properties:
-            messageType: { enum: [image, video] }
+            messageType: { enum: [image, video, document] }
             content:
               type: object
               additionalProperties: false

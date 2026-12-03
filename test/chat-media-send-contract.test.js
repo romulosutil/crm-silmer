@@ -48,7 +48,7 @@ function harness(options = {}) {
     });
   return { service, send, calls };
 }
-for (const kind of ['image', 'audio', 'video'])
+for (const kind of ['image', 'audio', 'video', 'document'])
   test(`T11/MED-04: canonical ${kind} reference accepted`, async () => {
     const h = harness();
     const result = await h.send(kind, { mediaId: id });
@@ -56,7 +56,7 @@ for (const kind of ['image', 'audio', 'video'])
     assert.equal(result.type, kind);
     assert.equal(h.calls.length, 1);
   });
-for (const kind of ['image', 'video'])
+for (const kind of ['image', 'video', 'document'])
   test(`T11/MED-04: ${kind} caption counts Unicode codepoints`, async () => {
     const h = harness();
     const caption = '😀'.repeat(1024);
@@ -97,8 +97,8 @@ for (const content of [
     });
     assert.equal(h.calls.length, 0);
   });
-test('T11/MED-04: unsupported document type is rejected', async () => {
-  await assert.rejects(harness().send('document', { mediaId: id }), {
+test('T11/MED-04: unsupported sticker type is rejected', async () => {
+  await assert.rejects(harness().send('sticker', { mediaId: id }), {
     code: 'INBOX_INVALID',
     statusCode: 400,
   });

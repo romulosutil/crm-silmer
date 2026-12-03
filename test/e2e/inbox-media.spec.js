@@ -52,7 +52,8 @@ async function setup(page, options = {}) {
       [conversation.lastMessage],
     ]),
   );
-  const receivedDocument = options.receivedPdf || options.sizeRejected;
+  const receivedDocument =
+    options.receivedPdf || options.receivedCsv || options.sizeRejected;
   const hasAttachment = !options.unavailable && !options.sizeRejected;
   if (options.receivedImage || receivedDocument) {
     messages.get('conversation-1')?.push(
@@ -67,6 +68,7 @@ async function setup(page, options = {}) {
           : {
               mediaId: hasAttachment ? 'media-inbound' : null,
               kind: receivedDocument ? 'document' : 'image',
+              ...(options.receivedCsv ? { mimeType: 'text/csv' } : {}),
               state: options.sizeRejected
                 ? 'too_large'
                 : hasAttachment
@@ -107,6 +109,11 @@ async function setup(page, options = {}) {
       path ===
       '/api/v1/conversations/conversation-1/media/media-inbound/content'
     ) {
+      if (options.receivedCsv)
+        return route.fulfill({
+          contentType: 'text/csv',
+          body: 'item;preço\nA;12\n',
+        });
       return route.fulfill({
         contentType: options.receivedPdf ? 'application/pdf' : 'image/png',
         body: options.receivedPdf
@@ -251,6 +258,50 @@ async function setup(page, options = {}) {
     },
   };
 }
+
+test('MED-35 selects a Windows CSV by keyboard and sends only after review', async ({
+  page,
+}) => {
+  const state = await setup(page);
+  const input = page.getByLabel('Arquivo para anexar');
+  await expect(input).toHaveAttribute('accept', /\.pdf,\.doc,\.csv,\.xls/u);
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Anexar arquivo' }).focus();
+  await page.keyboard.press('Enter');
+  await (
+    await chooser
+  ).setFiles({
+    name: 'tabela.CSV',
+    mimeType: 'application/vnd.ms-excel',
+    buffer: Buffer.from('item;preço\nA;12\n'),
+  });
+  const send = page.getByRole('button', { name: 'Enviar anexo', exact: true });
+  await expect(send).toBeEnabled();
+  await expect(page.getByText('tabela.CSV')).toBeVisible();
+  await expect(page.locator('video')).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Legenda' })).toBeFocused();
+  expect(state.uploads[0].postData()).toContain('Content-Type: text/csv');
+  expect(state.sends).toHaveLength(0);
+  await page.getByRole('textbox', { name: 'Legenda' }).fill('Valores');
+  await send.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => state.sends.length).toBe(1);
+  expect(state.sends[0].postDataJSON()).toMatchObject({
+    messageType: 'document',
+    content: { mediaId: 'media-conversation-1', caption: 'Valores' },
+  });
+});
+
+test('MED-35 an outbound CSV downloads from conversation history', async ({
+  page,
+}) => {
+  await setup(page, { receivedCsv: true, direction: 'outbound' });
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Baixar CSV', exact: true }).click();
+  expect((await download).suggestedFilename()).toBe(
+    'documento-media-inbound.csv',
+  );
+});
 
 test('INBOX-PDF-01 received document renders and downloads in the real Inbox by keyboard', async ({
   page,

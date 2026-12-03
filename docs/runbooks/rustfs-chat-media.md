@@ -1,5 +1,26 @@
 # Ativação de mídia do chat no RustFS
 
+## Documentos enviados pelo clipe
+
+MED-35/T34 acrescenta DOC, PDF, CSV e XLS de até 16 MiB ao compositor do
+WhatsApp. O scanner verifica o conteúdo. CSV pode ser identificado como
+texto simples pelo libmagic e usa UTF-8 ou Windows-1252 sem caracteres de
+controle fora de tabulação e quebras de linha. O envio usa nome genérico com
+a extensão validada. O nome original continua cifrado no CRM.
+
+1. Faça uma exportação privada da versão publicada do workflow principal
+   Evolution. Gere a versão candidata com `node ops/n8n/patch-evolution-outbound-documents.mjs <origem> <saida>`.
+2. Revise as duas mudanças, na normalização do comando e no preparo da mídia.
+   Publique o workflow compatível antes de liberar a revisão do CRM. Aplique a
+   migração `0093` e use a mesma revisão de edge, API e worker.
+3. Em conversa autorizada de teste, confirme entrega e download de DOC, PDF,
+   CSV e XLS sintéticos, além de JPG e PNG. Confira o fluxo da ficha gerada
+   pelo CRM na linha pessoal e a recusa de MIME divergente.
+
+Em rollback do workflow, suspenda novos envios de mídia conforme o procedimento
+abaixo até voltar a uma revisão compatível. Preserve documentos já vinculados,
+o bucket privado e a leitura autorizada.
+
 ## T23: operação implementada e gates de ativação
 
 ### Diagnóstico do edge e da ativação

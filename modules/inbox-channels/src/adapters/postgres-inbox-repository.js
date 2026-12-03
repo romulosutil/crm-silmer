@@ -18,6 +18,7 @@ import {
   isTerminalInboxState,
 } from '../domain/inbox.js';
 import { lockConversationAccess } from './conversation-access.js';
+import { CHAT_DOCUMENT_EXTENSIONS } from '../../../shared/src/chat-document-types.js';
 
 const ADMIN_CAPABILITY = 'COMMERCIAL_ADMIN';
 
@@ -429,7 +430,9 @@ export class PostgresInboxRepository {
 
       if (kind === 'send') {
         let media;
-        if (['image', 'audio', 'video'].includes(input.messageType)) {
+        if (
+          ['image', 'audio', 'video', 'document'].includes(input.messageType)
+        ) {
           const mediaId = input.content?.mediaId;
           if (
             typeof mediaId !== 'string' ||
@@ -455,6 +458,7 @@ export class PostgresInboxRepository {
             image: ['image/jpeg', 'image/png'],
             audio: ['audio/mpeg', 'audio/mp4', 'audio/ogg'],
             video: ['video/mp4'],
+            document: Object.keys(CHAT_DOCUMENT_EXTENSIONS),
           };
           if (
             !media ||
@@ -463,6 +467,8 @@ export class PostgresInboxRepository {
             media.message_id !== null ||
             media.validation_status !== 'clean' ||
             media.kind !== input.messageType ||
+            (input.messageType === 'document' &&
+              media.origin !== 'attachment') ||
             !/^[a-f0-9]{64}$/u.test(media.content_sha256 ?? '') ||
             !/^[a-f0-9]{64}$/u.test(media.original_sha256 ?? '') ||
             !Number.isSafeInteger(size) ||
@@ -470,7 +476,7 @@ export class PostgresInboxRepository {
             size > (input.messageType === 'image' ? 5 : 16) * 1024 * 1024 ||
             Number(media.reservation_bytes) !== size ||
             !allowedMime[
-              /** @type {'image'|'audio'|'video'} */ (input.messageType)
+              /** @type {keyof typeof allowedMime} */ (input.messageType)
             ].includes(media.detected_mime_type)
           )
             throw new InboxConflictError(

@@ -1,14 +1,17 @@
 import { N8nConflictError } from './errors.js';
+import { CHAT_DOCUMENT_EXTENSIONS } from '../../shared/src/chat-document-types.js';
 
 /** Metadata comes only from the bound row, never the panel/client content. @param {any} row @param {any} message */
-export function retainedMediaReference(row, message) {
+export function retainedMediaReference(row, message, orderPdf = false) {
   const content = message.content;
   const size = Number(row?.size_bytes);
   const allowedMime = /** @type {Record<string,string[]>} */ ({
     image: ['image/jpeg', 'image/png'],
     audio: ['audio/mpeg', 'audio/mp4', 'audio/ogg'],
     video: ['video/mp4'],
-    document: ['application/pdf'],
+    document: orderPdf
+      ? ['application/pdf']
+      : Object.keys(CHAT_DOCUMENT_EXTENSIONS),
   });
   if (
     !row ||
@@ -18,7 +21,9 @@ export function retainedMediaReference(row, message) {
     row.state !== 'attached' ||
     row.validation_status !== 'clean' ||
     row.kind !== message.type ||
-    (message.type === 'document' && row.origin !== 'order_pdf') ||
+    (orderPdf && message.type !== 'document') ||
+    (message.type === 'document' &&
+      row.origin !== (orderPdf ? 'order_pdf' : 'attachment')) ||
     typeof content?.mediaId !== 'string' ||
     content.mediaId.toLowerCase() !== row.id ||
     !/^[a-f0-9]{64}$/u.test(row.content_sha256 ?? '') ||

@@ -11,6 +11,8 @@ import {
   classifyPrivateTar,
 } from '../ops/evolution/wap-spike-privacy.mjs';
 import { patchEvolutionInboundDocuments } from '../ops/n8n/patch-evolution-inbound-documents.mjs';
+import { patchEvolutionOutboundDocuments } from '../ops/n8n/patch-evolution-outbound-documents.mjs';
+import { patchPanelReservationFastPath } from '../ops/n8n/patch-panel-reservation-fast-path.mjs';
 import { patchEvolutionInboundSizeNotice } from '../ops/n8n/patch-evolution-inbound-size-notice.mjs';
 import { patchEvolutionInboundImages } from '../ops/n8n/patch-evolution-inbound-images.mjs';
 import { patchWahaInboundImages } from '../ops/n8n/patch-waha-inbound-images.mjs';
@@ -624,6 +626,98 @@ test('WAP-E08 defaults personal transport off and reserves one dispatch through 
   assert.equal(media.evolution_message.number, command.to.slice(1));
   assert.match(media.evolution_message.fileName, /\.pdf$/u);
   assert.equal(media.evolution_message.media, bytes.toString('base64'));
+});
+
+test('MED-35 forwards only validated document MIME types through the general and personal Evolution workflows', () => {
+  const source = {
+    lineId: '00000001-0000-4000-8000-000000000002',
+    instance: 'wap_synthetic',
+  };
+  const personal = createSellerWhatsAppEvolutionWorkflow(
+    patchPanelReservationFastPath(JSON.parse(before)).workflow,
+    { ...config, personalSendLineIds: [source.lineId] },
+  );
+  for (const original of [workflow, personal]) {
+    const patched = patchEvolutionOutboundDocuments(original);
+    assert.deepEqual(patched.changedNodeNames, [
+      'Normalizar comando do painel (MVP)',
+      'Preparar mensagem Evolution de midia (MVP)',
+    ]);
+    assert.deepEqual(
+      patchEvolutionOutboundDocuments(patched.workflow).changedNodeNames,
+      [],
+    );
+    assert.deepEqual(patched.workflow.connections, original.connections);
+    const [normalize, prepare] = patched.changedNodeNames.map(
+      (name) =>
+        patched.workflow.nodes.find(
+          (/** @type {any} */ node) => node.name === name,
+        ).parameters,
+    );
+    for (const [mime, extension] of Object.entries({
+      'application/pdf': 'pdf',
+      'application/msword': 'doc',
+      'text/csv': 'csv',
+      'application/vnd.ms-excel': 'xls',
+      'text/html': null,
+    })) {
+      const message = {
+        type: 'document',
+        mime_type: mime,
+        media_id: 'synthetic-media',
+        sha256: 'a'.repeat(64),
+        size_bytes: 2,
+      };
+      const command = {
+        schema_version: '1.0',
+        command_id: 'synthetic-command',
+        action: 'send_message',
+        to: '+5511000000001',
+        message,
+        ...(original === personal ? { whatsapp_target: { source } } : {}),
+      };
+      const json = {
+        body: command,
+        headers: { 'idempotency-key': command.command_id },
+      };
+      const normalized = normalize.jsonOutput
+        ? evaluate(normalize.jsonOutput, json)
+        : vm.runInNewContext(`(function(){${normalize.jsCode}})()`, {
+            $json: json,
+          }).json;
+      assert.equal(normalized.kind, extension ? 'send' : 'invalid');
+      const deliver = () =>
+        vm.runInNewContext(`(function(){${prepare.jsCode}})()`, {
+          $json: { valid: true, ...message },
+          $: (/** @type {string} */ name) => ({
+            item: {
+              json: name.startsWith('Preparar reserva')
+                ? { command }
+                : {
+                    id: message.media_id,
+                    file: {
+                      data: 'YQ==',
+                      mimetype: mime,
+                      filename: 'attachment.bin',
+                    },
+                  },
+            },
+          }),
+        }).json;
+      if (!extension)
+        assert.throws(deliver, /EVOLUTION_MEDIA_TYPE_UNSUPPORTED/u);
+      else {
+        const result = deliver();
+        assert.equal(result.evolution_endpoint, 'sendMedia');
+        assert.equal(result.evolution_message.mimetype, mime);
+        assert.equal(
+          result.evolution_message.fileName,
+          `attachment.${extension}`,
+        );
+        assert.equal(result.evolution_message.mediatype, 'document');
+      }
+    }
+  }
 });
 
 test('WAP-E08 personal fromMe upsert projects an external fact and no inbound', () => {

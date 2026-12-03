@@ -105,6 +105,7 @@ if (connectionString) {
   /** @param {any} [overrides] */
   async function ready(overrides = {}) {
     const id = randomUUID();
+    const mimeType = overrides.mimeType ?? 'image/png';
     const admission = {
       id,
       actor,
@@ -117,9 +118,9 @@ if (connectionString) {
     await upload.admit(admission);
     await upload.complete({
       ...admission,
-      kind: 'image',
+      kind: overrides.kind ?? 'image',
       origin: 'attachment',
-      declaredMimeType: 'image/png',
+      declaredMimeType: mimeType,
       sizeBytes: 100,
       reservationBytes: 200,
       sha256: 'b'.repeat(64),
@@ -131,8 +132,8 @@ if (connectionString) {
       ),
     });
     await pool.query(
-      `UPDATE crm.chat_media SET state='ready',validation_status='clean',content_sha256=$2,size_bytes=100,detected_mime_type='image/png',processed_at=now(),reservation_bytes=100 WHERE id=$1`,
-      [id, 'b'.repeat(64)],
+      `UPDATE crm.chat_media SET state='ready',validation_status='clean',content_sha256=$2,size_bytes=100,detected_mime_type=$3,processed_at=now(),reservation_bytes=100 WHERE id=$1`,
+      [id, 'b'.repeat(64), mimeType],
     );
     await pool.query(
       `UPDATE crm.chat_media_quotas SET reserved_bytes=100 WHERE bucket_alias='chat-dev'`,
@@ -470,7 +471,9 @@ if (connectionString) {
   });
   /** @param {string} [type] @param {Date} [reservationTime] */
   async function mediaPanelCommand(type = 'image', reservationTime) {
-    const id = await ready();
+    const id = await ready(
+      type === 'document' ? { kind: type, mimeType: 'text/csv' } : {},
+    );
     if (['audio', 'video'].includes(type))
       await pool.query(
         'UPDATE crm.chat_media SET kind=$2,detected_mime_type=$3 WHERE id=$1',
@@ -541,6 +544,26 @@ if (connectionString) {
     });
     return { id, sent, row, payload, integration, event };
   }
+  test('MED-35 an uploaded CSV binds and reserves through the human command without order metadata', async () => {
+    const f = await mediaPanelCommand('document');
+    assert.equal(f.payload.order_pdf, undefined);
+    assert.equal(f.payload.message.type, 'document');
+    assert.equal(f.payload.message.mime_type, 'text/csv');
+    assert.equal(f.payload.message.media_id, f.id);
+    const reservation = await f.integration.recordEvent(
+      f.event('document-reserve'),
+    );
+    assert.equal(reservation.send_authorized, true);
+    assert.deepEqual(
+      (
+        await pool.query(
+          'SELECT state, origin FROM crm.chat_media WHERE id=$1',
+          [f.id],
+        )
+      ).rows[0],
+      { state: 'attached', origin: 'attachment' },
+    );
+  });
   for (const kind of ['image', 'audio', 'video'])
     test(`T16/MED-15/19/20: history and summary project safe ${kind} metadata in one snapshot`, async () => {
       const f = await mediaPanelCommand(kind);

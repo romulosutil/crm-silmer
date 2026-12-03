@@ -3704,13 +3704,17 @@ function assertPanelSendFence(
       `message:${command.message_id}`,
       messageKey,
     );
-    const reference = retainedMediaReference(bound, {
-      id: command.message_id,
-      conversationId: conversation.id,
-      actorId: command.actor_id,
-      type: command.message_type,
-      content,
-    });
+    const reference = retainedMediaReference(
+      bound,
+      {
+        id: command.message_id,
+        conversationId: conversation.id,
+        actorId: command.actor_id,
+        type: command.message_type,
+        content,
+      },
+      Boolean(payload.order_pdf),
+    );
     if (
       fingerprint(comparableOutbound(payload.message)) !==
       fingerprint(

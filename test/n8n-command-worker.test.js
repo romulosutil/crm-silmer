@@ -219,6 +219,75 @@ test('OPS-INBOX-SEND-14: the worker closes a timeout only after proving no reser
   }
 });
 
+for (const replaySafe of [false, true]) {
+  test(`OPS-INBOX-SEND-16: a transient HTTP 503 before reservation retries the same command (replaySafe=${replaySafe})`, async () => {
+    const store = storeFixture();
+    const payload = { action: 'send_message', command_id: COMMAND_ID };
+    const payloadHash = sha256Hex(canonicalJsonStringify(payload));
+    store.loadForDelivery = async (commandId) => ({
+      commandId,
+      payload,
+      payloadHash,
+    });
+    /** @type {Array<{body: RequestInit['body'], key: string|null}>} */
+    const requests = [];
+    const client = createN8nCommandDeliveryClient({
+      clientId: 'synthetic-local',
+      clientSecret: 'synthetic-secret',
+      endpoint: 'https://n8n.example.test/webhook/silmer/panel-command',
+      replaySafe,
+      fetchImpl: async (_url, init) => {
+        requests.push({
+          body: init.body,
+          key: new globalThis.Headers(init.headers).get('idempotency-key'),
+        });
+        return requests.length === 1
+          ? new globalThis.Response(null, { status: 503 })
+          : globalThis.Response.json(
+              { accepted: true, command_id: COMMAND_ID },
+              { status: 202 },
+            );
+      },
+    });
+    const handler = createN8nCommandJobHandler({
+      client,
+      commandStore: {
+        ...store,
+        async failBeforeReservation() {
+          assert.fail('a proven unreserved 503 should not close the send');
+        },
+        async retryBeforeReservation(commandId, context) {
+          assert.equal(commandId, COMMAND_ID);
+          assert.equal(context.errorCode, 'N8N_COMMAND_REMOTE_UNAVAILABLE');
+          assert.equal(context.attemptId, 'attempt-1');
+          assert.ok(Number(context.retryDelayMs) > 0);
+          return true;
+        },
+      },
+    });
+    const boundary = { markEffectStarted: async () => true };
+    assert.deepEqual(await handler({ ...job(), attemptCount: 1 }, boundary), {
+      outcome: 'failed',
+      errorCode: 'N8N_COMMAND_REMOTE_UNAVAILABLE',
+      retryable: true,
+      retrySafe: true,
+    });
+    assert.equal(
+      (
+        await handler(
+          { ...job(), attemptId: 'attempt-2', attemptCount: 2 },
+          boundary,
+        )
+      ).outcome,
+      'sent',
+    );
+    assert.deepEqual(requests, [
+      { body: canonicalJsonStringify(payload), key: COMMAND_ID },
+      { body: canonicalJsonStringify(payload), key: COMMAND_ID },
+    ]);
+  });
+}
+
 test('partial HTTP acknowledgement settles the command as unknown without resending', async () => {
   const store = storeFixture();
   const payload = { action: 'send_message', command_id: COMMAND_ID };

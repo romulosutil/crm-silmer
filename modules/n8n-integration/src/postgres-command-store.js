@@ -200,6 +200,50 @@ export class PostgresN8nCommandStore {
   }
 
   /** @param {string} commandId @param {Record<string, any>} context */
+  retryBeforeReservation(commandId, context) {
+    technicalId(commandId, 'commandId');
+    const owner = attemptOwner(context);
+    const now = context.now ? validDate(context.now) : new Date();
+    const availableAt = new Date(now.getTime() + context.retryDelayMs);
+    const errorCode = safeError(context.errorCode);
+    return this.database.transaction(async (/** @type {any} */ client) => {
+      await setPreReservationBounds(client);
+      await lockCommandConversation(client, commandId);
+      if (
+        !(await lockUnreservedAttempt(
+          client,
+          commandId,
+          context.jobId,
+          owner,
+          true,
+        ))
+      ) {
+        return false;
+      }
+
+      // Release the reservation gate and the queue lease in the same transaction.
+      await client.query(
+        `UPDATE crm.n8n_commands
+         SET status='pending',locked_by=NULL,locked_until=NULL,updated_at=$2
+         WHERE command_id=$1`,
+        [commandId, now],
+      );
+      await client.query(
+        `UPDATE crm.processing_attempts SET state='failed',finished_at=$2,
+           heartbeat_at=$2,error_code=$3,retry_safe=true WHERE id=$1`,
+        [owner, now, errorCode],
+      );
+      await client.query(
+        `UPDATE crm.outbox_jobs SET status='retry',available_at=$2,
+           locked_by=NULL,locked_until=NULL,heartbeat_at=NULL,updated_at=$3,
+           last_error_code=$4 WHERE id=$1`,
+        [context.jobId, availableAt, now, errorCode],
+      );
+      return true;
+    });
+  }
+
+  /** @param {string} commandId @param {Record<string, any>} context */
   failBeforeReservation(commandId, context) {
     return this.#settle(commandId, 'failed', {
       ...context,
@@ -218,21 +262,22 @@ export class PostgresN8nCommandStore {
     const manual = typeof context.reconciledBy === 'string';
     const owner = manual ? null : attemptOwner(context);
     return this.database.transaction(async (/** @type {any} */ client) => {
-      if (context.beforeReservation) {
-        await client.query("SET LOCAL lock_timeout = '1500ms'");
-        await client.query("SET LOCAL statement_timeout = '5s'");
-      }
+      if (context.beforeReservation) await setPreReservationBounds(client);
       await lockCommandConversation(client, commandId);
       const row = (
         await client.query(
-          `SELECT command_id, conversation_id, message_id, status, locked_by, payload_envelope, whatsapp_dispatched_at
+          `SELECT command_id, conversation_id, message_id, action, status, locked_by, payload_envelope, whatsapp_dispatched_at
            FROM crm.n8n_commands WHERE command_id = $1 FOR UPDATE`,
           [commandId],
         )
       ).rows[0];
       if (!row) return false;
       if (row.status === status) return !context.beforeReservation;
-      if (status === 'sent' && commandWhatsAppTarget(row, this.envelopeKey))
+      if (
+        status === 'sent' &&
+        ((context.duplicate === true && row.action === 'send_message') ||
+          commandWhatsAppTarget(row, this.envelopeKey))
+      )
         return false;
       const allowed = manual
         ? row.status === 'outcome_unknown'
@@ -340,13 +385,25 @@ export class PostgresN8nCommandStore {
   }
 }
 
+/** @param {any} client */
+async function setPreReservationBounds(client) {
+  await client.query("SET LOCAL lock_timeout = '1500ms'");
+  await client.query("SET LOCAL statement_timeout = '5s'");
+}
+
 /**
  * The conversation lock serializes this proof with reservation in the API.
  * Queue recovery can hold the job first, so skip queue locks already held.
  * @param {any} client @param {string} commandId
  * @param {string} jobId @param {string|null} attemptId
  */
-async function lockUnreservedAttempt(client, commandId, jobId, attemptId) {
+async function lockUnreservedAttempt(
+  client,
+  commandId,
+  jobId,
+  attemptId,
+  retry = false,
+) {
   const result = await client.query(
     `SELECT j.id FROM crm.n8n_commands c
      JOIN crm.messages m ON m.id=c.message_id AND m.conversation_id=c.conversation_id
@@ -363,14 +420,15 @@ async function lockUnreservedAttempt(client, commandId, jobId, attemptId) {
        AND c.whatsapp_dispatched_at IS NULL
        AND j.job_type='n8n.command.deliver' AND j.status='processing'
        AND j.locked_until>clock_timestamp()
+       AND (NOT $4::boolean OR j.attempt_count < j.max_attempts)
        AND a.state='sending' AND a.provider='n8n' AND a.effect_started_at IS NOT NULL
        AND NOT EXISTS (SELECT 1 FROM crm.order_billing_send_intents b WHERE b.command_id=c.command_id)
        AND NOT EXISTS (SELECT 1 FROM crm.n8n_events e WHERE e.message_id=m.id
          AND e.event_type IN ('message.send.requested','message.sent','message.send.unknown',
            'message.delivered','message.read','message.failed','workflow.failed'))
        AND NOT EXISTS (SELECT 1 FROM crm.message_delivery_attempts d WHERE d.message_id=m.id)
-     FOR UPDATE OF m,j,a SKIP LOCKED`,
-    [commandId, technicalId(jobId, 'jobId'), attemptId],
+     FOR UPDATE OF c,m,j,a SKIP LOCKED`,
+    [commandId, technicalId(jobId, 'jobId'), attemptId, retry],
   );
   return result.rows.length === 1;
 }

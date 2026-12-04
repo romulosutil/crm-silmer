@@ -1023,6 +1023,131 @@ if (connectionString) {
       reservation,
     };
   }
+
+  test('OPS-INBOX-SEND-16: a retry preserves the message and reserves it once', async () => {
+    const f = await sendForReconciliation('text', undefined, false);
+    const store = new PostgresN8nCommandStore({ database, envelopeKey: KEY });
+    const commandId = f.row.command_id;
+    await pool.query(
+      'UPDATE crm.n8n_commands SET locked_by=$2 WHERE command_id=$1',
+      [commandId, f.attempt.attemptId],
+    );
+    const now = new Date();
+    const retryDelayMs = 10_000;
+    const context = {
+      ...f.attempt,
+      errorCode: 'N8N_COMMAND_REMOTE_UNAVAILABLE',
+      now,
+      retryDelayMs,
+    };
+    assert.equal(await store.retryBeforeReservation(commandId, context), true);
+    const { job, reconciliation } = await f.state();
+    assert.equal(job.status, 'retry');
+    assert.equal(job.attempt_count, 1);
+    assert.equal(
+      new Date(job.available_at).getTime(),
+      now.getTime() + retryDelayMs,
+    );
+    assert.equal(reconciliation, null);
+    const [{ attempt }] = (await f.evidence()).attempts;
+    assert.equal(attempt.state, 'failed');
+    assert.equal(attempt.retry_safe, true);
+    assert.equal(attempt.error_code, context.errorCode);
+    assert.deepEqual(
+      (
+        await pool.query(
+          'SELECT status, delivery_status, n8n_execution_id FROM crm.messages WHERE id=$1',
+          [f.sent.id],
+        )
+      ).rows[0],
+      { status: 'queued', delivery_status: null, n8n_execution_id: null },
+    );
+    await assert.rejects(f.integration.recordEvent(f.reservation), {
+      statusCode: 409,
+    });
+    assert.deepEqual(await f.poll(), []);
+
+    const queue = new PostgresJobQueue({ database });
+    const [retry] = await queue.claim({
+      queue: 'external_effects',
+      workerId: 'synthetic-retry-worker',
+      now: new Date(job.available_at),
+    });
+    assert.equal(retry.commandId, commandId);
+    assert.equal(retry.attemptCount, 2);
+    assert.deepEqual(
+      (await store.loadForDelivery(commandId))?.payload,
+      f.payload,
+    );
+    assert.equal(
+      await store.markProcessing(commandId, { attemptId: retry.attemptId }),
+      true,
+    );
+    const reservation = f.event('retry-reserve');
+    assert.equal(
+      (await f.integration.recordEvent(reservation)).send_authorized,
+      true,
+    );
+    assert.equal(
+      (await f.integration.recordEvent(reservation)).send_authorized,
+      false,
+    );
+    await assert.rejects(
+      f.integration.recordEvent(f.event('duplicate-reserve')),
+      { statusCode: 409 },
+    );
+    const retryAttempt = { attemptId: retry.attemptId, jobId: retry.id };
+    const duplicateAck = {
+      ...retryAttempt,
+      duplicate: true,
+      providerExternalId: commandId,
+    };
+    assert.equal(await store.markDelivered(commandId, duplicateAck), false);
+    assert.equal(
+      await store.markOutcomeUnknown(commandId, {
+        ...retryAttempt,
+        errorCode: 'N8N_COMMAND_ACK_UNCONFIRMED',
+      }),
+      true,
+    );
+    await f.confirm();
+    assert.equal(await store.markDelivered(commandId, duplicateAck), true);
+    assert.equal(
+      (
+        await pool.query('SELECT status FROM crm.messages WHERE id=$1', [
+          f.sent.id,
+        ])
+      ).rows[0].status,
+      'sent',
+    );
+  });
+
+  test('OPS-INBOX-SEND-16: a transient failure exhausts the existing retry limit', async () => {
+    const f = await sendForReconciliation('text', undefined, false);
+    const store = new PostgresN8nCommandStore({ database, envelopeKey: KEY });
+    await pool.query(
+      'UPDATE crm.n8n_commands SET locked_by=$2 WHERE command_id=$1',
+      [f.row.command_id, f.attempt.attemptId],
+    );
+    await pool.query('UPDATE crm.outbox_jobs SET max_attempts=1 WHERE id=$1', [
+      f.job.id,
+    ]);
+    const context = {
+      ...f.attempt,
+      errorCode: 'N8N_COMMAND_REMOTE_UNAVAILABLE',
+      retryDelayMs: 1_000,
+    };
+    assert.equal(
+      await store.retryBeforeReservation(f.row.command_id, context),
+      false,
+    );
+    assert.equal(
+      await store.failBeforeReservation(f.row.command_id, context),
+      true,
+    );
+    assert.equal((await f.state()).job.status, 'dead_letter');
+  });
+
   test('OPS-INBOX-SEND-14: a terminal unreserved send fences out late reservation and success', async () => {
     const f = await sendForReconciliation('text', undefined, false);
     const store = new PostgresN8nCommandStore({ database, envelopeKey: KEY });
@@ -1093,11 +1218,17 @@ if (connectionString) {
       'UPDATE crm.n8n_commands SET locked_by=$2 WHERE command_id=$1',
       [f.row.command_id, f.attempt.attemptId],
     );
+    const context = {
+      ...f.attempt,
+      errorCode: 'N8N_COMMAND_REMOTE_UNAVAILABLE',
+      retryDelayMs: 1_000,
+    };
     assert.equal(
-      await store.failBeforeReservation(f.row.command_id, {
-        ...f.attempt,
-        errorCode: 'N8N_COMMAND_REMOTE_UNAVAILABLE',
-      }),
+      await store.retryBeforeReservation(f.row.command_id, context),
+      false,
+    );
+    assert.equal(
+      await store.failBeforeReservation(f.row.command_id, context),
       false,
     );
     await f.confirm();

@@ -237,6 +237,23 @@ destinatário quando encontra a reserva e o recibo correspondentes e
 confirma a ausência de transporte. O poll preserva o job terminal e a
 tentativa originais. Envios históricos sem prova permanecem visíveis.
 
+### Indisponibilidade HTTP antes da reserva — OPS-INBOX-SEND-16
+
+`N8N_COMMAND_REMOTE_UNAVAILABLE` registra uma resposta HTTP 408, 425, 429
+ou a partir de 500. Quando o worker ainda possui a tentativa e o CRM
+comprova, sob os mesmos bloqueios da reserva, que o envio humano segue
+sem reserva ou sinal de transporte, o comando volta à fila com espera
+progressiva e mantém a mesma chave de idempotência. O histórico da
+tentativa preserva o erro HTTP e a mensagem segue pendente durante a
+espera. O limite existente da fila se aplica. Um ACK de duplicidade
+sem conclusão autenticada não confirma a entrega.
+
+Com reserva, evidência de transporte ou perda da posse da tentativa,
+segue a reconciliação por recibo. Ao esgotar as tentativas com prova
+de ausência de reserva, o CRM encerra o envio com
+`N8N_COMMAND_NOT_RESERVED`. Comandos históricos já encerrados exigem
+uma nova ação humana para enviar.
+
 ## Cobertura e diagnóstico
 
 | Origem | Códigos                                                        | Como investigar                                                                                     |

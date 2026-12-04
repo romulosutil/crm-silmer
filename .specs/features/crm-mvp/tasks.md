@@ -1303,6 +1303,14 @@ O poll também fecha a pendência de comandos terminais com recibo de
 falha na verificação do destinatário, preservando as tentativas.
 [Operação](../../../docs/runbooks/saude-erros.md#falha-antes-da-autorização--ops-inbox-send-14).
 
+## OPS-INBOX-SEND-16 — Nova tentativa após indisponibilidade do n8n
+
+Requisitos MSG-02/03, ORC-08 e OPS-ERR-11. Uma resposta HTTP temporariamente
+indisponível permite reagendar o mesmo envio humano dentro do limite da fila
+quando a transação de reserva comprova que o WhatsApp ainda não foi
+autorizado. Testar a resposta 503 seguida de aceitação, a recusa de
+reserva durante a espera e a preservação de reservas já autorizadas.
+
 ## OPS-ERR-BOOT-01 — Impedir inicialização sobre schema incompatível (18/11/2026)
 
 Requisitos OPS-ERR-03/04/08 e OPSH-01/02. A API e o worker verificam todas as

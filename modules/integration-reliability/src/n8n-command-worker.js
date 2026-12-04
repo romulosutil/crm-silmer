@@ -1,4 +1,5 @@
 import { N8nCommandDeliveryError } from './n8n-outbound-client.js';
+import { calculateRetryDelayMs } from './postgres-job-queue.js';
 
 export const N8N_COMMAND_JOB_TYPE = 'n8n.command.deliver';
 export const N8N_COMMAND_QUEUE = 'external_effects';
@@ -10,6 +11,7 @@ export const N8N_COMMAND_QUEUE = 'external_effects';
  *   markDelivered: (commandId: string, context: Record<string, unknown>) => Promise<unknown>,
  *   markFailed: (commandId: string, context: Record<string, unknown>) => Promise<unknown>,
  *   markOutcomeUnknown: (commandId: string, context: Record<string, unknown>) => Promise<unknown>,
+ *   retryBeforeReservation?: (commandId: string, context: Record<string, unknown>) => Promise<boolean>,
  *   failBeforeReservation?: (commandId: string, context: Record<string, unknown>) => Promise<boolean>,
  * }} N8nCommandStore
  */
@@ -89,11 +91,28 @@ export function createN8nCommandJobHandler({ client, commandStore }) {
           retrySafe: false,
         });
       }
-      if (failure.outcome === 'outcome_unknown') {
-        const context = {
-          ...attemptContext,
+      const context = {
+        ...attemptContext,
+        errorCode: failure.errorCode,
+      };
+      if (
+        effectStarted &&
+        failure.errorCode === 'N8N_COMMAND_REMOTE_UNAVAILABLE' &&
+        (await commandStore.retryBeforeReservation?.(commandId, {
+          ...context,
+          retryDelayMs: calculateRetryDelayMs({
+            attemptCount: job.attemptCount,
+          }),
+        }))
+      ) {
+        return /** @type {const} */ ({
+          outcome: 'failed',
           errorCode: failure.errorCode,
-        };
+          retryable: true,
+          retrySafe: true,
+        });
+      }
+      if (failure.outcome === 'outcome_unknown') {
         if (await commandStore.failBeforeReservation?.(commandId, context)) {
           return /** @type {const} */ ({
             outcome: 'failed',

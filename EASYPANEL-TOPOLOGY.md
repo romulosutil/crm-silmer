@@ -24,7 +24,8 @@ Meta, checkout, CRM e DEV são preservados. Um auxiliar CLI temporário pode
 exportar/importar workflows com a mesma imagem do n8n sem iniciar servidor;
 seu diagnóstico autenticado não expõe payloads nem credenciais e deve ser
 retirado após a operação. Backup permanece privado. Estado operacional e
-limpeza em [EVOL-01](docs/runbooks/evolution-baileys.md); seções abaixo são históricas.
+limpeza em [EVOL-01](docs/runbooks/evolution-baileys.md). As duas seções a
+seguir registram as escolhas anteriores de transporte.
 Após o pareamento de 29/10, a instância privada permanece conectada e o
 principal n8n está publicado. Texto de entrada e resposta pela Inbox foram
 verificados no WhatsApp Web; os auxiliares de pareamento e consulta somente
@@ -65,7 +66,7 @@ pareamento e homologação são registrados no
 
 > **Status:** manter o fluxo atual de deploy automático GitHub → EasyPanel; gate de produção pendente de checagem operacional
 >
-> **Data:** baseline de 31/08/2026; revisão operacional em 05/10/2026
+> **Referências:** baseline de 31/08/2026, revisão operacional de 05/10/2026 e inventário do painel de 24/11/2026
 >
 > **Host:** Hostinger VPS com Ubuntu 24.04 e EasyPanel
 
@@ -83,35 +84,45 @@ atual, sua fonte, SHA e imagem executada precisa de evidência do painel.
 O [relatório de checagens](docs/runbooks/production-readiness-checks.md)
 separa observações públicas, registros históricos e pendências do ambiente alvo.
 
-A decisão elimina projetos separados de desenvolvimento, homologação e produção.
-O risco de isolamento reduzido e de competição com serviços não relacionados foi
-aceito para o piloto. A evolução para projeto ou host próprio passa a ser exigida
-quando os gatilhos da seção 13 forem atingidos.
+A decisão elimina projetos separados de desenvolvimento, homologação e produção
+para o CRM. O risco de isolamento reduzido e de competição com serviços não
+relacionados foi aceito para o piloto. A evolução para projeto ou host próprio
+passa a ser exigida quando os gatilhos da seção 13 forem atingidos.
 
-Não criar projeto de observabilidade dentro da mesma VPS: o monitor de uptime
-precisa estar fora do domínio de falha do host. O n8n é obrigatório no MVP e
-entra no projeto `espectro-mvp` com o prefixo `silmer-`, persistência própria,
-sem acesso direto ao banco do CRM e com somente o webhook do canal publicado.
+O monitor de uptime precisa estar fora do domínio de falha da VPS. O n8n é
+obrigatório e acessa dados do CRM exclusivamente pela API autenticada.
+Em 24/11, o painel listava
+`schedule/n8n` e `schedule/n8n-db` como serviços compartilhados, com
+persistência separada do banco do CRM.
+[Inventário observado](docs/diagrams/topologia-crm-silmer.md#inventário-observado-no-easypanel)
 
-## 2. Serviços no projeto
+## 2. Serviços do CRM e dependências observadas
 
-| Serviço           | Tipo EasyPanel     | Imagem                                 |                 Público | Persistência                                  |
+Os quatro serviços abaixo pertencem a `espectro-mvp`. A tabela registra o
+provisionamento planejado. Origem da imagem, limites, backup e exposição
+requerem verificação no ambiente alvo.
+
+| Serviço           | Tipo EasyPanel     | Imagem planejada                       |                 Público | Persistência                                  |
 | ----------------- | ------------------ | -------------------------------------- | ----------------------: | --------------------------------------------- |
 | `silmer-edge-web` | App                | GHCR por digest                        | Sim, 80/443 via domínio | Nenhuma                                       |
 | `silmer-api`      | App                | GHCR por digest                        |                     Não | Volume de mídia leitura/escrita ao ativar T02 |
 | `silmer-worker`   | App                | Mesma imagem runtime, comando distinto |                     Não | Volume de mídia leitura/escrita ao ativar T02 |
 | `silmer-postgres` | PostgreSQL Service | Major fixada                           |                     Não | Volume EasyPanel + backup externo             |
-| `silmer-n8n`      | App                | n8n por versão e digest fixados        |                     Não | Nenhuma; usa banco próprio                    |
-| `silmer-n8n-db`   | PostgreSQL Service | Major fixada                           |                     Não | Volume EasyPanel + backup externo             |
+
+O [inventário de 24/11](docs/diagrams/topologia-crm-silmer.md#inventário-observado-no-easypanel)
+também registrou o auxiliar `espectro-mvp/silmer-chat-spool-init`, além de
+`schedule/n8n`, `schedule/n8n-db`, `schedule/silmer-evolution`,
+`schedule/silmer-evolution-db` e `schedule/rustfs`. A observação cobre
+cadastro, destinos HTTPS e controles de deploy do CRM. Saúde, digest em
+execução, exposição e restore têm verificações próprias.
 
 `migrate` é um job curto executado pelo pipeline ou script salvo do EasyPanel;
 não é serviço permanente.
 
 O inventário em `ops/easypanel/topology.json` registra o provisionamento
-histórico de quatro serviços e ainda não contém n8n. Seus digests, domínios
-nulos e flags de workflow não descrevem automaticamente o ambiente atual.
-Atualizá-lo exige configuração e prova live; este planejamento não comprova
-a existência, ausência ou estado atual dos serviços do n8n.
+histórico de quatro serviços. Seus digests, domínios nulos e flags de
+workflow são registros daquele provisionamento. Mudanças nesse inventário
+automatizado exigem prova no ambiente alvo.
 
 Os arquivos do pedido ([ADR 023](docs/adr/023-arquivos-da-arte-no-rustfs.md))
 usam o serviço `rustfs` já existente no projeto EasyPanel `schedule`, fora do
@@ -130,32 +141,14 @@ Não subir no MVP:
 
 ## 3. Rede e domínios
 
-```text
-Internet e Meta
-      |
-   HTTPS 443
-      |
-silmer-edge-web (único serviço público)
-   |-- /                         bundle estático da SPA Vue
-   |-- /api/*                    silmer-api:3000
-   |-- /webhook/meta/*           silmer-n8n:5678
-   `-- /api/v1/events            silmer-api:3000 (SSE)
-          |                              |
-          |                       silmer-postgres privado
-          |                              |
-          |                       silmer-worker privado
-          |
-          |                       schedule_rustfs:9000 (projeto schedule;
-          |                       só silmer-api; lacunas na seção 5)
-          |
-   silmer-n8n privado --------> silmer-api privada
-          |
-   silmer-n8n-db privado
-          |
-   Meta / OpenAI
-```
+A [topologia observada](docs/diagrams/topologia-crm-silmer.md#2-onde-cada-parte-executa)
+mostra a borda, os serviços do CRM em `espectro-mvp` e as dependências em
+`schedule`. No fluxo principal, Evolution/Baileys troca eventos e mensagens
+com `schedule/n8n`, que chama a API autenticada do CRM.
+[Operação do WhatsApp](docs/runbooks/evolution-baileys.md)
 
-Domínios propostos, substituindo `<dominio>` pelo domínio aprovado:
+Os domínios abaixo são os propostos para o CRM, o EasyPanel e a integração
+oficial Meta. Substitua `<dominio>` pelo domínio aprovado.
 
 O endpoint histórico `espectro-mvp-silmer-edge-web.jicnzg.easypanel.host`
 respondeu às checagens públicas em 05/10/2026. É a referência do cloud-dev;
@@ -216,8 +209,10 @@ Os valores abaixo são **limites máximos**, não reservas somáveis:
 | `silmer-api`      |     1–1,5 GB, até 1 CPU |
 | `silmer-worker`   |       2 GB, até 1,5 CPU |
 | `silmer-edge-web` |        256 MB, 0,25 CPU |
-| `silmer-n8n`      |       1,5 GB, até 1 CPU |
-| `silmer-n8n-db`   |       1,5 GB, até 1 CPU |
+
+O desenho de uma instância dedicada previa 1,5 GB e até 1 CPU para cada
+processo, n8n e seu PostgreSQL. Para `schedule/n8n` e `schedule/n8n-db`,
+consulte os limites do serviço compartilhado no painel.
 
 Na auditoria autenticada de 05/10/2026, API, worker, edge e PostgreSQL exibiram
 reservas e limites de CPU/memória em 0, descritos como **unlimited**. Os valores da tabela

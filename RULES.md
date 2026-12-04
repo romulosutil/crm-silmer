@@ -86,8 +86,10 @@ Comparar por campo; dados restritos inalterados não bloqueiam edição permitid
 Versão/vínculo/capacidade revalidados, conflito sem sobrescrita, aviso e auditoria
 mínima. Notas/negócios privados não se abrem pelo vínculo; snapshots confirmados
 preservados e nome de pendentes segue ADR 018. Edição não reassocia identidade
-nem redireciona envio reservado. Decisão documental; implementação/ativação
-pendentes em WAP-T01–07/T02a, sem efeitos remotos nesta entrega.
+nem redireciona envio reservado. A etapa 1 tem implementação e ensaio
+integrado registrados em [WAP-E02–E11](.specs/features/seller-whatsapp/tasks.md#registro-das-12-entregas).
+As provas operacionais pendentes seguem em
+[WAP-E01/E12](.specs/features/seller-whatsapp/validation-piloto.md#gates-do-piloto).
 
 ## Recibo comercial — decisão de 12/11/2026
 

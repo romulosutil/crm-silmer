@@ -221,7 +221,8 @@ avaliação e decisão.
 ## Convenção
 
 - Nomeie os arquivos como `NNN-titulo-em-kebab-case.md`.
-- Use numeração sequencial com três dígitos, começando em `001`.
+- Use numeração sequencial com três dígitos, começando em `001`, e confira
+  todos os arquivos da pasta para reservar um número livre.
 - Escreva o RFC em português, salvo quando houver motivo técnico para manter
   um termo em inglês.
 - Inclua contexto, responsável pela proposta, aprovadores, impacto,
@@ -256,7 +257,17 @@ entre os documentos.
 
 - [017 — Mídia do chat no RustFS](017-midia-do-chat-no-rustfs.md), decisão de 05/10/2026 reafirmada na ADR 029 após corrigir a colisão de numeração.
 - [018 — Antivírus persistente no worker](018-antivirus-persistente-no-worker.md), decidida na ADR 030.
-- [019 — Aviso de pedido novo do site no Dashboard](019-aviso-de-pedido-novo-do-site.md), decidida na ADR 031.
+- [019 — Aviso de pedido novo do site no Dashboard](019-aviso-de-pedido-novo-do-site.md),
+  decidida na [ADR 031](../adr/031-aviso-de-pedido-novo-do-site.md).
+
+## Decisão de 13/10/2026
+
+- [019 — Cliente, pedido manual e assuntos do atendimento](019-cliente-pedido-manual-e-assuntos.md),
+  decidida na [ADR 032](../adr/032-separar-pedido-conversa-e-assunto.md).
+
+As duas propostas publicadas como RFC 019 conservam seu número e caminho
+históricos. Cite o título e o link para identificar cada uma.
+`005-anexo-lista-de-opcoes-para-aprovacao.md` é um anexo da RFC 005.
 
 ## Decisão de 14/10/2026
 

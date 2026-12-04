@@ -17,8 +17,11 @@ idempotência, sem sugestão IA, primeiro envio, cadastro completo ou canal onli
 WAP-25–30 regem edição compartilhada por campo, Admin nas alterações críticas,
 conflito/auditoria e snapshots, preservando privacidade de conversas/negócios.
 Complementar ORC/INB/MSG/PRV apenas nas exceções pessoais da ADR 090; linha geral
-preservada. Gate prioritário [WAP-T02a](../seller-whatsapp/tasks.md); implementação
-e homologação permanecem pendentes, apesar do aceite documental WAP-T00c.
+preservada. O gate prioritário WAP-T02a-05 foi verificado em
+[ensaio integrado sintético](../seller-whatsapp/validation-pedido.md).
+[WAP-E01 e WAP-E12](../seller-whatsapp/tasks.md#registro-das-12-entregas)
+seguem abertos para as provas operacionais do
+[piloto](../seller-whatsapp/validation-piloto.md#gates-do-piloto).
 
 ## Recuperação de leads sem retorno (11/11/2026)
 
@@ -519,7 +522,7 @@ nulos, aceita somente campos de qualificação e altera apenas esse snapshot at�
 2. **ORD-02:** WHEN o primeiro Pedido é criado THEN o sistema SHALL reservar 01-CRM; seguintes SHALL usar sequência global NN-CRM; confirmar e reabrir SHALL preservar esse número (ADR 006).
 3. **ORD-03:** WHEN o encaminhamento operacional da Ficha é homologado THEN ele SHALL alcançar Rose e registrar evidência de entrega; eventual envio automático é evolução própria, com telefone em secret://crm/order-recipient-phone e sem PII versionada.
 4. **ORD-04:** WHEN o encaminhamento da Ficha falha THEN a operação SHALL preservar o Pedido confirmado e registrar retomada sem criar outro Pedido; automação desse efeito depende do contrato de ORD-03.
-5. **ORD-05:** WHEN Pedido é gerado THEN o sistema SHALL registrar pessoa e horário, fixar nome do cliente, calcular peças pela grade e liberar impressão v5, deixando produção vazia; assinatura física de Rose e Operação SHALL preceder produção.
+5. **ORD-05:** WHEN Pedido é gerado THEN o sistema SHALL registrar pessoa e horário, fixar nome do cliente, calcular peças pela grade e liberar a impressão do pedido de atendimento em `ficha-canonical-v9`, deixando o controle de produção em branco. A assinatura física de Rose e Operação SHALL preceder o uso em produção ([ADR 087](../../../docs/adr/087-ficha-por-item-controle-no-verso.md), FPI-T03).
 6. **ORD-06:** WHEN Pedido confirmado é aberto em celular THEN a pessoa SHALL poder gerar o PDF da ficha e, se o aparelho aceitar compartilhamento de arquivos, escolher manualmente o WhatsApp; a entrega automática a Rose continua dependente de ORD-03.
 
 **Teste independente:** criar Pedido `01-CRM`, completar, gerar por pessoa autorizada, imprimir e reabrir sem duplicar Pedido ou consumir outro número; homologar encaminhamento a Rose separadamente.
@@ -613,13 +616,16 @@ migração: o Painel usa os resumos que já lê. Tarefas T130 e T131 em
    a própria região informa a indisponibilidade e oferece nova tentativa.
 2. **PNL-02:** Hoje, 7 dias e 30 dias (ADR 105) governam vendido, pedidos, ticket, equipe,
    série e destinos de conferência do Resultado comercial. O servidor resolve as
-   datas em São Paulo. A URL conserva o recorte ao voltar, e uma resposta de um
-   período anterior não substitui o selecionado. A urgência da fila lê o instante atual.
-3. **PNL-03:** WHEN a leitura da fila falha THEN a seção da fila (Atendimento
-   do gestor, Minha fila do vendedor) SHALL continuar visível, com "—" no
-   lugar de cada número e "Tentar novamente"; a seção SHALL NOT sumir e
-   nenhum número SHALL aparecer como "0" sem leitura bem-sucedida. Os
-   indicadores de pedidos continuam com os próprios valores.
+   datas em São Paulo. O recorte padrão é 30 dias, incluindo hoje. A URL
+   conserva o recorte ao voltar, e uma resposta de um período anterior não
+   substitui o selecionado. A urgência da fila lê o instante atual.
+3. **PNL-03:** WHEN a leitura da fila falha THEN a região afetada SHALL
+   permanecer visível e oferecer nova tentativa. Na Urgência da fila do gestor,
+   a falha inicial informa a indisponibilidade e oferece "Tentar novamente".
+   Na seção "O que precisa de você" do vendedor, as contagens indisponíveis
+   aparecem como "—" e a região oferece "Atualizar providências". Um número
+   zero exige leitura bem-sucedida. Os indicadores de pedidos têm leitura
+   independente.
 4. **PNL-04:** Destino do login por papel (o vendedor entra em
    `/inbox?fila=minhas` em vez do Painel). **Adiado** pelo PO em 15/10/2026
    (pergunta D3 do RFC 024): não implementar; o login continua levando ao
@@ -635,10 +641,13 @@ migração: o Painel usa os resumos que já lê. Tarefas T130 e T131 em
    leitura, inclusive vazia; a espera avança mesmo sem eventos. O gestor pode consultar o resumo
    automático de ontem por CHK-08. Minhas providências continua na jornada pessoal.
 
-**Teste independente:** como vendedor com uma conversa a responder, ver o
-cartão apontar para "Minhas conversas"; derrubar a leitura da fila e ver "—"
-com "Tentar novamente" no cartão e na seção; trocar o período e ver só Vendido
-mudar.
+**Teste independente:** como vendedor, simular falha na leitura de Minhas
+providências, conferir os números indisponíveis e recuperar a leitura pelo
+teclado. Como gestor, trocar o período e conferir resultado comercial, equipe,
+série e links de conferência dentro do recorte. A Urgência da fila continua
+usando a leitura atual. Simular falha inicial da fila, conferir a mensagem de
+indisponibilidade e usar "Tentar novamente" por teclado. Os indicadores de
+vendas continuam disponíveis com a própria leitura.
 
 ### P2.1 PIX e boas-vindas — diferido
 
@@ -741,7 +750,7 @@ tarefa OPS-ERR-T01. Complementa PRV-01 e a observabilidade da issue #11.
 | Orquestração n8n   | ORC-01 a ORC-09         | WhatsApp implementado; homologação pendente; ORC-09 em CANAL-2                                                 |
 | Inbox e conversão  | INB-01 a INB-04         | Implementada no contrato n8n v1                                                                                |
 | Agente vendedor    | AGT-01 a AGT-10         | Implementado; AGT-09..10 aguardam implantação e publicação do `mvp-simple-20` (ADR 052)                        |
-| Pedido             | ORD-01 a ORD-05         | Pedido e impressão v5 implementados; encaminhamento e assinatura física pendentes                              |
+| Pedido             | ORD-01 a ORD-05         | Pedido e template de impressão v9 implementados. Encaminhamento a Rose e assinatura física pendentes          |
 | Mensagens e canais | MSG-01 a MSG-04         | WhatsApp: homologação pendente; Instagram em CANAL-2                                                           |
 | Financeiro         | FIN-01 a FIN-03         | Confirmados e valor vendido implementados; UAT pendente                                                        |
 | Privacidade        | PRV-01 a PRV-03         | Coberta no contrato; homologação pendente                                                                      |
@@ -753,37 +762,19 @@ tarefa OPS-ERR-T01. Complementa PRV-01 e a observabilidade da issue #11.
 
 ### Evidência do Painel por papel (RFC 024, T133)
 
-E2E em `test/e2e/dashboard-next-step.spec.js` e unitários em
-`test/dashboard-format.test.js`, citados pelo título. "Coberto" quer dizer
-que o teste existe em `ux/jornadas`; vira "Verified" com o gate completo do
-PR para o `master`.
+Os testes abaixo exercitam o contrato atual do Painel. A cobertura automatizada
+tem escopo local e com dados sintéticos. O
+[RFC 024](../../../docs/rfc/024-jornadas-com-menos-botoes.md#pendências-após-o-rfc-024)
+guarda o registro das divergências do desenho anterior.
 
-| ID     | Tarefa | Evidência                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Status                                |
-| ------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| PNL-01 | T130   | `dashboard-next-step.spec.js` “the seller sees one next step on the phone and opens it by keyboard”, “the manager starts from the SLA and the period says it is for Vendido”, “with nothing pending the next step is calm text, without a link” e “the seller queue failure says the step could not be read”; `dashboard-format.test.js` “Painel: the seller next step follows the priority of the queue”, “Painel: the manager next step starts from the SLA”, “Painel: with the queue failing, the next step invents nothing” e “Painel: no next step link is named like an indicator” | Coberto, com divergência (ver abaixo) |
-| PNL-02 | T130   | `dashboard-next-step.spec.js` “the manager starts from the SLA and the period says it is for Vendido”; `dashboard-roles.spec.js` “the manager reads the day first, with the period on the server”                                                                                                                                                                                                                                                                                                                                                                                        | Coberto em `ux/jornadas`              |
-| PNL-03 | T130   | `dashboard-next-step.spec.js` “a failing queue keeps Atendimento with dashes and retries by keyboard” e “the seller queue failure says the step could not be read”                                                                                                                                                                                                                                                                                                                                                                                                                       | Coberto em `ux/jornadas`              |
-| PNL-04 | T131   | Sem implementação: adiado pelo PO (D3)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Adiado                                |
-| PNL-05 | PNL-T05 | `orders-summary.test.js` “PNL-05: "Vendido por dia" is the last seven São Paulo days, today last, whatever the period”; `dashboard-format.test.js` “Painel: the week by day labels each day and speaks every value”, “Painel: a week without sales is a flat baseline, a failed read has no bars” e “Painel: bar values are compact reais”; `test:orders:live` | Coberto |
-| PNL-06 | PNL-T05 | `operation-runtime.test.js` “PNL-06: only a COMMERCIAL_ADMIN reads who has conversations unanswered for 15 minutes”; `dashboard-format.test.js` “Painel: "Atendimento agora" links three rows into the Inbox”, “Painel: a failed queue reads "—" in every attendance row, never "0"” e “Painel: the manager hears about a late seller right after the SLA”; `dashboard-next-step.spec.js` “PNL-06: a seller with unanswered conversations opens the Inbox on their conversations”; `test:operation-read:live` | Coberto |
-
-Revisão de integração de PNL-T05 (06/11/2026): após uma leitura válida,
-falha de atualização remove as barras de Vendido por dia e substitui as
-contagens de Atendimento agora por “—”, com recuperação por teclado. Os
-rótulos do gráfico podem ocupar duas linhas em colunas estreitas, inclusive
-em 1024 px com menu expandido, sem recortar o valor ou sua descrição textual.
-Regressões em `dashboard-refresh.spec.js` e `dashboard-roles.spec.js`.
-
-Divergência de PNL-01: com a fila em falha, o cartão do gestor pula as
-condições que dependem da fila e mostra a próxima que conseguiu ler (por
-exemplo, "Conferir 2 entregas atrasadas"), e o do vendedor sem outra
-pendência diz "A fila não respondeu; tente de novo mais abaixo.", com o
-"Tentar novamente" na seção da fila, não no cartão. O critério pede que o
-cartão não pule a condição e traga "Tentar novamente". Nunca diz "Nada
-urgente agora" sem ter lido a fila. Registrado como pendência no
-[RFC 024](../../../docs/rfc/024-jornadas-com-menos-botoes.md#pendências-após-o-rfc-024),
-para decisão do PO: emendar o critério ao comportamento entregue ou ajustar o
-cartão.
+| ID | Tarefa | Evidência |
+| --- | --- | --- |
+| PNL-01 | T130 | [Jornada por papel](../../../test/e2e/dashboard-roles.spec.js) e [atalho da urgência para a Inbox](../../../test/e2e/dashboard-next-step.spec.js). |
+| PNL-02 | T130 / ADR 105 | [Resultado e destinos no mesmo recorte](../../../test/e2e/dashboard-roles.spec.js), [descarte de resposta de um recorte anterior](../../../test/e2e/dashboard-refresh.spec.js) e [mudança de equipe e resultado com a urgência atual](../../../test/e2e/dashboard-next-step.spec.js). |
+| PNL-03 | T130 | [Falha inicial e nova tentativa da urgência sem reler vendas](../../../test/e2e/dashboard-refresh.spec.js) e [providências indisponíveis sem zerar contagens](../../../test/e2e/dashboard-next-step.spec.js). |
+| PNL-04 | T131 | Adiado pelo PO (D3 do RFC 024). |
+| PNL-05 | PNL-T05 / ADR 105 | [Série responsiva, comparação e links de conferência](../../../test/e2e/dashboard-roles.spec.js) e [série de 30 dias no PostgreSQL pelo relógio de São Paulo](../../../test/painel-summary-postgres-live.test.js). |
+| PNL-06 | PNL-T05 / ADR 097 | [Urgência, destinos de Abrir fila e retorno ao recorte](../../../test/e2e/dashboard-next-step.spec.js) e [contrato CHK-08 do resumo de ontem](../dashboard-actions/spec.md). |
 
 ## Critério de passagem
 

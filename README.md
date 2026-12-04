@@ -5,11 +5,17 @@ vendas, PIX e geração da Ficha de Pedido. O produto substituirá integralmente
 Datacrazy. O primeiro MVP operacional usa WhatsApp Business no n8n; Instagram
 Direct é a próxima fase de canal.
 
-> **Estado atual:** Inbox, Clientes, usuários, Pedidos e Dashboard estão implementados; PR 142 integrada com técnica por item e arte do pedido; a impressão vigente é v6 com público por item (ADR 025). Arquivos da arte no RustFS, chat do site e pedidos pagos da loja também fazem parte da baseline integrada. A assinatura física de Rose e Operação permanece pendente. OpenAI é o provedor escolhido. O deploy atual é automático GitHub → EasyPanel. A integração n8n usa
-> três endpoints e reserva de envio por epoch/revisão. Publicação e go-live
-> continuam sujeitos às duas credenciais Basic DEV, homologação WhatsApp e
-> gates externos. Veja
-> [`docs/integrations/n8n/README.md`](docs/integrations/n8n/README.md).
+> **Estado atual:** Inbox, Clientes, usuários, Pedidos e Dashboard estão
+> implementados. A ficha de pedidos de atendimento usa `ficha-canonical-v9`
+> por padrão, com duas folhas A4 por item. O PO aprovou a amostra para
+> desenvolvimento e cloud-dev. A assinatura física de Rose e Operação
+> continua pendente para produção. Arquivos da arte ficam no RustFS.
+> OpenAI é o provedor escolhido e o deploy segue GitHub → EasyPanel.
+> A linha geral usa Evolution/Baileys pelo n8n. O ensaio registrado
+> verificou texto bidirecional. Os demais cenários seguem os gates de
+> canal e recuperação.
+> [Revisão da ficha](docs/phase0/FICHA-PDF-REVIEW-V9.md) ·
+> [Operação do WhatsApp](docs/runbooks/evolution-baileys.md)
 
 ## Comece por aqui
 
@@ -137,8 +143,10 @@ carga de `T00.4` estão em
 humanas e provas live continuam externas e não são simuladas por esses gates.
 O runbook não produtivo do WhatsApp está em
 [`docs/phase0/META-SANDBOX.md`](docs/phase0/META-SANDBOX.md).
-O adapter direto permanece somente como fixture/referência; produção usa Meta
-→ n8n → CRM e fica sem fallback direto após o corte.
+O sandbox da Meta cobre a integração oficial. O workflow principal publicado
+usa Evolution/Baileys como ponte da linha geral e integra o CRM pelo n8n,
+conforme a [ADR 050](docs/adr/050-evolution-baileys-como-ponte-do-whatsapp.md).
+O adapter direto da Meta permanece como fixture e referência.
 
 O threat model e o catálogo de dados de `T00.5` estão em
 [`docs/phase0/THREAT-MODEL-AND-DATA-CATALOG.md`](docs/phase0/THREAT-MODEL-AND-DATA-CATALOG.md).

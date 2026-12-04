@@ -1695,7 +1695,7 @@ manuais legadas. [ADR 042](../../../docs/adr/042-perfis-e-requitacao-do-financei
 Homologação/ativação real seguem separadas. Integração Olist é fase posterior.
 
 > **Atualizado em:** 05/10/2026\
-> **Baseline:** PR 142 integrada, Pedido v5, OpenAI e deploy automático GitHub → EasyPanel.\
+> **Baseline histórica de 05/10:** PR 142 integrada, Pedido v5, OpenAI e deploy automático GitHub → EasyPanel.\
 > **Design:** `TECHNICAL-DESIGN.md`; **topologia:** `EASYPANEL-TOPOLOGY.md`.
 
 Os três objetivos são CRM | Inbox Multicanal | Agente Vendedor Silmer no n8n e convergem em integração e lançamento.
@@ -1743,15 +1743,16 @@ confirmado, acesso autorizado e um pendente por conversa sob concorrência.
 
 **Rastreabilidade:** INB-01..04, ORC-09 e PCT-01..03.
 
-### CRM-3 — Pedido e ficha v5
+### CRM-3 — Pedido e ficha de produção
 
 **Situação:** ciclo pendente/confirmado, edição por seção, geração humana,
-reabertura, numeração, técnica por item, origem da arte e impressão v5
-integrados. Implementação detalhada: T01..T87 de Pedidos MVP, com refinamentos
-T76..T82 e T83..T87 (PR 142 / ADR 020).
+reabertura, numeração, técnica por item e origem da arte integrados
+(PR 142 / ADR 020, T01..T87 de Pedidos MVP). A impressão de pedidos de
+atendimento seleciona `ficha-canonical-v9` desde FPI-T06.
 
-**Aceite restante:** assinatura física de Rose e Operação para v5, UAT do
-fluxo atual e procedimento durável dos arquivos/encaminhamento a Rose.
+**Aceite restante:** assinatura física de Rose e Operação para v9
+([FPI-T03](../ficha-por-item/tasks.md#fpi-t03-assinatura-física-e-produção)),
+UAT do fluxo atual e procedimento de encaminhamento a Rose.
 Upload automático e aviso a Rose não estão ativos; dependem de contrato próprio.
 
 **Rastreabilidade:** ORD-01..05, PFI/PIM/TEC. PAY-01..05 são evolução diferida
@@ -1858,7 +1859,9 @@ checagem do painel. Fechar gates aplicáveis das issues #1, #3, #5, #11, #13 e #
 ### INT-4 — UAT e go-live
 
 Produto e Operação validam ORC/INB/AGT/MSG/ORD/FIN/PRV e PCL/PFI/PIM/TEC com
-dados sintéticos; Rose e Operação assinam v5. Privacidade aprova OpenAI e seus
+dados sintéticos. Rose e Operação assinam a amostra física da ficha vigente
+em [FPI-T03](../ficha-por-item/tasks.md#fpi-t03-assinatura-física-e-produção).
+Privacidade aprova OpenAI e seus
 controles aplicáveis. Lançar só com canal real, agente controlável, rollback e
 recovery demonstrados. Instagram e PAY diferidos têm UAT próprio posterior.
 
@@ -1870,6 +1873,15 @@ recovery demonstrados. Instagram e PAY diferidos têm UAT próprio posterior.
 | OPS-CI-01  | Investigar e corrigir publicação de imagens                              | INT-3 / T00.2                                   | Em verificação                                                                                                                            |
 | OPS-CHK-01 | Auditar deploy automático existente e checar ambiente alvo               | INT-3 / T00.3                                   | Auditoria dos quatro serviços registrada; gaps de produção pendentes ([evidência](../../../docs/runbooks/production-readiness-checks.md)) |
 | OPS-AI-01  | Escolher OpenAI e reconciliar baseline documental                        | ORC-06, PRV-01..03, AGENTE-3 / INT-3            | Decisão técnica registrada; DPA e ZDR informados em 30/10/2026; demais checagens pendentes                                                |
+
+## OPS-DOC-02 — Reconciliação documental de 04/12/2026
+
+Requisitos ORD-05/FPI-12–13, ORC-02/MSG-04, PNL-01–06 e WAP-01–33.
+Evidências em FPI-T03/FPI-T06, EVOL-01D, ADRs 097 e 105, WAP-E07 e no
+[inventário do EasyPanel de 24/11](../../../docs/diagrams/topologia-crm-silmer.md#inventário-observado-no-easypanel).
+Sincronizar os guias, critérios, índices e referências com essas fontes. A
+assinatura física, a homologação do piloto pessoal e os gates de canal e
+recovery continuam com evidências próprias.
 
 ## Confiabilidade da Inbox — 24/10/2026
 

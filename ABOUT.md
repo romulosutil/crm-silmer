@@ -17,7 +17,12 @@ fase de canal e reutilizará a mesma jornada. Quando essa fase chegar, o
 atendimento poderá migrar entre canais preservando o Contato somente após
 correlação verificável entre `@instagram` e telefone. O artefato central do
 domínio é `ficha_exemplo.xlsx`: os dados
-necessários para produzir e cobrar um pedido orientam as perguntas e validações. A baseline vigente é Pedido com dois status, técnica por item, arte do pedido e impressão v6 com público por item (ADRs 006, 020 e 025); assinatura física e homologação permanecem gates de produção.
+necessários para produzir e cobrar um pedido orientam as perguntas e validações.
+Pedido tem dois status, técnica por item e arte do pedido. O template de
+impressão dos pedidos de atendimento é `ficha-canonical-v9`, com duas folhas A4
+por item e assinatura física de Rose e Operação pendente para produção.
+[ADR 087](docs/adr/087-ficha-por-item-controle-no-verso.md) ·
+[Revisão da ficha](docs/phase0/FICHA-PDF-REVIEW-V9.md)
 
 Documentos principais:
 
@@ -43,8 +48,8 @@ Documentos principais:
   configuração, rollout e troubleshooting da integração.
 - `docs/roadmap/PROXIMAS-FASES.md`: ordem das próximas telas e do Instagram,
   critérios de aceite e mapa dos documentos que guiam as próximas telas.
-- `docs/roadmap/BACKLOG-POS-GO-LIVE.md`: evoluções planejadas após o go-live;
-  primeira demanda é upload e download de arquivos na Ficha do Pedido.
+- `docs/roadmap/BACKLOG-POS-GO-LIVE.md`: registro da entrega de arquivos da arte
+  na Ficha do Pedido, com condições de ativação e recuperação.
 - `TECHNICAL-DESIGN.md`: TDD canônico com stack, módulos, dados, APIs,
   segurança, SLOs, riscos e decisões técnicas do MVP.
 - `EASYPANEL-TOPOLOGY.md`: projetos, serviços, sizing, CI/CD, backups e

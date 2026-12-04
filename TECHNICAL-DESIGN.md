@@ -196,9 +196,12 @@ O contrato HTTP é aditivo; schema e leitores compatíveis precedem o escritor
 por alvo e a habilitação de múltiplos alvos. A carteira funciona offline;
 replay de desafio não regenera efeito incerto. São
 [12 entregas com prompts/modelos e checklist interno](.specs/features/seller-whatsapp/PROMPTS.md),
-com WAP-T02a-05 como primeiro gate integrado. Migrações, contratos em código,
-workflows, implementação e homologação continuam pendentes. WAP-T00c/d são
-documentais e não autorizam pareamento, publicação ou efeito financeiro real.
+com WAP-T02a-05 como primeiro gate integrado. O fluxo de criar Pedido por
+Assunto foi implementado e verificado com dados sintéticos em
+[WAP-E07](.specs/features/seller-whatsapp/validation-pedido.md). A situação de
+pareamento, publicação e efeitos reais está no
+[registro do piloto](.specs/features/seller-whatsapp/validation-piloto.md#gates-do-piloto).
+WAP-E01 e WAP-E12 seguem abertas.
 
 ## Recibo comercial — 12/11/2026
 

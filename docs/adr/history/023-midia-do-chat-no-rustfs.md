@@ -2,7 +2,7 @@
 
 Status: aceita para storage e retenção; implementação pendente.
 Data: 05/10/2026. Decisor: usuário solicitante por instrução explícita nesta sessão.
-Proposta e alternativas: [RFC 011](../rfc/011-midia-do-chat-no-rustfs.md).
+Proposta e alternativas: [RFC 017, originalmente numerada 011](../../rfc/017-midia-do-chat-no-rustfs.md).
 
 ## Contexto
 
@@ -41,6 +41,6 @@ Rastreabilidade: MED-01..29, INBOX-MEDIA-1, INBOX-3/4, MSG-01..03,
 PRV-01..03 e T02/T06.
 Relacionados: [issue #29](https://github.com/romulosutil/crm-silmer/issues/29),
 [issue #6](https://github.com/romulosutil/crm-silmer/issues/6),
-[spec](../../.specs/features/inbox-media-rustfs/spec.md),
-[tasks](../../.specs/features/inbox-media-rustfs/tasks.md).
+[spec](../../../.specs/features/inbox-media-rustfs/spec.md),
+[tasks](../../../.specs/features/inbox-media-rustfs/tasks.md).
 Vincular issue/PR próprios quando criados, sem inventar números.

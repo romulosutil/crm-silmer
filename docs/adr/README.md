@@ -1,5 +1,28 @@
 # Architecture Decision Records
 
+## Painel, ficha e carteira — decisões a partir de 26/11/2026
+
+- [105 — Painel em 30 dias corridos](105-painel-em-30-dias-corridos.md).
+  Hoje, 7 dias e 30 dias substituem o mês civil na interface.
+- [104 — PDF original do mapa de corte](104-pdf-original-do-mapa-de-corte.md).
+  PDF cifrado na emissão e consulta com a autorização atual.
+  [RFC 080](../rfc/080-consulta-do-mapa-de-corte-emitido.md)
+- [103 — Mapas de corte numerados](103-mapas-de-corte-numerados.md).
+  Número de emissão e vínculo único por pedido.
+  [RFC 079](../rfc/079-mapas-de-corte-numerados.md)
+- [102 — Histórico do Mapa de corte](102-historico-do-mapa-de-corte.md).
+  Histórico por pedido a partir dos eventos de geração.
+  [RFC 078](../rfc/078-historico-do-mapa-de-corte.md)
+- [101 — Carteira de pedidos e Mapa de corte](101-carteira-de-pedidos-e-mapa-de-corte.md).
+  Etapa operacional e projeção dos pedidos selecionados para o corte.
+  [RFC 077](../rfc/077-carteira-de-pedidos-e-mapa-de-corte.md)
+- [100 — Opções compartilhadas da ficha do pedido](100-opcoes-compartilhadas-da-ficha-do-pedido.md).
+  Catálogo compartilhado para as opções do pedido.
+  [RFC 076](../rfc/076-catalogo-compartilhado-de-opcoes-do-pedido.md)
+- [099 — Arte final na ficha para impressão](099-arte-final-na-ficha-para-impressao.md).
+  Arte final anexada à ficha de impressão conforme sua revisão.
+  [RFC 075](../rfc/075-arte-final-na-ficha-para-impressao.md)
+
 ## Decisão de 23/11/2026
 
 - [098 — Link de pagamento do CRM e cobranças que somam](098-link-de-pagamento-do-crm-e-cobrancas-que-somam.md). O cliente recebe um link do CRM, cancelável até clicar em Pagar; vários links reservam e somam até a quitação. Supersede a regra de uma cobrança ativa por pedido da ADR 058. [RFC 074](../rfc/074-link-de-pagamento-do-crm-e-cobrancas-que-somam.md)
@@ -15,6 +38,15 @@
   Uma conta administrativa designada pode ler conversas de outras linhas
   pessoais. Cada titular elegível opera sua própria linha. [RFC 072](../rfc/072-supervisao-das-linhas-pessoais.md)
 
+## Decisões de 18/11/2026
+
+- [094 — Cadastro de cliente com nome](094-cadastro-de-cliente-com-nome.md).
+  Cadastro inicial pelo nome, com preenchimento progressivo.
+  [RFC 071](../rfc/071-cadastro-de-cliente-com-nome.md)
+- [093 — Ficha de pedido para impressão](093-ficha-de-pedido-para-impressao.md).
+  Fluxo de revisão e solicitação da ficha para impressão.
+  [RFC 070](../rfc/070-ficha-de-pedido-para-impressao.md)
+
 ## Correção técnica de 16/11/2026
 
 - [092 — Sanitização pré-persistência e geração na origem](092-sanitizacao-pre-persistencia-e-geracao-na-origem.md),
@@ -27,14 +59,17 @@
 - [091 — Contratos da etapa 1 do WhatsApp pessoal](091-contratos-da-etapa1-whatsapp-pessoal.md),
   RFC 067 / ADR 090 / WAP-T00d: carteira independente da linha, isolamento,
   controle efêmero e Pedido com origem de Assunto. SDD e 32 prompts atômicos;
-  implementação e homologação pendentes.
+  implementação registrada em [WAP-E02–E11](../../.specs/features/seller-whatsapp/tasks.md#registro-das-12-entregas).
+  Homologação operacional em [WAP-E01/E12](../../.specs/features/seller-whatsapp/validation-piloto.md#gates-do-piloto).
 
 ## Decisão de 15/11/2026
 
 - [090 — WhatsApp pessoal, carteira e cadastro compartilhado](090-whatsapp-pessoal-carteira-e-cadastro-compartilhado.md),
   RFC 067 / WAP-01–33: D1–D5 aceitos, um número por vendedor, atendimento
   passivo/humano, edição compartilhada por campo e gate prioritário de Pedido
-  diretamente da conversa. WAP-T00c documental; implementação pendente.
+  diretamente da conversa. WAP-T00c registra a decisão e
+  [WAP-E07](../../.specs/features/seller-whatsapp/validation-pedido.md)
+  registra o ensaio integrado sintético.
 
 ## Decisão de 12/11/2026
 
@@ -45,8 +80,9 @@
 - [087 — Ficha por item com o controle de produção no verso](087-ficha-por-item-controle-no-verso.md),
   RFC 065 / FPI-12–13: `ficha-canonical-v9` com duas folhas por item
   (Observações e anotações na página 1; Controle de produção e arte ampliados na
-  página 2); altera a ADR 078 só no layout da folha e no FPI-02. A v8 segue
-  selecionada até a aprovação do PO.
+  página 2). FPI-T06 selecionou a v9 após a aprovação provisória do PO para
+  desenvolvimento e cloud-dev. A assinatura física para uso em produção segue
+  em [FPI-T03](../../.specs/features/ficha-por-item/tasks.md#fpi-t03-assinatura-física-e-produção).
 
 - [086 — Pedido refinado](086-pedido-refinado.md), PED-RD-01–16 /
   `design.md` §22: ficha numa folha na ordem impressa (Resumo, Datas, Itens,
@@ -202,6 +238,12 @@
   pelo nome, transcrição do áudio no CRM, histórico com Assuntos, contexto do
   cliente recorrente e código de falha do bot. A ADR 050 (Evolution) entra por
   outro PR.
+
+## Decisão de 05/11/2026
+
+- [060 — Saúde operacional e retenção técnica](060-saude-operacional-e-retencao-tecnica.md).
+  Heartbeat e progresso por fila, alertas operacionais e retenção técnica.
+  [RFC 045](../rfc/045-saude-operacional-e-retencao-tecnica.md)
 
 ## Decisão de 29/10/2026
 

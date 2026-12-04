@@ -5,7 +5,10 @@
 1. Leia `README.md`, `RULES.md`, `ARCHITECTURE.md` e `AGENTS.md`.
 2. Escolha um item em `.specs/features/crm-mvp/tasks.md` e identifique os
    critérios correspondentes em `.specs/features/crm-mvp/spec.md`.
-3. Consulte o contexto existente com `graphify query`.
+3. Para descoberta arquitetural, consulte o grafo existente em `graphify-out/`.
+   Compare o commit de origem do relatório com a revisão em análise e confirme
+   os achados com `rg`. Com uma cópia ausente ou antiga, use os arquivos de
+   origem. O Hermes gera o grafo no worker Ubuntu e o Syncthing traz a cópia.
 4. Verifique o worktree e não misture alterações de outras tarefas.
 
 Uma mudança sem requisito rastreável deve ser classificada como correção de

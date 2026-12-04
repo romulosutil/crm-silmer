@@ -226,6 +226,12 @@ transação que bloqueia a reserva tardia. A causa HTTP continua na
 tentativa do worker. Em caso de reserva, indício de transporte ou perda
 do lease, o worker segue o fluxo de reconciliação por recibo.
 
+O poll registra a reconciliação e a auditoria de uma falha anterior à
+reserva quando comando, mensagem, tarefa e última tentativa preservam a
+prova da mesma transação terminal. A central retira da visão Ativas apenas
+os casos com essa auditoria e sem reserva ou evidência de transporte. A
+falha original e seu histórico continuam consultáveis.
+
 O poll encerra a pendência de falhas terminais de verificação do
 destinatário quando encontra a reserva e o recibo correspondentes e
 confirma a ausência de transporte. O poll preserva o job terminal e a

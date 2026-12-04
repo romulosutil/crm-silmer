@@ -1009,8 +1009,8 @@ if (connectionString) {
       ).rows,
       countsAndQuota: await snapshot(),
     });
-    const poll = (workerId = 'synthetic-reconciler') =>
-      queue.claim({ queue: 'external_effects', workerId });
+    const poll = (workerId = 'synthetic-reconciler', now = new Date()) =>
+      queue.claim({ queue: 'external_effects', workerId, now });
     return {
       ...fixture,
       attempt,
@@ -1041,11 +1041,33 @@ if (connectionString) {
     await assert.rejects(f.confirm(), { statusCode: 404 });
     assert.equal(await store.loadForDelivery(f.row.command_id), null);
     assert.equal(await f.timeout(), false);
-    assert.deepEqual(await f.poll(), []);
+    const nextPoll = Date.now() + 61_000;
+    assert.deepEqual(
+      await f.poll('synthetic-reconciler', new Date(nextPoll)),
+      [],
+    );
     const { job, reconciliation } = await f.state();
     assert.equal(job.status, 'dead_letter');
     assert.equal(job.last_error_code, 'N8N_COMMAND_NOT_RESERVED');
-    assert.equal(reconciliation, null);
+    assert.equal(reconciliation.status, 'resolved');
+    assert.equal(
+      reconciliation.reason,
+      'proven_failure_before_send_reservation',
+    );
+    assert.ok(reconciliation.resolved_at);
+    await f.poll('synthetic-reconciler', new Date(nextPoll + 61_000));
+    const { rows: audits } = await pool.query(
+      `SELECT actor_id,reason,correlation_id FROM crm.audit_events
+       WHERE target_id=$1 AND action='integration.n8n.command.reconciled'`,
+      [f.row.command_id],
+    );
+    assert.deepEqual(audits, [
+      {
+        actor_id: 'system:n8n-worker',
+        reason: 'PROVEN_FAILURE_BEFORE_SEND_RESERVATION',
+        correlation_id: 'n8n-attempt:' + f.attempt.attemptId,
+      },
+    ]);
     const [{ attempt }] = (await f.evidence()).attempts;
     assert.equal(attempt.state, 'failed');
     assert.equal(attempt.error_code, 'N8N_COMMAND_TIMEOUT');

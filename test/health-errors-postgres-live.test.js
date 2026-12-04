@@ -1053,7 +1053,7 @@ test(
           external_conversation_id,cycle_number,state,automation_state,automation_epoch,version,opened_at,last_message_at)
          VALUES('concluded-conversation','concluded-identity','meta','synthetic','concluded-conversation',1,'nova','human',1,1,now(),now())`,
       );
-      /** @param {string} id @param {'manual'|'recipient'} kind @param {string} variant @param {string} [failureCode] @param {boolean} [manualMedia] */
+      /** @param {string} id @param {'manual'|'recipient'|'unreserved'} kind @param {string} variant @param {string} [failureCode] @param {boolean} [manualMedia] */
       const seed = async (
         id,
         kind,
@@ -1069,7 +1069,9 @@ test(
           failureCode ??
           (kind === 'manual'
             ? 'N8N_COMMAND_RESERVATION_REJECTED'
-            : 'EVOLUTION_RECIPIENT_NOT_FOUND');
+            : kind === 'unreserved'
+              ? 'N8N_COMMAND_NOT_RESERVED'
+              : 'EVOLUTION_RECIPIENT_NOT_FOUND');
         const status = variant === 'unknown' ? 'outcome_unknown' : 'failed';
         const messageStatus =
           variant === 'message-divergent' ? 'sending' : status;
@@ -1091,7 +1093,7 @@ test(
             status,
             external,
             kind === 'recipient' ? execution : null,
-            kind === 'recipient' ? code : null,
+            kind === 'manual' ? null : code,
             manualMedia ? 'image' : 'text',
           ],
         );
@@ -1192,6 +1194,30 @@ test(
              VALUES($1,$2,$3,1,'synthetic','outcome_unknown',now(),now())`,
               [`concluded-delivery-${id}`, messageId, commandId],
             );
+        }
+        if (kind === 'unreserved') {
+          await pool.query(
+            `UPDATE crm.processing_attempts a
+             SET state='failed',finished_at=j.completed_at
+             FROM crm.outbox_jobs j WHERE j.id=a.job_id AND a.id=$1`,
+            ['concluded-attempt-' + id],
+          );
+          await pool.query(
+            'UPDATE crm.n8n_commands SET completed_at=(SELECT completed_at FROM crm.outbox_jobs WHERE id=$2) WHERE command_id=$1',
+            [commandId, jobId],
+          );
+          if (variant !== 'no-proof')
+            await pool.query(
+              `INSERT INTO crm.audit_events(id,actor_id,action,target_type,target_id,version,reason,correlation_id,occurred_at)
+               VALUES($1,'system:n8n-worker','integration.n8n.command.reconciled','n8n_command',$2,
+                 'OPS-INBOX-SEND-14','PROVEN_FAILURE_BEFORE_SEND_RESERVATION',$3,now())`,
+              [
+                'concluded-audit-' + id,
+                commandId,
+                'n8n-attempt:concluded-attempt-' + id,
+              ],
+            );
+          if (variant === 'reserved') await event('message.send.requested', {});
         }
         if (kind === 'recipient') {
           if (variant !== 'no-reservation')
@@ -1320,6 +1346,10 @@ test(
           'MEDIA_PREFLIGHT_UNAVAILABLE',
           true,
         ],
+        ['unreserved-proved', 'unreserved', 'good', true],
+        ['unreserved-no-audit', 'unreserved', 'no-proof', false],
+        ['unreserved-reserved', 'unreserved', 'reserved', false],
+        ['unreserved-open', 'unreserved', 'open-reconciliation', false],
         ['manual-one', 'manual', 'good', true],
         ['manual-two', 'manual', 'good', true],
         ['recipient', 'recipient', 'good', true],
@@ -1411,7 +1441,7 @@ test(
       ] of cases) {
         const state = await seed(
           /** @type {string} */ (id),
-          /** @type {'manual'|'recipient'} */ (kind),
+          /** @type {'manual'|'recipient'|'unreserved'} */ (kind),
           /** @type {string} */ (variant),
           /** @type {string|undefined} */ (failureCode),
           /** @type {boolean|undefined} */ (manualMedia),

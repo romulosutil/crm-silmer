@@ -303,6 +303,27 @@ const CONCLUDED_SENDS_SQL = `
         ))
     )
     AND (
+      (c.last_error_code='N8N_COMMAND_NOT_RESERVED'
+        AND j.last_error_code=c.last_error_code AND m.delivery_failure_code=c.last_error_code
+        AND c.whatsapp_dispatched_at IS NULL AND m.n8n_execution_id IS NULL
+        AND (m.automation_epoch IS NULL OR m.automation_epoch=c.automation_epoch)
+        AND NOT EXISTS (SELECT 1 FROM crm.order_billing_send_intents b WHERE b.command_id=c.command_id)
+        AND NOT EXISTS (SELECT 1 FROM crm.n8n_events e WHERE e.message_id=m.id)
+        AND NOT EXISTS (SELECT 1 FROM crm.message_delivery_attempts a WHERE a.message_id=m.id)
+        AND EXISTS (
+          SELECT 1 FROM crm.processing_attempts attempt JOIN crm.audit_events audit
+            ON audit.correlation_id='n8n-attempt:' || attempt.id
+            AND audit.actor_id='system:n8n-worker'
+            AND audit.action='integration.n8n.command.reconciled'
+            AND audit.target_type='n8n_command' AND audit.target_id=c.command_id
+            AND audit.version='OPS-INBOX-SEND-14'
+            AND audit.reason='PROVEN_FAILURE_BEFORE_SEND_RESERVATION'
+          WHERE attempt.job_id=j.id AND attempt.attempt_no=j.attempt_count
+            AND attempt.state='failed' AND attempt.provider='n8n' AND NOT attempt.retry_safe
+            AND attempt.effect_started_at IS NOT NULL AND attempt.finished_at=j.completed_at
+            AND c.completed_at=j.completed_at
+        ))
+      OR
       (c.last_error_code='N8N_COMMAND_RESERVATION_REJECTED'
         AND j.last_error_code=c.last_error_code
         AND m.n8n_execution_id IS NULL

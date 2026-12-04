@@ -12,6 +12,7 @@ import {
   migrate,
   withTransaction,
 } from '../modules/database/src/index.js';
+import { PostgresJobQueue } from '../modules/integration-reliability/src/index.js';
 import { createSafeLogger } from '../modules/shared/src/index.js';
 
 const connectionString = process.env.TEST_DATABASE_URL;
@@ -23,6 +24,183 @@ const environment = {
   IDEMPOTENCY_ENVELOPE_KEY: envelopeKey.toString('base64url'),
   IDENTITY_BOOTSTRAP_TOKEN: 'synthetic-bootstrap-secret-at-least-32-characters',
 };
+
+test(
+  'WAP-E02: only a later authenticated result of the same generation reconciles control jobs',
+  { skip: !connectionString },
+  async () => {
+    assert.equal(
+      new URL(/** @type {string} */ (connectionString)).pathname,
+      '/crm_silmer_test',
+    );
+    const pool = new Pool({ connectionString, max: 4 });
+    const database = {
+      query: pool.query.bind(pool),
+      transaction: (/** @type {any} */ work) => withTransaction(pool, work),
+    };
+    const identity = createIdentityApiRuntime(database, environment);
+    const healthErrors = createHealthErrorsRuntime({
+      database,
+      identity,
+      envelopeKey,
+    });
+    const api = createServerApi({
+      environment: {},
+      identity,
+      healthErrors,
+      logger: createSafeLogger({ service: 'crm-silmer-api', sink: () => {} }),
+    });
+    try {
+      await pool.query('DROP SCHEMA IF EXISTS crm_meta CASCADE');
+      await pool.query('DROP SCHEMA IF EXISTS crm CASCADE');
+      await migrate(pool, { migrations: await loadMigrations() });
+      const actor = 'wap-health-seller';
+      const headers = await seedUser(
+        pool,
+        actor,
+        'admin@crm-silmer.local',
+        'Vendedor',
+        true,
+      );
+      const lineId = randomUUID();
+      const digest = 'e'.repeat(64);
+      await withTransaction(pool, async (client) => {
+        await client.query(
+          `INSERT INTO crm.seller_whatsapp_lines(id,seller_id,account_id,instance_name,number_digest,number_envelope,state,generation,version,created_at,updated_at)
+           VALUES($1,$2,$3,$4,$5,'{"algorithm":"AES-256-GCM","version":"1"}','disconnected',1,1,now(),now())`,
+          [lineId, actor, randomUUID(), 'wap_' + 'e'.repeat(32), digest],
+        );
+        await client.query(
+          "INSERT INTO crm.whatsapp_number_reservations(number_digest,kind,line_id,created_at) VALUES($1,'personal',$2,now())",
+          [digest, lineId],
+        );
+      });
+      const base = Date.now() - 60_000;
+      const effectAt = new Date(base);
+      const settledAt = new Date(base + 5_000);
+      const proofAt = new Date(base + 10_000);
+      const cases = [
+        { name: 'proved-deliver', reconcile: false },
+        { name: 'proved-read', reconcile: true },
+        { name: 'stale', reconcile: true, stale: true },
+        { name: 'other-generation', reconcile: true, generation: 2 },
+        { name: 'before-effect', reconcile: false, beforeEffect: true },
+      ];
+      for (const scenario of cases) {
+        const opId = randomUUID();
+        const resultId = randomUUID();
+        const job = scenario.name;
+        await pool.query(
+          `INSERT INTO crm.seller_whatsapp_operations(id,line_id,generation,action,actor_id,idempotency_key,fingerprint,reference,correlation_id,state,created_at,updated_at)
+           VALUES($1,$2,1,'disconnect',$3,$4,$5,$6,$4,'reconciled',$7,$8)`,
+          [opId, lineId, actor, job, digest, randomUUID(), effectAt, proofAt],
+        );
+        await pool.query(
+          `INSERT INTO crm.outbox_jobs(id,job_type,idempotency_key,status,queue,available_at,created_at,updated_at,completed_at,effect_policy,attempt_count,max_attempts,whatsapp_operation_id,whatsapp_action)
+           VALUES($1,$2,$1,'outcome_unknown','whatsapp_control',$3,$3,$4,$4,$5,1,1,$6,$7)`,
+          [
+            job,
+            scenario.reconcile
+              ? 'whatsapp.control.reconcile'
+              : 'whatsapp.control.deliver',
+            effectAt,
+            settledAt,
+            scenario.reconcile ? 'queryable' : 'manual',
+            opId,
+            scenario.reconcile ? 'reconcile' : 'disconnect',
+          ],
+        );
+        await pool.query(
+          `INSERT INTO crm.processing_attempts(id,job_id,attempt_no,worker_id,state,provider,started_at,effect_started_at,heartbeat_at,finished_at,error_code,retry_safe)
+           VALUES($1,$2,1,'synthetic-worker','outcome_unknown','n8n',$3,$3,$4,$4,'WHATSAPP_OPERATION_UNCERTAIN',false)`,
+          [job + '-attempt', job, effectAt, settledAt],
+        );
+        await pool.query(
+          `INSERT INTO crm.reconciliation_items(id,job_id,reason,created_at)
+           VALUES($1,$2,'external_outcome_unknown',$3)`,
+          [job + '-item', job, settledAt],
+        );
+        const generation = scenario.generation ?? 1;
+        await pool.query(
+          `INSERT INTO crm.seller_whatsapp_dispatches(id,operation_id,generation,action,execution_id,created_at)
+           VALUES($1,$2,$3,'reconcile',$4,$5)`,
+          [
+            resultId,
+            opId,
+            generation,
+            job,
+            new Date(base + (scenario.beforeEffect ? -1000 : 8000)),
+          ],
+        );
+        await pool.query(
+          `INSERT INTO crm.seller_whatsapp_results(id,operation_id,generation,effect,outcome,fingerprint,stale,occurred_at)
+           VALUES($1,$2,$3,'reconcile','reconciled',$4,$5,$6)`,
+          [
+            resultId,
+            opId,
+            generation,
+            digest,
+            scenario.stale ?? false,
+            proofAt,
+          ],
+        );
+      }
+
+      /** @param {string} [view] */
+      const read = async (view = 'active') => {
+        const reply = await api.inject({
+          headers,
+          url: '/api/v1/admin/health-errors?view=' + view,
+        });
+        assert.equal(reply.statusCode, 200);
+        return reply
+          .json()
+          .items.find(
+            (/** @type {any} */ item) => item.code === 'WORKER_OUTCOME_UNKNOWN',
+          );
+      };
+      assert.equal((await read()).activeCount, 5);
+      const snapshot = async () =>
+        (
+          await pool.query(
+            `SELECT j.id,to_jsonb(j) AS job,to_jsonb(a) AS attempt,to_jsonb(o) AS operation
+           FROM crm.outbox_jobs j JOIN crm.processing_attempts a ON a.job_id=j.id
+           JOIN crm.seller_whatsapp_operations o ON o.id=j.whatsapp_operation_id ORDER BY j.id`,
+          )
+        ).rows;
+      const original = await snapshot();
+      const queue = new PostgresJobQueue({ database });
+      const pollAt = new Date();
+      const poll = (/** @type {Date} */ now) =>
+        queue.claim({
+          queue: 'whatsapp_control',
+          workerId: 'synthetic-worker',
+          now,
+        });
+      assert.deepEqual(await poll(pollAt), []);
+      assert.deepEqual(await poll(new Date(pollAt.getTime() + 61_000)), []);
+      assert.deepEqual(await snapshot(), original);
+      assert.equal((await read()).activeCount, 3);
+      assert.equal((await read('history')).occurrences, 5);
+      const settled = (
+        await pool.query(
+          `SELECT item.job_id FROM crm.reconciliation_items item
+         JOIN crm.audit_events a ON a.target_id=item.job_id AND a.target_type='outbox_job'
+           AND a.action='integration.whatsapp.control.reconciled'
+           AND a.actor_id='system:whatsapp-control' AND a.correlation_id LIKE 'whatsapp-result:%'
+         WHERE item.status='resolved' ORDER BY item.job_id`,
+        )
+      ).rows;
+      assert.deepEqual(settled, [
+        { job_id: 'proved-deliver' },
+        { job_id: 'proved-read' },
+      ]);
+    } finally {
+      await api.close();
+      await pool.end();
+    }
+  },
+);
 
 /** @param {Pool} pool @param {string} id @param {string} email @param {string} role @param {boolean} admin */
 async function seedUser(pool, id, email, role, admin) {

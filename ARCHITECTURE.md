@@ -26,8 +26,10 @@ patches verificáveis nas imagens fixadas removem credenciais antes do input
 inicial persistido pelo n8n e capturam a origem imutável no callback do socket
 Evolution, antes da fila. Token da geração é validado sem reclassificar evento
 antigo. Default off e allowlists; ensaio sintético, sem habilitar produção.
-Verificador real, controle e ingresso de produto continuam E02/E04. Preservar
-n8n obrigatório, contratos Basic, linha geral e ACL comercial independente.
+Controle e ingresso foram entregues em WAP-E02/E04. Prova no mesmo aparelho
+e retenção em operação seguem em WAP-E01/E12. Preservar n8n obrigatório,
+contratos Basic, linha geral e ACL comercial independente.
+[Registro da etapa 1](.specs/features/seller-whatsapp/tasks.md#registro-das-12-entregas)
 
 ## WhatsApp pessoal, carteira e cadastro compartilhado — 15/11/2026
 
@@ -43,8 +45,11 @@ versão/conflito, auditoria mínima e snapshots preservados. WAP-31–33: **Pedi
 pela conversa** é o gate prioritário, reutilizando API/módulos vigentes, sem
 IA/sugestão, primeiro envio, cadastro completo ou canal online como dependências.
 Primeiro envio é opção individual; etapa 2 importa até 30 dias disponíveis e
-gerencia substituição/sucessão. Decisão aceita, implementação e gates pendentes
-em [WAP-T01–07/T02a](.specs/features/seller-whatsapp/tasks.md); WAP-T00c só documental.
+gerencia substituição/sucessão. A etapa 1 tem dez de doze entregas registradas
+como concluídas, incluindo o ensaio integrado de Pedido em WAP-E07. WAP-E01
+e WAP-E12 seguem abertas para as provas operacionais.
+[Plano de execução](.specs/features/seller-whatsapp/tasks.md#registro-das-12-entregas) ·
+[Piloto](.specs/features/seller-whatsapp/validation-piloto.md#gates-do-piloto)
 
 O SDD WAP-T00d ([ADR 091](docs/adr/091-contratos-da-etapa1-whatsapp-pessoal.md))
 detalha [contratos, transações e implantação da etapa 1](.specs/features/seller-whatsapp/design.md).

@@ -23,8 +23,10 @@ preenchidos e telefone principal compartilhado restritas ao Admin conforme
 WAP-25–30; sem liberar negócios alheios ou reescrever snapshots. QR/código dentro
 do CRM; etapa 2 importa clientes selecionados e até 30 dias disponíveis conforme
 retenção vigente, além de troca/sucessão. Requisitos [WAP-01–33](.specs/features/seller-whatsapp/spec.md)
-e [tarefas](.specs/features/seller-whatsapp/tasks.md). Implementação/ativação
-pendentes; nenhuma mudança de runtime nesta decisão.
+e [tarefas](.specs/features/seller-whatsapp/tasks.md). A criação do Pedido
+pela conversa passou pelo [ensaio integrado WAP-E07](.specs/features/seller-whatsapp/validation-pedido.md).
+WAP-E01 e WAP-E12 seguem abertas nos
+[gates do piloto](.specs/features/seller-whatsapp/validation-piloto.md#gates-do-piloto).
 
 ## Emenda Olist — centavos exatos (05/11/2026)
 

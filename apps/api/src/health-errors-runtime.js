@@ -237,7 +237,7 @@ const SOURCE_STATES_SQL = `
         ELSE 'WORKER_OUTCOME_UNKNOWN' END AS code,
       updated_at AS observed_at,
       'worker:' || id || ':' || status || ':' || attempt_count::text AS receipt,
-      n8n_command_id
+      n8n_command_id, id AS worker_job_id
     FROM crm.outbox_jobs
     WHERE status IN ('retry', 'dead_letter', 'outcome_unknown')
       AND updated_at >= now() - interval '14 days'
@@ -249,7 +249,7 @@ const SOURCE_STATES_SQL = `
       CASE WHEN status = 'processing' THEN locked_until ELSE updated_at END,
       'n8n:' || command_id || ':' || status || ':' ||
         extract(epoch FROM CASE WHEN status = 'processing' THEN locked_until ELSE updated_at END)::text,
-      command_id
+      command_id, NULL::text
     FROM crm.n8n_commands
     WHERE (status IN ('failed', 'outcome_unknown')
         OR (status = 'processing' AND locked_until < now()))
@@ -460,6 +460,22 @@ const ACTIVE_FAILURES_SQL = `WITH sources AS (${SOURCE_STATES_SQL}),
                     WHERE a.command_id = s.n8n_command_id)
     AND NOT EXISTS (SELECT 1 FROM concluded c WHERE c.command_id=s.n8n_command_id)
     AND NOT EXISTS (SELECT 1 FROM operationally_closed c WHERE c.command_id=s.n8n_command_id)
+    AND NOT EXISTS (
+      SELECT 1 FROM crm.reconciliation_items item
+      JOIN crm.outbox_jobs j ON j.id=item.job_id
+      JOIN crm.seller_whatsapp_operations o ON o.id=j.whatsapp_operation_id
+      JOIN crm.audit_events audit ON audit.id='audit-whatsapp-control-reconciled-' || j.id
+        AND audit.target_type='outbox_job' AND audit.target_id=j.id
+        AND audit.actor_id='system:whatsapp-control'
+        AND audit.action='integration.whatsapp.control.reconciled' AND audit.version='WAP-E02'
+        AND audit.reason='AUTHENTICATED_RECONCILIATION_RESULT'
+      JOIN crm.seller_whatsapp_results r ON audit.correlation_id='whatsapp-result:' || r.id
+        AND r.operation_id=o.id AND r.generation=o.generation
+        AND r.effect='reconcile' AND r.outcome='reconciled' AND NOT r.stale
+      WHERE item.job_id=s.worker_job_id AND s.code='WORKER_OUTCOME_UNKNOWN'
+        AND j.queue='whatsapp_control' AND o.state='reconciled'
+        AND item.status='resolved' AND item.resolved_at IS NOT NULL
+    )
   GROUP BY source, code`;
 
 const SEND_TRACE_LIMIT = 50;

@@ -4,7 +4,7 @@ const DEFAULT_LEASE_MS = 30_000;
 const DEFAULT_RETRY_BASE_MS = 1_000;
 const DEFAULT_RETRY_MAX_MS = 300_000;
 const DEFAULT_JITTER_RATIO = 0.25;
-const UNRESERVED_RECONCILIATION_INTERVAL_MS = 60_000;
+const RECONCILIATION_INTERVAL_MS = 60_000;
 
 /**
  * @typedef {{ query: (sql: string, values?: unknown[]) => Promise<{rows: Array<Record<string, unknown>>}> }} Queryable
@@ -97,6 +97,7 @@ export class PostgresJobQueue {
   #retryBaseMs;
   #retryMaxMs;
   #nextUnreservedReconciliation = 0;
+  #nextWhatsAppControlReconciliation = 0;
 
   /**
    * @param {{database: TransactionalDatabase, random?: () => number, retryBaseMs?: number, retryMaxMs?: number}} options
@@ -165,8 +166,16 @@ export class PostgresJobQueue {
         claimedAt.getTime() >= this.#nextUnreservedReconciliation
       ) {
         this.#nextUnreservedReconciliation =
-          claimedAt.getTime() + UNRESERVED_RECONCILIATION_INTERVAL_MS;
+          claimedAt.getTime() + RECONCILIATION_INTERVAL_MS;
         await this.#reconcileUnreservedN8nSends(client, claimedAt);
+      }
+      if (
+        normalizedQueue === 'whatsapp_control' &&
+        claimedAt.getTime() >= this.#nextWhatsAppControlReconciliation
+      ) {
+        this.#nextWhatsAppControlReconciliation =
+          claimedAt.getTime() + RECONCILIATION_INTERVAL_MS;
+        await this.#reconcileWhatsAppControl(client, claimedAt);
       }
       const selected = await client.query(
         `SELECT id, job_type, idempotency_key, channel_event_id,
@@ -634,6 +643,51 @@ export class PostgresJobQueue {
        SELECT 'audit-n8n-unreserved-' || p.attempt_id,'system:n8n-worker',
               'integration.n8n.command.reconciled','n8n_command',p.command_id,'OPS-INBOX-SEND-14',
               'PROVEN_FAILURE_BEFORE_SEND_RESERVATION','n8n-attempt:' || p.attempt_id,$1
+       FROM proved p JOIN reconciled r USING (job_id)
+       ON CONFLICT (id) DO NOTHING`,
+      [now],
+    );
+  }
+
+  /** WAP-E02/WAP-10: an authenticated read can close operational work without
+   * making any claim about the original attempt or repeating its effect.
+   * @param {Queryable} client @param {Date} now
+   */
+  async #reconcileWhatsAppControl(client, now) {
+    await client.query(
+      `WITH proved AS (
+         SELECT j.id AS job_id, proof.id AS result_id
+         FROM crm.reconciliation_items item
+         JOIN crm.outbox_jobs j ON j.id=item.job_id
+         JOIN crm.seller_whatsapp_operations o ON o.id=j.whatsapp_operation_id
+         JOIN crm.processing_attempts a ON a.job_id=j.id AND a.attempt_no=j.attempt_count
+         JOIN LATERAL (
+           SELECT r.id
+           FROM crm.seller_whatsapp_results r
+           JOIN crm.seller_whatsapp_dispatches d ON d.id=r.id AND d.operation_id=o.id
+             AND d.generation=o.generation AND d.action='reconcile'
+           WHERE r.operation_id=o.id AND r.generation=o.generation
+             AND r.effect='reconcile' AND r.outcome='reconciled' AND NOT r.stale
+             AND d.created_at>=a.effect_started_at AND r.occurred_at BETWEEN d.created_at AND $1
+           ORDER BY r.occurred_at, r.id LIMIT 1
+         ) proof ON true
+         WHERE item.status='open' AND j.queue='whatsapp_control' AND j.status='outcome_unknown'
+           AND j.job_type IN ('whatsapp.control.deliver','whatsapp.control.reconcile')
+           AND j.whatsapp_action IN (o.action,'reconcile') AND o.state='reconciled'
+           AND a.provider='n8n' AND a.state='outcome_unknown'
+           AND j.updated_at BETWEEN $1::timestamptz-interval '14 days' AND $1
+         ORDER BY j.updated_at, j.id
+         FOR UPDATE OF j SKIP LOCKED LIMIT 100
+       ), reconciled AS (
+         UPDATE crm.reconciliation_items item
+         SET status='resolved',resolved_at=greatest(item.created_at,$1::timestamptz)
+         FROM proved WHERE item.job_id=proved.job_id AND item.status='open'
+         RETURNING item.job_id
+       )
+       INSERT INTO crm.audit_events (id,actor_id,action,target_type,target_id,version,reason,correlation_id,occurred_at)
+       SELECT 'audit-whatsapp-control-reconciled-' || p.job_id,'system:whatsapp-control',
+              'integration.whatsapp.control.reconciled','outbox_job',p.job_id,'WAP-E02',
+              'AUTHENTICATED_RECONCILIATION_RESULT','whatsapp-result:' || p.result_id,$1
        FROM proved p JOIN reconciled r USING (job_id)
        ON CONFLICT (id) DO NOTHING`,
       [now],

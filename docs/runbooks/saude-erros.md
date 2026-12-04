@@ -254,6 +254,16 @@ de ausência de reserva, o CRM encerra o envio com
 `N8N_COMMAND_NOT_RESERVED`. Comandos históricos já encerrados exigem
 uma nova ação humana para enviar.
 
+### Operações de controle do WhatsApp pessoal
+
+WAP-10 / WAP-E02, WAP-T01-03. Uma operação de conexão ou desconexão
+reconciliada sai de Ativas quando o worker vincula a tarefa, sua última
+tentativa incerta e um resultado autenticado de consulta da mesma geração.
+A consulta que originou o recibo precisa ter começado depois do início da
+tentativa. Recibo stale, de outra geração ou anterior preserva a pendência.
+Somente o item de reconciliação e sua auditoria são atualizados. A operação,
+a tentativa original e o histórico continuam preservados. Não há replay.
+
 ## Cobertura e diagnóstico
 
 | Origem | Códigos                                                        | Como investigar                                                                                     |

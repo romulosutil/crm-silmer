@@ -145,6 +145,7 @@ ações separadas. O vendedor deve revisar e enviar em um composer integrado.
 4. WHEN o vendedor cola uma imagem JPEG/PNG no compositor ou solta um arquivo sobre a conversa em que pode responder THEN a UI SHALL aplicar a mesma seleção e validação do clipe, manter o texto da resposta e aguardar envio explícito (MED-33). IF o gesto contém mais de um arquivo elegível, a conversa não pode enviar ou já há anexo selecionado THEN não deve iniciar outro upload. A colagem de texto continua nativa.
 5. WHEN o vendedor seleciona uma imagem THEN a UI SHALL apresentar a imagem inteira sem recorte em uma prévia redimensionável com legenda, remoção e ampliação por teclado (MED-34).
 6. WHEN o vendedor anexa um JPG, PNG, DOC, PDF, CSV ou XLS válido em conversa de WhatsApp THEN o CRM SHALL permitir revisar, legendar e enviar o arquivo após a validação. DOC, PDF, CSV e XLS usam o tipo `document`, limite de 16 MiB e download privado. Formato incompatível ou arquivo reprovado impede envio. A origem reservada à ficha do pedido continua vinculada ao respectivo pedido (MED-35).
+7. WHEN o upload é recusado ou a consulta da validação falha THEN a Caixa de Entrada SHALL exibir um aviso com a ação adequada à etapa. WHEN a mensagem recebida tem um documento reconhecido sem arquivo salvo THEN a Caixa de Entrada SHALL informar que a mensagem chegou e indicar o reenvio pelo WhatsApp (MED-36).
 
 **Independent Test**: selecionar imagem, áudio e vídeo ou parar uma captura;
 observar upload automático, legenda editável durante validação, nenhum POST de

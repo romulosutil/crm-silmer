@@ -21,7 +21,8 @@ const props = defineProps({
 const emit = defineEmits(['sent', 'sending-change', 'recording-dismissed']);
 const inputId = useId(),
   captionId = useId(),
-  statusId = useId();
+  statusId = useId(),
+  errorId = useId();
 const composer = ref(null);
 const dropActive = ref(false);
 const fileInput = ref(null),
@@ -73,19 +74,23 @@ const sendAllowed = computed(
     Boolean(mediaId.value) &&
     (kind.value === 'audio' || captionLength.value <= 1024),
 );
-const status = computed(
-  () =>
-    ({
-      empty: '',
-      selected: 'Revise o anexo antes de enviar.',
-      uploading: 'Carregando anexo…',
-      processing: 'Validando arquivo…',
-      ready: 'Pronto para enviar.',
-      sending: 'Enviando anexo…',
-      rejected: 'Arquivo rejeitado. Remova e escolha outro.',
-      blocked: 'Envio recusado. O rascunho foi preservado para revisão.',
-      error: 'Não foi possível concluir. A prévia foi preservada.',
-    })[state.value],
+const status = computed(() =>
+  error.value
+    ? ''
+    : {
+        empty: '',
+        selected: 'Revise o anexo antes de enviar.',
+        uploading: 'Carregando anexo…',
+        processing: 'Validando arquivo…',
+        ready: 'Pronto para enviar.',
+        sending: 'Enviando anexo…',
+        rejected: 'Arquivo rejeitado. Remova e escolha outro.',
+        blocked: 'Envio recusado. O rascunho foi preservado para revisão.',
+        error: 'Não foi possível concluir.',
+      }[state.value],
+);
+const feedbackId = computed(() =>
+  error.value ? errorId : status.value ? statusId : undefined,
 );
 const mimeHints = Object.freeze({
   'image/jpeg': 'image',
@@ -406,17 +411,28 @@ async function prepare() {
     await poll(token, signal, captured.conversationId);
   } catch (cause) {
     if (!current(token) || cause?.name === 'AbortError') return;
-    state.value = 'error';
+    const httpStatus = cause instanceof ApiError ? cause.status : null;
+    state.value =
+      !mediaId.value && [400, 422].includes(httpStatus ?? 0)
+        ? 'rejected'
+        : 'error';
     error.value =
       {
+        400: 'O arquivo não pôde ser carregado. Remova o anexo e selecione o arquivo novamente.',
         401: 'Sua sessão expirou. Entre novamente para anexar o arquivo.',
         403: 'Você não pode anexar arquivos nesta conversa. Verifique o responsável pelo atendimento.',
         404: 'Anexos estão indisponíveis neste ambiente. O arquivo foi preservado.',
+        409: mediaId.value
+          ? 'O estado do anexo mudou. Use Atualizar validação para conferir.'
+          : 'A conversa ou o anexo mudou durante o carregamento. Tente carregar novamente. Se a falha continuar, reabra a conversa e selecione o arquivo.',
         413: 'O arquivo ultrapassa o limite permitido. Escolha um arquivo menor.',
+        422: 'O CRM recusou o arquivo antes da validação. Confira se ele abre no seu dispositivo e selecione o arquivo novamente.',
         429: 'Há muitos arquivos sendo carregados. Aguarde um pouco e tente novamente.',
         503: 'O serviço de anexos está temporariamente indisponível. Tente novamente.',
-      }[cause?.status] ??
-      'Não foi possível carregar ou validar o anexo. Tente novamente.';
+      }[httpStatus ?? 0] ??
+      (mediaId.value
+        ? 'O arquivo foi carregado, mas a validação ainda não pôde ser consultada. Use Atualizar validação.'
+        : 'Não foi possível carregar o arquivo. Use Tentar carregar novamente.');
   } finally {
     if (token === generation) controller = null;
   }
@@ -555,7 +571,7 @@ watch(
       aria-label="Arquivo para anexar"
       :accept="acceptedTypes"
       :disabled="disabled || state === 'sending'"
-      :aria-describedby="statusId"
+      :aria-describedby="feedbackId"
       @change="selectFile"
     />
     <div
@@ -657,7 +673,9 @@ watch(
     <p v-if="status" :id="statusId" role="status" aria-live="polite">
       {{ status }}
     </p>
-    <p v-if="error" role="alert" class="media-composer__error">{{ error }}</p>
+    <p v-if="error" :id="errorId" role="alert" class="media-composer__error">
+      {{ error }}
+    </p>
     <div class="media-composer__toolbar">
       <div class="media-composer__tools">
         <div class="composer-group" role="group" aria-label="Mídia">
@@ -671,13 +689,7 @@ watch(
             :aria-disabled="
               softDisabled && state !== 'sending' ? 'true' : undefined
             "
-            :aria-describedby="
-              softDisabled && reasonId
-                ? reasonId
-                : status
-                  ? statusId
-                  : undefined
-            "
+            :aria-describedby="softDisabled && reasonId ? reasonId : feedbackId"
             @click="attach"
           >
             <AppIcon name="paperclip" />

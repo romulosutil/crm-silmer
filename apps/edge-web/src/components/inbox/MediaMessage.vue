@@ -267,6 +267,11 @@ const notice = computed(() => {
     case 'missing':
       return 'Imagem recebida sem arquivo disponível. O histórico foi preservado.';
     default:
+      if (props.media.kind === 'document') {
+        if (!props.media.mediaId && props.media.mimeType)
+          return 'A mensagem chegou, mas o documento não foi salvo no CRM. Peça o reenvio pelo WhatsApp.';
+        return 'O documento não está disponível para baixar. Peça o reenvio pelo WhatsApp.';
+      }
       return 'Arquivo indisponível no momento.';
   }
 });

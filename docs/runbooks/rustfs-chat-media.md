@@ -11,8 +11,10 @@ a extensão validada. O nome original continua cifrado no CRM.
 1. Faça uma exportação privada da versão publicada do workflow principal
    Evolution. Gere a versão candidata com `node ops/n8n/patch-evolution-outbound-documents.mjs <origem> <saida>`.
 2. Revise as duas mudanças, na normalização do comando e no preparo da mídia.
-   Publique o workflow compatível antes de liberar a revisão do CRM. Aplique a
-   migração `0093` e use a mesma revisão de edge, API e worker.
+   Publique o workflow compatível e aplique a migração `0093` antes de liberar
+   a revisão do CRM. Confira as instâncias em execução de edge, API e worker,
+   além do readiness da API e do scanner a partir dela. Um deploy marcado como
+   concluído no EasyPanel pode ter mantido o contêiner anterior.
 3. Em conversa autorizada de teste, confirme entrega e download de DOC, PDF,
    CSV e XLS sintéticos, além de JPG e PNG. Confira o fluxo da ficha gerada
    pelo CRM na linha pessoal e a recusa de MIME divergente.

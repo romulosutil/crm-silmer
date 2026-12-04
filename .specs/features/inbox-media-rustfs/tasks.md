@@ -666,3 +666,9 @@ reusar validação e armazenamento privados, reservar o anexo pelo n8n e permiti
 download autenticado no histórico. Verificar seleção e envio na interface,
 validação negativa, vinculação ao comando e preparo do envio Evolution.
 Publicação coordenada pelo [runbook](../../../docs/runbooks/rustfs-chat-media.md#documentos-enviados-pelo-clipe).
+
+## T35 — Retorno de falhas em documentos
+
+**Requisito** MED-36. Mostrar uma orientação por falha de upload ou consulta
+de validação e explicar no histórico a ausência de documento recebido.
+Validar conflito, recusa de PDF, nova seleção, teclado e download indisponível.

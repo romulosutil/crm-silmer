@@ -4,6 +4,7 @@ const DEFAULT_LEASE_MS = 30_000;
 const DEFAULT_RETRY_BASE_MS = 1_000;
 const DEFAULT_RETRY_MAX_MS = 300_000;
 const DEFAULT_JITTER_RATIO = 0.25;
+const UNRESERVED_RECONCILIATION_INTERVAL_MS = 60_000;
 
 /**
  * @typedef {{ query: (sql: string, values?: unknown[]) => Promise<{rows: Array<Record<string, unknown>>}> }} Queryable
@@ -95,6 +96,7 @@ export class PostgresJobQueue {
   #random;
   #retryBaseMs;
   #retryMaxMs;
+  #nextUnreservedReconciliation = 0;
 
   /**
    * @param {{database: TransactionalDatabase, random?: () => number, retryBaseMs?: number, retryMaxMs?: number}} options
@@ -158,6 +160,14 @@ export class PostgresJobQueue {
         claimedAt,
         normalizedQueue,
       );
+      if (
+        normalizedQueue === 'external_effects' &&
+        claimedAt.getTime() >= this.#nextUnreservedReconciliation
+      ) {
+        this.#nextUnreservedReconciliation =
+          claimedAt.getTime() + UNRESERVED_RECONCILIATION_INTERVAL_MS;
+        await this.#reconcileUnreservedN8nSends(client, claimedAt);
+      }
       const selected = await client.query(
         `SELECT id, job_type, idempotency_key, channel_event_id,
                 transient_media_id, message_id, chat_media_id, olist_export_id, whatsapp_operation_id, whatsapp_action, queue, priority, available_at,
@@ -574,6 +584,59 @@ export class PostgresJobQueue {
          SELECT id FROM rejected WHERE status = 'dead_letter'
        )`,
       [queue, now],
+    );
+  }
+
+  /**
+   * OPS-ERR-11: the terminal lease transaction is evidence that a send never
+   * reserved transport. Record its reconciliation without changing the send.
+   * @param {Queryable} client @param {Date} now
+   */
+  async #reconcileUnreservedN8nSends(client, now) {
+    await client.query(
+      `WITH proved AS (
+         SELECT j.id AS job_id, c.command_id, a.id AS attempt_id, j.completed_at
+         FROM crm.outbox_jobs j
+         JOIN crm.n8n_commands c ON c.command_id=j.n8n_command_id
+         JOIN crm.messages m ON m.id=j.message_id AND m.id=c.message_id
+           AND m.command_id=c.command_id AND m.conversation_id=c.conversation_id
+         JOIN crm.processing_attempts a ON a.job_id=j.id AND a.attempt_no=j.attempt_count
+         WHERE j.queue='external_effects' AND j.job_type='n8n.command.deliver'
+           AND j.status='dead_letter' AND j.last_error_code='N8N_COMMAND_NOT_RESERVED'
+           AND j.updated_at BETWEEN $1::timestamptz-interval '14 days' AND $1
+           AND c.action='send_message' AND c.actor_kind='human' AND c.status='failed'
+           AND c.last_error_code=j.last_error_code AND NOT c.retryable AND NOT c.retry_safe
+           AND c.completed_at=j.completed_at AND c.external_message_id IS NULL
+           AND c.whatsapp_dispatched_at IS NULL
+           AND m.direction='outbound' AND m.author_kind='human' AND m.author_id=c.actor_id
+           AND m.status='failed' AND m.delivery_status='failed'
+           AND m.delivery_failure_code=c.last_error_code AND (m.automation_epoch IS NULL OR m.automation_epoch=c.automation_epoch)
+           AND m.external_message_id IS NULL AND m.n8n_execution_id IS NULL
+           AND a.state='failed' AND a.provider='n8n' AND NOT a.retry_safe
+           AND a.effect_started_at IS NOT NULL AND a.finished_at=j.completed_at
+           AND NOT EXISTS (SELECT 1 FROM crm.order_billing_send_intents b WHERE b.command_id=c.command_id)
+           AND NOT EXISTS (SELECT 1 FROM crm.n8n_events e WHERE e.message_id=m.id)
+           AND NOT EXISTS (SELECT 1 FROM crm.message_delivery_attempts d WHERE d.message_id=m.id)
+           AND NOT EXISTS (SELECT 1 FROM crm.audit_events e WHERE e.id='audit-n8n-unreserved-' || a.id)
+         ORDER BY j.updated_at, j.id
+         FOR UPDATE OF j SKIP LOCKED LIMIT 100
+       ), reconciled AS (
+         INSERT INTO crm.reconciliation_items (id,job_id,status,reason,created_at,resolved_at)
+         SELECT 'recon-n8n-unreserved-' || job_id,job_id,'resolved','proven_failure_before_send_reservation',
+                completed_at,greatest(completed_at,$1::timestamptz)
+         FROM proved
+         ON CONFLICT (job_id) DO UPDATE
+         SET status='resolved',resolved_at=coalesce(reconciliation_items.resolved_at,
+             greatest(reconciliation_items.created_at,excluded.resolved_at))
+         RETURNING job_id
+       )
+       INSERT INTO crm.audit_events (id,actor_id,action,target_type,target_id,version,reason,correlation_id,occurred_at)
+       SELECT 'audit-n8n-unreserved-' || p.attempt_id,'system:n8n-worker',
+              'integration.n8n.command.reconciled','n8n_command',p.command_id,'OPS-INBOX-SEND-14',
+              'PROVEN_FAILURE_BEFORE_SEND_RESERVATION','n8n-attempt:' || p.attempt_id,$1
+       FROM proved p JOIN reconciled r USING (job_id)
+       ON CONFLICT (id) DO NOTHING`,
+      [now],
     );
   }
 

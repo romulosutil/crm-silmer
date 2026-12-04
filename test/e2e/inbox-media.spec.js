@@ -68,7 +68,11 @@ async function setup(page, options = {}) {
           : {
               mediaId: hasAttachment ? 'media-inbound' : null,
               kind: receivedDocument ? 'document' : 'image',
-              ...(options.receivedCsv ? { mimeType: 'text/csv' } : {}),
+              ...(options.receivedCsv
+                ? { mimeType: 'text/csv' }
+                : options.receivedPdf
+                  ? { mimeType: 'application/pdf' }
+                  : {}),
               state: options.sizeRejected
                 ? 'too_large'
                 : hasAttachment
@@ -358,7 +362,7 @@ test('INBOX-PDF-01 missing document bytes are visible in the real Inbox', async 
 }) => {
   await setup(page, { receivedPdf: true, unavailable: true });
   await expect(page.locator('.media-message').getByRole('status')).toHaveText(
-    'Arquivo indisponível no momento.',
+    'A mensagem chegou, mas o documento não foi salvo no CRM. Peça o reenvio pelo WhatsApp.',
   );
   await expect(page.getByRole('button', { name: 'Baixar PDF' })).toHaveCount(0);
 });

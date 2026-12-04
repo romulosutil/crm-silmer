@@ -14,8 +14,8 @@ const headers = {
   'idempotency-key': 'synthetic-upload',
   'content-type': 'multipart/form-data; boundary=synthetic-boundary',
 };
-/** @param {Buffer} bytes @param {Record<string,string>} [fields] @param {boolean} [complete] */
-function multipart(bytes, fields = {}, complete = true) {
+/** @param {Buffer} bytes @param {Record<string,string>} [fields] @param {boolean} [complete] @param {{filename?:string,mimeType?:string}} [file] */
+function multipart(bytes, fields = {}, complete = true, file = {}) {
   const values = {
     kind: 'image',
     origin: 'attachment',
@@ -30,7 +30,7 @@ function multipart(bytes, fields = {}, complete = true) {
     .join('');
   return Buffer.concat([
     Buffer.from(
-      `${start}--synthetic-boundary\r\nContent-Disposition: form-data; name="file"; filename="private-canary.png"\r\nContent-Type: image/png\r\n\r\n`,
+      `${start}--synthetic-boundary\r\nContent-Disposition: form-data; name="file"; filename="${file.filename ?? 'private-canary.png'}"\r\nContent-Type: ${file.mimeType ?? 'image/png'}\r\n\r\n`,
     ),
     bytes,
     Buffer.from(complete ? '\r\n--synthetic-boundary--\r\n' : ''),
@@ -158,6 +158,22 @@ test('MED-06: byte-identical replay preserves media ID and removes replay spool'
   assert.equal(h.records.size, 1);
   assert.equal(h.reservations.size, 0);
   assert.equal((await readdir(h.root)).length, 1);
+});
+test('MED-35: the multipart route admits a declared PDF document as a private draft', async (t) => {
+  const h = await harness(t);
+  const bytes = Buffer.from('%PDF-1.7\nsynthetic\n%%EOF');
+  const response = await h.post(
+    multipart(bytes, { kind: 'document' }, true, {
+      filename: 'sintetico.pdf',
+      mimeType: 'application/pdf',
+    }),
+  );
+  assert.equal(response.statusCode, 202);
+  assert.equal(response.json().state, 'processing');
+  const saved = [...h.records.values()][0];
+  assert.equal(saved.kind, 'document');
+  assert.equal(saved.declaredMimeType, 'application/pdf');
+  assert.equal(saved.sizeBytes, bytes.length);
 });
 test('MED-07: same command different bytes returns 409 and cleans failed spool', async (t) => {
   const h = await harness(t);

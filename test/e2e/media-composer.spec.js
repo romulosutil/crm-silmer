@@ -645,6 +645,7 @@ const uploadErrors = [
   [401, 'Sua sessão expirou'],
   [403, 'Você não pode anexar arquivos nesta conversa'],
   [404, 'Anexos estão indisponíveis neste ambiente'],
+  [409, 'A conversa ou o anexo mudou durante o carregamento'],
   [413, 'O arquivo ultrapassa o limite permitido'],
   [429, 'Há muitos arquivos sendo carregados'],
   [503, 'O serviço de anexos está temporariamente indisponível'],
@@ -659,6 +660,9 @@ for (const [code, message] of uploadErrors)
     });
     await select(page);
     await expect(page.getByRole('alert')).toContainText(message);
+    await expect(
+      page.locator('.media-composer').getByRole('status'),
+    ).toHaveCount(0);
     await expect(
       page.getByRole('img', { name: 'Prévia do anexo' }),
     ).toBeVisible();
@@ -676,6 +680,34 @@ for (const [code, message] of uploadErrors)
     );
     expect(sends).toHaveLength(0);
   });
+
+test('MED-36 explains a refused PDF and allows replacing it without sending', async ({
+  page,
+}) => {
+  const { uploads, sends } = await setup(page, {
+    uploadError: true,
+    uploadStatus: 422,
+  });
+  await select(page, 'sintetico.pdf', 'application/pdf');
+  await expect(page.getByRole('alert')).toContainText(
+    'O CRM recusou o arquivo antes da validação',
+  );
+  await expect(page.getByText('sintetico.pdf')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Tentar carregar novamente' }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Enviar anexo', exact: true }),
+  ).toBeDisabled();
+  await page.getByRole('button', { name: 'Remover anexo' }).click();
+  await select(page, 'sintetico.pdf', 'application/pdf');
+  await ready(page);
+  expect(uploads).toHaveLength(2);
+  expect(uploads[0].headers()['idempotency-key']).not.toBe(
+    uploads[1].headers()['idempotency-key'],
+  );
+  expect(sends).toHaveLength(0);
+});
 
 test('T25/MED-25/31: attachment picker is styled, keyboard operable and sized for mobile without overflow', async ({
   page,

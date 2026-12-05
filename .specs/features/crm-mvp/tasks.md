@@ -1089,7 +1089,11 @@ AGT-01–05/08/10 e ORC-03/05/07. [Análise, exemplos fictícios e critérios de
 - [x] Preparar candidato para cobrança de retorno, preço e prazo juntos, opções de volume e mudanças hipotéticas na cotação.
 - [x] Verificar os casos nos nós gerados com dados fictícios e controles negativos.
 - [x] Publicar o delta revisado no principal Evolution e verificar os dois campos no export posterior, a revisão ativa e a rota de entrada da linha geral.
-- [ ] Comparar a espera e a qualidade da primeira resposta útil na semana posterior à publicação.
+- [x] Comparar a espera até assumir, a primeira resposta humana útil e as
+      perguntas repetidas nos sete dias antes e depois da publicação. Análise
+      concluída em 05/12/2026, com recorte sem as sextas-feiras para comparar
+      o mesmo expediente.
+      [Evidência da comparação em produção](../../../docs/integrations/n8n/revisao-2026-11-20.md#evidência-da-comparação-em-produção)
 
 ## VND-L06 — Contexto e interpretação das conversas (11/11/2026)
 

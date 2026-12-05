@@ -14,6 +14,15 @@ set -eu
 
 APP_DIR="${BACKUP_APP_DIR:-/app}"
 STATE_DIR="${BACKUP_STATE_DIR:-/state}"
+
+# EasyPanel volumes are host binds created root-owned. Started as root, fix
+# the state dir ownership once and drop to the unprivileged `node` user.
+if [ "$(id -u)" = "0" ]; then
+  mkdir -p "$STATE_DIR"
+  chown -R node:node "$STATE_DIR"
+  chmod 0700 "$STATE_DIR"
+  exec setpriv --reuid=node --regid=node --init-groups "$0" "$@"
+fi
 TS_SOCKET="${BACKUP_TAILSCALE_SOCKET:-/tmp/tailscaled.sock}"
 TSD_PID=""
 

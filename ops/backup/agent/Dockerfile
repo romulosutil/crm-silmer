@@ -97,7 +97,9 @@ COPY src/ /app/
 RUN chmod 0755 /app/entrypoint.sh && chmod 0644 /app/*.mjs
 
 # tailscaled runs in userspace-networking mode, so no root and no TUN device.
-USER node
+# The image starts as root only so entrypoint.sh can chown the /state bind
+# (EasyPanel creates it root-owned); it then drops to `node` with setpriv.
+RUN command -v setpriv >/dev/null
 VOLUME ["/state"]
 
 ENTRYPOINT ["/usr/bin/tini", "-g", "--", "/app/entrypoint.sh"]

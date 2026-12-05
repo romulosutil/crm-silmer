@@ -137,10 +137,11 @@ encadeamento antes da aprovação explícita. O rollback restaura os dois corpos
 anteriores a partir do backup conferido. Os resumos já gravados continuam
 legíveis pela Inbox atual.
 
-A VND-L08 foi publicada em 05/12/2026 na revisão `bffd6b64`. O export ativo
-coincidiu com o candidato aprovado; a referência sanitizada, os hashes e a
-localização do backup anterior estão na
-[evidência da publicação VND-L08](n8n-main-release.md#evidência-da-publicação-vnd-l08).
+A VND-L08 foi publicada em 05/12/2026 e o export ativo coincidiu com o
+candidato aprovado. A referência sanitizada, os hashes e a localização do
+backup anterior constam no registro de publicação.
+[Revisão publicada `bffd6b64`](https://schedule-n8n.jicnzg.easypanel.host/workflow/k7tI6T4RhQPyJkn9/history/bffd6b64-6fe8-46fb-9f33-6ab635e855c0) ·
+[Evidência da publicação VND-L08](n8n-main-release.md#evidência-da-publicação-vnd-l08)
 
 ### Evidência da conversa sintética — 05/12/2026
 

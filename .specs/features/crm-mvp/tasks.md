@@ -1074,6 +1074,13 @@ pré-ficha completa. A transferência aceita mostra a lista com o rótulo
 “Na transferência”. A primeira pergunta de preço continua sob a ADR 051.
 Os testes usam conversas fictícias.
 
+- [x] VND-L08 concluída em 05/12/2026. A revisão publicada foi conferida
+      contra o candidato aprovado. O teste sintético confirmou preço e prazo
+      em itens separados em “A responder” e em “Na transferência” após
+      assumir o atendimento.
+      [Revisão publicada `bffd6b64`](https://schedule-n8n.jicnzg.easypanel.host/workflow/k7tI6T4RhQPyJkn9/history/bffd6b64-6fe8-46fb-9f33-6ab635e855c0) ·
+      [Evidência do teste no runbook](../../../docs/runbooks/vendedor-prioridades.md#evidência-da-conversa-sintética--05122026)
+
 ## VND-L07 — Espera, preço e opções de orçamento (20/11/2026)
 
 AGT-01–05/08/10 e ORC-03/05/07. [Análise, exemplos fictícios e critérios de acompanhamento](../../../docs/integrations/n8n/revisao-2026-11-20.md).

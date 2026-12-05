@@ -19,7 +19,8 @@ import {
 const directory = new URL('../ops/n8n/workflows/', import.meta.url);
 const bindings = new URL('fixtures/main-release.bindings.json', directory);
 const config = JSON.parse(await readFile(bindings, 'utf8'));
-const sources = await loadRelease();
+const archivedPlan = 'main-release-vnd-l08-plan.json';
+const sources = await loadRelease(archivedPlan);
 const release = prepareRelease(sources, config);
 const { candidate, baseVersion } = release;
 const newVersion = '10000000-0000-4000-8000-000000000002';
@@ -111,7 +112,14 @@ test('same inputs give the same CLI bytes and verified backup restores the previ
     const call = (/** @type {string[]} */ args) =>
       execFileSync(
         process.execPath,
-        [cli, args[0], fileURLToPath(bindings), ...args.slice(1)],
+        [
+          cli,
+          '--plan',
+          archivedPlan,
+          args[0],
+          fileURLToPath(bindings),
+          ...args.slice(1),
+        ],
         {
           encoding: 'utf8',
         },
@@ -150,7 +158,16 @@ test('same inputs give the same CLI bytes and verified backup restores the previ
     await writeFile(draft, JSON.stringify([drift]));
     const attempt = spawnSync(
       process.execPath,
-      [cli, 'preflight', fileURLToPath(bindings), first, backup, draft],
+      [
+        cli,
+        '--plan',
+        archivedPlan,
+        'preflight',
+        fileURLToPath(bindings),
+        first,
+        backup,
+        draft,
+      ],
       { encoding: 'utf8' },
     );
     assert.equal(attempt.status, 1);
@@ -159,6 +176,36 @@ test('same inputs give the same CLI bytes and verified backup restores the previ
   } finally {
     await rm(directoryPath, { recursive: true, force: true });
   }
+});
+
+test('the default reference reproduces the published VND-L08 candidate at parity', async () => {
+  const publishedSources = await loadRelease();
+  const parity = prepareRelease(publishedSources, config);
+  const publishedVersion = 'bffd6b64-6fe8-46fb-9f33-6ab635e855c0';
+  assert.equal(parity.baseVersion, publishedVersion);
+  assert.deepEqual(parity.changes, []);
+  assert.deepEqual(parity.candidate, candidate);
+  assert.deepEqual(parity.rollback, candidate);
+  const current = capture(candidate, publishedVersion);
+  const report = validateRelease(
+    parity,
+    candidate,
+    current,
+    current,
+    'preflight',
+  );
+  assert.equal(report.baselineVersion, publishedVersion);
+  assert.equal(
+    report.candidateSha256,
+    validateRelease(
+      release,
+      candidate,
+      current,
+      current,
+      'published',
+      publishedVersion,
+    ).candidateSha256,
+  );
 });
 
 test('the browser capture round-trips the 150-node graph and strips private data', () => {

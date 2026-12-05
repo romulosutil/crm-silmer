@@ -564,7 +564,10 @@ async function save(path, workflow) {
 }
 
 /** @param {string[]} argv */
-async function main([mode, bindings, ...args]) {
+async function main(argv) {
+  const hasPlan = argv[0] === '--plan';
+  const planFile = hasPlan ? argv[1] : undefined;
+  const [mode, bindings, ...args] = hasPlan ? argv.slice(2) : argv;
   /** @type {Record<string, number>} */
   const lengths = {
     prepare: 1,
@@ -581,9 +584,12 @@ async function main([mode, bindings, ...args]) {
     args.length !== lengths[mode]
   )
     reject(
-      'Usage: main-release.mjs <prepare|preflight|staged|published|restore|rollback-staged|restored> <bindings.json> ...',
+      'Usage: main-release.mjs [--plan <versioned-plan.json>] <prepare|preflight|staged|published|restore|rollback-staged|restored> <bindings.json> ...',
     );
-  const release = prepareRelease(await loadRelease(), await json(bindings));
+  const release = prepareRelease(
+    await loadRelease(planFile),
+    await json(bindings),
+  );
   const report = {
     release: release.release,
     baselineVersion: release.baseVersion,

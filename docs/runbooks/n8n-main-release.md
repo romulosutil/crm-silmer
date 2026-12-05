@@ -13,7 +13,8 @@ reconciliação de falhas. [Contrato CRM ↔ n8n](../integrations/n8n/README.md)
    e depois, antes de materializar os vínculos. Um hunk ausente, repetido,
    inválido ou um hash divergente bloqueia a preparação.
 2. Compare uma captura privada recente do publicado e do rascunho com a
-   referência. O plano VND-L08 parte da versão `3c6d005c`, de 150 nós.
+   referência. O plano padrão reproduz a versão publicada `bffd6b64`,
+   de 150 nós. O plano arquivado da VND-L08 parte da versão `3c6d005c`.
    SIL-36 preserva a revisão de 141 nós de 06/11/2026 e o plano histórico
    mantém o registro do ensaio de paridade. Para atualizar a referência,
    sanitize o export da revisão ativa e versione-o com um novo
@@ -32,8 +33,8 @@ reconciliação de falhas. [Contrato CRM ↔ n8n](../integrations/n8n/README.md)
    `from` e `to`, de ocorrência única). Em `expectedChanges`, registre na
    mesma ordem `node`, `field: "parameters.jsCode"`, `before` e `after`.
    Calcule os hashes UTF-8 dos corpos sanitizados revisados e inclua a revisão
-   desses trechos no PR. O plano VND-L08 versiona um hunk de contexto e cinco
-   de decisão. O plano SIL-36 registra o ensaio de paridade.
+   desses trechos no PR. O plano arquivado da VND-L08 versiona um hunk de
+   contexto e cinco de decisão. O plano SIL-36 registra o ensaio de paridade.
    [Aceite VND-L08](vendedor-prioridades.md#vnd-l08--perguntas-comerciais-em-aberto)
 4. Crie `bindings.json` em um diretório privado fora do checkout usando o
    [exemplo sintético](../../ops/n8n/workflows/fixtures/main-release.bindings.json).
@@ -131,6 +132,12 @@ node "$RELEASE" preflight "$PRIVATE/bindings.json" "$PRIVATE/candidate.json" \
 
 ## Recuperar a versão anterior
 
+Se o plano padrão já apontar para uma revisão posterior, selecione o plano
+arquivado da release que está sendo revertida com
+`--plan <plano-versionado.json>` antes de `restore`, `rollback-staged` e
+`restored`. Isso mantém a revisão anterior e os hashes originais disponíveis
+para verificação.
+
 1. Use o backup da versão efetivamente publicada e o `backupSha256` do
    pré-flight. O verificador recusa arquivos de outra revisão, alterações
    no backup ou vínculos divergentes. Preserve também a evidência da
@@ -162,3 +169,39 @@ node "$RELEASE" preflight "$PRIVATE/bindings.json" "$PRIVATE/candidate.json" \
    node "$RELEASE" restored "$PRIVATE/bindings.json" "$PRIVATE/candidate.json" \
      "$PRIVATE/published-restored.json" "$PRIVATE/draft-restored.json" "$RESTORE_VERSION"
    ```
+
+## Evidência da publicação VND-L08
+
+A VND-L08 foi publicada em **05/12/2026 às 00h31min08s (São Paulo)** no
+workflow `k7tI6T4RhQPyJkn9`. O merge do PR #503 entrou na `master` em
+`6aed9af3`, com CI aprovado. O `preflight` confirmou a revisão anterior
+`3c6d005c-ed57-49b4-b62b-089f222faa4f`. O gate `staged` conferiu o rascunho
+`bffd6b64-6fe8-46fb-9f33-6ab635e855c0` antes da publicação.
+[PR #503](https://github.com/romulosutil/crm-silmer/pull/503) ·
+[CI pós-merge](https://github.com/romulosutil/crm-silmer/actions/runs/47473317129)
+
+O gate `published` comparou o export do histórico ativo com o export
+independente do editor e com o candidato aprovado. Os dois exports apontaram
+para `bffd6b64-6fe8-46fb-9f33-6ab635e855c0`. A conferência passou para os
+150 nós, 201 conexões, grupos, settings, referências de credenciais e
+webhooks, com o mesmo SHA-256 canônico do candidato:
+`57b1df88aeadcacc02d2480b63f2114fd4b9c5172ebf2e63ba4ed669c6cce2fa`.
+O relatório operacional é `publication/published-evidence.json`, no
+diretório privado da release. [Histórico publicado](https://schedule-n8n.jicnzg.easypanel.host/workflow/k7tI6T4RhQPyJkn9/history/bffd6b64-6fe8-46fb-9f33-6ab635e855c0) ·
+[Manifesto da referência sanitizada](../../ops/n8n/workflows/production-reference-bffd6b64.json)
+
+Para rollback, o backup conferido da revisão `3c6d005c` é
+`publication/staged-published.json`, no mesmo diretório privado. SHA-256 dos
+bytes do backup:
+`3a32fea2d312d9f33ac2345b6ffd96aa8eff2f2efa401226da8d3105cfd1aad3`.
+O digest coincide com o registrado antes da publicação, e a recuperação
+offline reproduziu a definição anterior. Use o
+[plano arquivado da VND-L08](../../ops/n8n/workflows/main-release-vnd-l08-plan.json)
+para restaurar os dois campos sem reproduzir execuções.
+
+```sh
+node "$RELEASE" --plan main-release-vnd-l08-plan.json restore \
+  "$PRIVATE/bindings.json" "$PRIVATE/publication/staged-published.json" \
+  "3a32fea2d312d9f33ac2345b6ffd96aa8eff2f2efa401226da8d3105cfd1aad3" \
+  "$PRIVATE/restore-vnd-l08.json"
+```

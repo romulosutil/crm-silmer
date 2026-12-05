@@ -2,12 +2,14 @@
 
 ## Preparação de release do principal
 
-O [plano VND-L08](main-release-plan.json) usa a revisão publicada
-`3c6d005c-ed57-49b4-b62b-089f222faa4f` como fonte versionada da topologia.
-O [novo manifesto](production-reference-3c6d005c.json) registra os
-fingerprints da captura pelo histórico do editor, com 150 nós e 201 conexões.
-O preparo aplica os hunks revisados e materializa os vínculos privados por
-ambiente conforme o [runbook de release](../../../docs/runbooks/n8n-main-release.md).
+O [plano padrão de paridade](main-release-plan.json) reproduz a revisão
+publicada `bffd6b64-6fe8-46fb-9f33-6ab635e855c0`. O
+[manifesto atual](production-reference-bffd6b64.json) registra os
+fingerprints do export pós-publicação, com 150 nós e 201 conexões.
+O [plano aprovado da VND-L08](main-release-vnd-l08-plan.json) preserva os
+hunks, os hashes e a [referência anterior `3c6d005c`](production-reference-3c6d005c.json)
+para reproduzir o candidato aprovado e conferir o rollback.
+[Evidência da conferência e do backup](../../../docs/runbooks/n8n-main-release.md#evidência-da-publicação-vnd-l08)
 
 ```sh
 node ops/n8n/workflows/compare-main-workflow.mjs

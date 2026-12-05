@@ -1,0 +1,29 @@
+{
+  "crmOrigin": "https://crm.fixture.invalid",
+  "evolutionOrigin": "http://evolution.fixture.invalid:8080",
+  "evolutionSession": "fixture-line",
+  "ownNumber": "15550000001",
+  "credentials": {
+    "crmBasic": { "id": "fixture-crm", "name": "CRM fixture" },
+    "panelWebhook": { "id": "fixture-panel", "name": "Panel fixture" },
+    "evolutionApi": {
+      "id": "fixture-evolution-api",
+      "name": "Evolution API fixture"
+    },
+    "evolutionWebhook": {
+      "id": "fixture-evolution-hook",
+      "name": "Evolution hook fixture"
+    },
+    "openAi": { "id": "fixture-model", "name": "OpenAI fixture" }
+  },
+  "webhookIds": {
+    "Site - Receber mensagem do chat (MVP)": "fixture-site",
+    "Painel - Receber comando (MVP)": "fixture-panel-ingress",
+    "WhatsApp - Receber eventos (MVP)": "fixture-evolution-ingress",
+    "Responder comando aceito (MVP)": "fixture-accepted",
+    "Responder comando sem envio (MVP)": "fixture-no-send",
+    "Rejeitar comando inválido (MVP)": "fixture-rejected",
+    "Recusar mídia no chat do site (MVP)": "fixture-site-media",
+    "Evolution - Confirmar recebimento durável (MVP)": "fixture-evolution-ack"
+  }
+}

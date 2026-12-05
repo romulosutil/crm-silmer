@@ -603,32 +603,28 @@ O branch canônico atual é `master`.
 
 1. Merge em `master` executa os gates do workflow versionado e publica
    `edge-web` e `runtime` no GHCR com SHA e digest.
-2. O fluxo GitHub → EasyPanel existente permanece como mecanismo de deploy
-   escolhido. A auditoria confirmou API e worker com fonte Git
-   `romulosutil/crm-silmer`, branch `master`, build path `/` e Dockerfile
-   `docker/runtime.Dockerfile`. O edge usa o mesmo Git/branch/path com
-   `docker/edge-web.Dockerfile`. Edge e worker têm Auto Deploy ativo; a API está
-   com Auto Deploy desativado. Esta divergência precisa ser resolvida no fluxo
-   escolhido antes de depender de deploy automático coordenado em produção.
-   Em 06/10/2026 a API recebeu deploy do `5a0391d` minutos após o merge da
-   PR #150, como o edge; o gatilho desse deploy não foi
-   verificado. A imagem local produzida pelo painel não comprova consumo do digest GHCR
-   escaneado pelo CI.
+2. Na auditoria, API e worker usavam o repositório Git
+   `romulosutil/crm-silmer`, branch `master`, build path `/` e
+   `docker/runtime.Dockerfile`. O edge usava o mesmo Git/branch/path com
+   `docker/edge-web.Dockerfile`. Auto Deploy estava ativo no edge e worker e
+   desativado na API. O painel constrói a própria imagem a partir da fonte Git.
+   [Evidência da auditoria](docs/runbooks/production-readiness-checks.md#painel-autenticado--fonte-e-release)
 3. Registrar projeto/serviço, branch, gatilho, SHA implantado, referência da
    imagem atual e anterior e resultado da última execução, sem URLs com token.
-4. Conferir o comportamento de migrations e a ordem API/worker/edge; migrations
-   usam advisory lock e expand/contract. A existência do gatilho automático não
-   comprova que a migration foi aplicada.
+4. Com a barreira ativa, o CI aplica `expand` na imagem GHCR da revisão
+   candidata e avança `easypanel-release` para o mesmo SHA. O Auto Deploy dos
+   três serviços acompanha essa branch pelo webhook nativo. A mudança de
+   fonte e a ativação exigem uma etapa operacional autorizada.
+   [Runbook da barreira](docs/runbooks/easypanel-release.md)
 5. Publicação de workflows n8n exige versão compatível e homologada, com CRM
    compatível implantado antes do workflow e versão anterior para rollback.
 6. Executar health/readiness, heartbeat e smoke WhatsApp → n8n → CRM → Inbox;
    registrar a aprovação operacional antes de liberar tráfego real.
 
-A `.github/workflows/ci.yml` atual testa, escaneia e publica imagens, mas não
-chama a API administrativa do EasyPanel. Isso não exclui um gatilho configurado
-diretamente no painel ou integração GitHub externa ao workflow. Não expor essa
-API para completar a checagem. A promoção manual deixa de ser o fluxo obrigatório;
-rollback, backup e rastreabilidade por SHA/imagem permanecem gates próprios.
+O job de promoção usa o SSH restrito ao migrador e publica a branch que
+dispara o webhook GitHub do EasyPanel. A API administrativa permanece privada.
+O workflow manual `promote-approved-sha.yml` continua resolvendo digests para
+DEV/HML. Backup, rollback e rastreabilidade por SHA/imagem permanecem gates próprios.
 
 A produção exige imagem identificável e referência anterior recuperável.
 Não usar `latest` como evidência de versão; um status verde de CI ou um endpoint
@@ -659,12 +655,12 @@ digest anterior já não depender dela. Rollback normal reaponta para o digest
 anterior; restore de banco é último recurso.
 
 API e worker verificam as migrations expand e seus checksums antes de abrir
-a porta HTTP ou iniciar filas (OPS-ERR-BOOT-01). Para releases que incluem
-expansões, aplique-as com o runner da revisão candidata antes de promover os
-consumidores, inclusive quando o EasyPanel está configurado para implantar no
-merge. Uma falha `DATABASE_SCHEMA_NOT_READY` exige conferir a versão e, após
-aplicar a expansão aprovada, verificar a tentativa de deploy e os sinais de
-saúde. Não inicie outro consumidor para executar a migration.
+a porta HTTP ou iniciar filas (OPS-ERR-BOOT-01). O job `promote-easypanel`
+aplica as migrations da imagem candidata e exige confirmação de sucesso da
+mesma revisão antes do push de release. Os builds no painel podem rodar em
+paralelo depois do push. O runbook descreve a checagem de ordem, readiness e
+heartbeat, a repetição da mesma revisão e a recuperação operacional.
+[Barreira de release](docs/runbooks/easypanel-release.md)
 
 Triggers de rollback:
 

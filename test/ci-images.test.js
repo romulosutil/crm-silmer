@@ -255,7 +255,10 @@ test('skips image build VMs when a PR does not affect images', async () => {
     workflow.indexOf('\n    steps:', workflow.indexOf('\n  images:')),
   );
   const imageSteps = workflow
-    .slice(workflow.indexOf('\n    steps:', workflow.indexOf('\n  images:')))
+    .slice(
+      workflow.indexOf('\n    steps:', workflow.indexOf('\n  images:')),
+      workflow.indexOf('\n  promote-easypanel:'),
+    )
     .split(/\n {6}- name: /u)
     .slice(1);
 
@@ -276,6 +279,26 @@ test('skips image build VMs when a PR does not affect images', async () => {
     imagesJob,
     /IMAGE_BUILD_REQUIRED: \$\{\{ needs\.quality\.outputs\.image_build_required \}\}/u,
   );
+});
+
+test('permits the EasyPanel branch update only after the candidate expand succeeds', async () => {
+  const workflow = await text('.github/workflows/ci.yml');
+  const job = workflow.slice(workflow.indexOf('\n  promote-easypanel:'));
+  assert.match(job, /needs: images/u);
+  assert.match(
+    job,
+    /github.event_name == 'push' && github.ref == 'refs\/heads\/master'/u,
+  );
+  assert.match(job, /vars\.EASYPANEL_RELEASE_ENABLED == 'true'/u);
+  assert.match(job, /gh run download "\$GITHUB_RUN_ID"/u);
+  assert.match(job, /--name "digest-runtime-\$GITHUB_SHA"/u);
+  assert.match(job, /ssh .*\n(?:.*\n)*?.*"expand \$GITHUB_SHA \$digest"/u);
+  const push = job.slice(job.indexOf('Publish the migrated SHA'));
+  assert.match(
+    push,
+    /git push origin "\$GITHUB_SHA:refs\/heads\/easypanel-release"/u,
+  );
+  assert.doesNotMatch(job, /continue-on-error|always\(\)|--force/u);
 });
 
 test('promotes one approved SHA as identical dev and hml digest references', async () => {

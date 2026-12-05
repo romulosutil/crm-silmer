@@ -128,6 +128,34 @@ export function isErrorCode(code) {
   return typeof code === 'string' && ERROR_CODE_PATTERN.test(code);
 }
 
+/** @type {ReadonlyArray<[string, RegExp]>} */
+const STORAGE_FAILURE_PATTERNS = [
+  [
+    'NO_SUCH_BUCKET',
+    /NoSuchBucket|bucket does not exist|directory not found/iu,
+  ],
+  ['INVALID_ACCESS_KEY', /InvalidAccessKeyId|access key id.*does not exist/iu],
+  ['SIGNATURE_MISMATCH', /SignatureDoesNotMatch/iu],
+  ['ACCESS_DENIED', /AccessDenied|status code: 403|\b403 Forbidden/iu],
+  ['DNS', /no such host|server misbehaving|Temporary failure in name/iu],
+  ['CONNECT', /connection refused|connection reset|no route to host/iu],
+  ['TIMEOUT', /timeout|deadline exceeded/iu],
+  ['TLS', /x509|tls:|certificate/iu],
+];
+
+/**
+ * Maps object-storage tool stderr to a fixed reason so the log can explain a
+ * failure without carrying the raw message (which may hold keys or URLs).
+ * @param {string} stderr
+ * @returns {string}
+ */
+export function classifyStorageFailure(stderr) {
+  for (const [reason, pattern] of STORAGE_FAILURE_PATTERNS) {
+    if (pattern.test(stderr)) return reason;
+  }
+  return 'UNKNOWN';
+}
+
 /**
  * Removes credentials that may appear in tool output or exception text.
  * @param {string} text

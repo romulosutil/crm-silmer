@@ -10,6 +10,7 @@ import {
   auditRowsToLedgerEntries,
   buildHashFile,
   buildManifest,
+  classifyStorageFailure,
   compareManifestToObserved,
   compareObjects,
   countTocEntries,
@@ -796,4 +797,32 @@ test('extracts the snapshot id from restic --json output', () => {
   ].join('\n');
   assert.equal(parseSnapshotId(output), id);
   assert.equal(parseSnapshotId('not json'), null);
+});
+
+test('classifies object-storage failures without echoing the message', () => {
+  const cases = [
+    ['ERROR : AccessDenied: Access Denied. status code: 403', 'ACCESS_DENIED'],
+    ['NoSuchBucket: The specified bucket does not exist', 'NO_SUCH_BUCKET'],
+    [
+      'error reading source root directory: directory not found',
+      'NO_SUCH_BUCKET',
+    ],
+    [
+      'InvalidAccessKeyId: The access key ID you provided does not exist',
+      'INVALID_ACCESS_KEY',
+    ],
+    [
+      'SignatureDoesNotMatch: check your key and signing method',
+      'SIGNATURE_MISMATCH',
+    ],
+    ['dial tcp: lookup rustfs on 127.0.0.11:53: no such host', 'DNS'],
+    ['dial tcp 10.0.0.5:9000: connect: connection refused', 'CONNECT'],
+    ['context deadline exceeded', 'TIMEOUT'],
+    ['x509: certificate signed by unknown authority', 'TLS'],
+    ['something else entirely key=AKIAIOSFODNN7EXAMPLE', 'UNKNOWN'],
+  ];
+  for (const [stderr, reason] of cases) {
+    assert.equal(classifyStorageFailure(stderr), reason, stderr);
+  }
+  assert.match(classifyStorageFailure(''), /^[A-Z_]+$/u);
 });

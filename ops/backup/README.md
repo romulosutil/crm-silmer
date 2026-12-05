@@ -168,6 +168,14 @@ Estado persistente em `/state` (volume): `tailscale/`, `queue-repo/`,
 `lastError` guarda apenas um código (`PG_DUMP_FAILED:crm`, `REMOTE_UNREACHABLE`,
 `BUCKET_SYNC_FAILED`, …), nunca a mensagem bruta do erro.
 
+Bucket que falha não derruba o ciclo: ele fica fora daquele snapshot (o
+manifesto lista só os buckets copiados), o índice anterior é mantido para a
+detecção de exclusões na próxima cópia boa, e bancos, volumes e demais buckets
+seguem para o mel. O ciclo sai com `2` e alerta `BUCKET_SYNC_FAILED:<bucket>`.
+O log `step.failed` traz um `reason` fixo (`ACCESS_DENIED`, `NO_SUCH_BUCKET`,
+`INVALID_ACCESS_KEY`, `SIGNATURE_MISMATCH`, `DNS`, `CONNECT`, `TIMEOUT`, `TLS`
+ou `UNKNOWN`) derivado do stderr, sem repetir a mensagem.
+
 ## Alertas
 
 - Agente: qualquer etapa falha → ntfy com título `Silmer backup: <código>`.

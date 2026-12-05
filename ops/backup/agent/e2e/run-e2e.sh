@@ -128,6 +128,27 @@ fi
 snapshots=$(count_remote_snapshots)
 if [ "$snapshots" = "2" ]; then pass 'remote still holds 2 snapshots after forget attempt'; else fail "remote still holds 2 snapshots after forget attempt (got $snapshots)"; fi
 
+# --- cycle 3: one bucket fails, the rest is still saved ------------------------
+set +e
+compose run --rm --no-deps -T \
+  -e BACKUP_BUCKETS=crm-silmer-arquivos,crm-silmer-chat-e2e,crm-silmer-ausente-e2e \
+  agent >"$WORK/cycle3.log" 2>/dev/null
+cycle3_exit=$?
+set -e
+if [ "$cycle3_exit" = "2" ]; then pass 'cycle 3 with a missing bucket exits 2'; else fail "cycle 3 with a missing bucket exits 2 (got $cycle3_exit)"; fi
+if grep -q '"code":"BUCKET_SYNC_FAILED:crm-silmer-ausente-e2e","exitStatus":[0-9]*,"failedToStart":false,"reason":"NO_SUCH_BUCKET"' "$WORK/cycle3.log"; then
+  pass 'bucket failure logs a classified reason'
+else
+  fail 'bucket failure logs a classified reason'
+fi
+snapshots=$(count_remote_snapshots)
+if [ "$snapshots" = "3" ]; then pass 'databases still reach the remote when a bucket fails'; else fail "databases still reach the remote when a bucket fails (got $snapshots)"; fi
+verify=$(tool 'set -e
+  RESTIC_REPOSITORY="$RESTIC_REMOTE_REPOSITORY" restic restore latest --tag silmer --target /tmp/restore >/dev/null 2>&1
+  node /app/verify-snapshot.mjs /tmp/restore/state/work/current /tmp/restore/state/mirror' 2>/dev/null || true)
+result=$(printf '%s' "$verify" | sed -n 's/.*"result":"\([A-Z]*\)".*/\1/p')
+if [ "$result" = "PASS" ]; then pass 'partial snapshot matches its manifest'; else fail 'partial snapshot matches its manifest'; fi
+
 if [ "$failures" -eq 0 ]; then
   printf 'RESULT PASS\n'
 else

@@ -28,6 +28,7 @@ import {
   auditQueryStart,
   auditRowsToLedgerEntries,
   buildManifest,
+  classifyStorageFailure,
   countTocEntries,
   decideAlerts,
   diffObjectDeletions,
@@ -278,7 +279,7 @@ export function runCommand(bin, args, options) {
  * @param {string} bin
  * @param {string[]} args
  * @param {Record<string, string | undefined>} env
- * @param {{ stdin?: string, okStatuses?: number[] }} [options]
+ * @param {{ stdin?: string, okStatuses?: number[], classify?: (stderr: string) => string }} [options]
  */
 async function step(config, code, bin, args, env, options = {}) {
   const started = Date.now();
@@ -297,6 +298,7 @@ async function step(config, code, bin, args, env, options = {}) {
       code,
       exitStatus: result.status,
       failedToStart: result.failedToStart,
+      ...(options.classify ? { reason: options.classify(result.stderr) } : {}),
       ms: Date.now() - started,
     });
     throw new AgentError(code, { exitStatus: result.status });
@@ -499,6 +501,7 @@ async function mirrorBucket(config, bucket, run) {
       '--log-level=ERROR',
     ],
     rcloneEnv(config, bucket),
+    { classify: classifyStorageFailure },
   );
   /** @type {Record<string, { bytes: number, mtimeMs: number, sha256: string }>} */
   const previousIndex = await readJson(indexPath, {});
@@ -797,10 +800,23 @@ async function collect(config, buckets, run) {
   const detectedAt = new Date().toISOString();
   /** @type {Array<Awaited<ReturnType<typeof mirrorBucket>>>} */
   const mirrored = [];
+  /** @type {string[]} */
+  const mirroredBuckets = [];
+  /** @type {string[]} */
+  const bucketErrors = [];
+  // A bucket that fails to sync leaves this snapshot (and keeps its last good
+  // index, so deletions are detected on the next success); the databases and
+  // the other buckets are still saved. The error still alerts and exits 2.
   for (const bucket of buckets) {
-    mirrored.push(
-      await mirrorBucket(config, bucket, { runId: run.runId, detectedAt }),
-    );
+    try {
+      mirrored.push(
+        await mirrorBucket(config, bucket, { runId: run.runId, detectedAt }),
+      );
+      mirroredBuckets.push(bucket);
+    } catch (error) {
+      if (!(error instanceof AgentError)) throw error;
+      bucketErrors.push(error.code);
+    }
   }
 
   /** @type {{ auditSince?: string }} */
@@ -846,7 +862,7 @@ async function collect(config, buckets, run) {
     ledger: summarizeLedger(pruned.entries, ledgerText),
     tools,
   });
-  const errors = validateManifest(manifest, { buckets });
+  const errors = validateManifest(manifest, { buckets: mirroredBuckets });
   if (errors.length > 0) {
     log('step.failed', { code: 'MANIFEST_INVALID', errors: errors.length });
     throw new AgentError('MANIFEST_INVALID');
@@ -856,7 +872,7 @@ async function collect(config, buckets, run) {
     `${JSON.stringify(manifest, null, 2)}\n`,
   );
 
-  return async () => {
+  const persist = async () => {
     await writeAtomic(config.ledgerFile, ledgerText);
     await writeAtomic(
       config.watermarkFile,
@@ -866,6 +882,7 @@ async function collect(config, buckets, run) {
       await writeAtomic(bucket.indexPath, JSON.stringify(bucket.index));
     }
   };
+  return { persist, buckets: mirroredBuckets, errors: bucketErrors };
 }
 
 /**
@@ -899,11 +916,12 @@ export async function runCycle(env) {
 
   if (configOk) {
     try {
-      const persist = await collect(config, buckets, { runId, startedAt });
+      const collected = await collect(config, buckets, { runId, startedAt });
+      errors.push(...collected.errors);
       await ensureQueueRepository(config);
-      await backupLocal(config, buckets, runId);
+      await backupLocal(config, collected.buckets, runId);
       localOk = true;
-      await persist();
+      await collected.persist();
     } catch (error) {
       errors.push(errorCode(error));
     }

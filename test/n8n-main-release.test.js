@@ -184,18 +184,19 @@ test('same inputs give the same CLI bytes and verified backup restores the previ
   }
 });
 
-test('the default reference reproduces the published VND-L08 candidate at parity', async () => {
+test('the default reference reproduces the published VND-L08 transfer fix at parity', async () => {
   const publishedSources = await loadRelease();
   const parity = prepareRelease(publishedSources, config);
-  const publishedVersion = 'bffd6b64-6fe8-46fb-9f33-6ab635e855c0';
+  const publishedVersion = '4ec7e63e-39ae-4065-ba17-0cb34a0cb1a3';
   assert.equal(parity.baseVersion, publishedVersion);
   assert.deepEqual(parity.changes, []);
-  assert.deepEqual(parity.candidate, candidate);
-  assert.deepEqual(parity.rollback, candidate);
-  const current = capture(candidate, publishedVersion);
+  assert.deepEqual(parity.candidate, transferCandidate);
+  assert.deepEqual(parity.rollback, transferCandidate);
+  assert.deepEqual(transferRelease.rollback, candidate);
+  const current = capture(transferCandidate, publishedVersion);
   const report = validateRelease(
     parity,
-    candidate,
+    transferCandidate,
     current,
     current,
     'preflight',
@@ -204,8 +205,8 @@ test('the default reference reproduces the published VND-L08 candidate at parity
   assert.equal(
     report.candidateSha256,
     validateRelease(
-      release,
-      candidate,
+      transferRelease,
+      transferCandidate,
       current,
       current,
       'published',

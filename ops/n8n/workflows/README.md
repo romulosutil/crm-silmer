@@ -3,9 +3,13 @@
 ## Preparação de release do principal
 
 O [plano padrão de paridade](main-release-plan.json) reproduz a revisão
-publicada `bffd6b64-6fe8-46fb-9f33-6ab635e855c0`. O
-[manifesto atual](production-reference-bffd6b64.json) registra os
+publicada `4ec7e63e-39ae-4065-ba17-0cb34a0cb1a3`. O
+[manifesto atual](production-reference-4ec7e63e.json) registra os
 fingerprints do export pós-publicação, com 150 nós e 201 conexões.
+O [plano da correção de transferência](main-release-vnd-l08-transfer-plan.json)
+parte da [referência `bffd6b64`](production-reference-bffd6b64.json).
+[Conferência do PR #510 e backup](../../../docs/runbooks/n8n-main-release.md#evidência-da-publicação-da-correção-de-transferência)
+
 O [plano aprovado da VND-L08](main-release-vnd-l08-plan.json) preserva os
 hunks, os hashes e a [referência anterior `3c6d005c`](production-reference-3c6d005c.json)
 para reproduzir o candidato aprovado e conferir o rollback.

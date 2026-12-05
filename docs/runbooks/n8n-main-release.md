@@ -13,8 +13,9 @@ reconciliação de falhas. [Contrato CRM ↔ n8n](../integrations/n8n/README.md)
    e depois, antes de materializar os vínculos. Um hunk ausente, repetido,
    inválido ou um hash divergente bloqueia a preparação.
 2. Compare uma captura privada recente do publicado e do rascunho com a
-   referência. O plano padrão reproduz a versão publicada `bffd6b64`,
-   de 150 nós. O plano arquivado da VND-L08 parte da versão `3c6d005c`.
+   referência. O plano padrão reproduz a versão publicada `4ec7e63e`,
+   de 150 nós. O plano da correção de transferência parte de `bffd6b64`.
+   O plano arquivado da entrega inicial da VND-L08 parte de `3c6d005c`.
    SIL-36 preserva a revisão de 141 nós de 06/11/2026 e o plano histórico
    mantém o registro do ensaio de paridade. Para atualizar a referência,
    sanitize o export da revisão ativa e versione-o com um novo
@@ -204,4 +205,47 @@ node "$RELEASE" --plan main-release-vnd-l08-plan.json restore \
   "$PRIVATE/bindings.json" "$PRIVATE/publication/staged-published.json" \
   "3a32fea2d312d9f33ac2345b6ffd96aa8eff2f2efa401226da8d3105cfd1aad3" \
   "$PRIVATE/restore-vnd-l08.json"
+```
+
+## Evidência da publicação da correção de transferência
+
+A revisão `4ec7e63e-39ae-4065-ba17-0cb34a0cb1a3` foi publicada no workflow
+`k7tI6T4RhQPyJkn9`, em **05/12/2026 às 19h12min07s (São Paulo)**, conforme
+o registro de ativação do n8n. O solicitante aprovou explicitamente no chat
+o candidato do PR #510, integrado à `master` em `a28ecce5`. O `preflight`
+conferiu a revisão anterior `bffd6b64-6fe8-46fb-9f33-6ab635e855c0`. Duas
+capturas independentes do publicado e do rascunho passaram no gate `staged`
+antes de publicar a versão exata pelo histórico. [PR #510](https://github.com/romulosutil/crm-silmer/pull/510)
+
+O gate `published` confirmou a mesma revisão no histórico ativo e no export
+independente do editor. Os 150 nós, 201 conexões, grupos, settings e vínculos de
+credenciais e webhooks coincidiram com o candidato aprovado. O delta contém
+somente `parameters.jsCode` em `Normalizar decisão da IA (MVP)` e `Preparar
+handoff de conteúdo (MVP)`. O gatilho POST do WhatsApp estava habilitado e a
+rota Evolution alcançava os dois nós no grafo publicado. SHA-256 canônico do
+candidato e da definição conferida:
+`936ccc21f56cec303d1f08d10ebda5e73dbe38fde2ac8b4360e892c9e5f59daa`.
+O diretório privado `transferencia-pr510/` guarda os dois exports originais,
+`published-evidence.json` e `approval-and-verification.json`.
+O relógio da estação registrou a captura 33 segundos antes do horário de
+ativação registrado pelo n8n. O histórico já marcava `4ec7e63e` como publicada
+ao baixar os exports, que foram conferidos pelo ID da revisão e pelo digest.
+[Histórico publicado](https://schedule-n8n.jicnzg.easypanel.host/workflow/k7tI6T4RhQPyJkn9/history/4ec7e63e-39ae-4065-ba17-0cb34a0cb1a3) ·
+[Manifesto sanitizado](../../ops/n8n/workflows/production-reference-4ec7e63e.json)
+
+O backup de rollback da revisão `bffd6b64` é
+`transferencia-pr510/imediatamente-antes-published.json`, em armazenamento
+privado. SHA-256 dos bytes do backup:
+`b4ff3c46956f7c4a958c1b51c8688ca58268ff2c3d326e4ff08031e7de1b4628`.
+O digest coincidiu nos dois gates `staged` e o ensaio `restore` reproduziu a
+definição anterior. Use o
+[plano arquivado da correção](../../ops/n8n/workflows/main-release-vnd-l08-transfer-plan.json)
+para restaurar os dois campos, seguido dos gates de rollback acima.
+
+```sh
+# PRIVATE aponta para o diretório transferencia-pr510 da release.
+node "$RELEASE" --plan main-release-vnd-l08-transfer-plan.json restore \
+  "$PRIVATE/../bindings.json" "$PRIVATE/imediatamente-antes-published.json" \
+  "b4ff3c46956f7c4a958c1b51c8688ca58268ff2c3d326e4ff08031e7de1b4628" \
+  "$PRIVATE/restore-bffd6b64.json"
 ```

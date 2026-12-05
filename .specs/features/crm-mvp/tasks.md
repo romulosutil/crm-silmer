@@ -1101,8 +1101,8 @@ efeito da VND-L08 sobre conversas reais.
       mantendo preço, prazo e mínimo separados quando forem dúvidas distintas.
       Preservar a política da primeira pergunta de preço da ADR 051.
       [Omissões verificadas](../../../docs/integrations/n8n/revisao-2026-11-20.md#dúvidas-que-ficaram-fora-da-transferência) ·
-      [Candidato e validação sintética](../../../docs/runbooks/vendedor-prioridades.md#correção-da-transferência-após-a-vnd-l08).
-      A publicação e a conferência do export no n8n permanecem no gate operacional.
+      [Candidato e validação sintética](../../../docs/runbooks/vendedor-prioridades.md#correção-da-transferência-após-a-vnd-l08) ·
+      [Publicação e conferência do export `4ec7e63e`](../../../docs/runbooks/n8n-main-release.md#evidência-da-publicação-da-correção-de-transferência).
 - [ ] **Retorno após o aceite** (AGT-03/05, PCX-15a–b, MET-01–05). Dar
       visibilidade na fila do responsável às pendências comerciais após assumir,
       com espera em `expediente-v1`. Distinguir aceite, primeira mensagem humana

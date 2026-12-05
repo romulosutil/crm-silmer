@@ -1081,6 +1081,47 @@ Os testes usam conversas fictícias.
       [Revisão publicada `bffd6b64`](https://schedule-n8n.jicnzg.easypanel.host/workflow/k7tI6T4RhQPyJkn9/history/bffd6b64-6fe8-46fb-9f33-6ab635e855c0) ·
       [Evidência do teste no runbook](../../../docs/runbooks/vendedor-prioridades.md#evidência-da-conversa-sintética--05122026)
 
+### Correções remanescentes após a VND-L08
+
+O [diagnóstico das nove conversas](../../../docs/integrations/n8n/revisao-2026-11-20.md#diagnóstico-dos-atendimentos-após-a-transferência)
+parte da [comparação de produção da VND-L07](../../../docs/integrations/n8n/revisao-2026-11-20.md#evidência-da-comparação-em-produção).
+A VND-L08 entrega a captura e o destaque da dúvida antes e depois do aceite.
+Na referência publicada `bffd6b64`, provas sintéticas confirmaram itens
+separados para preço e prazo e para preço e quantidade mínima, além da
+captura de uma pergunta explícita sobre produzir o modelo de uma foto.
+O ensaio completo da Inbox confirmou preço e prazo. Ainda falta medir o
+efeito da VND-L08 sobre conversas reais.
+
+- [ ] **Transferência** (AGT-01/03/05, MSG-02). Preservar como pendência o
+      pedido declarativo de orçamento e a dúvida contextual sobre viabilidade
+      de produzir o volume solicitado. Na rota de documento ou conteúdo não
+      suportado, levar as pendências já registradas ou identificáveis no texto
+      disponível, com referência ao anexo e sem inferir seu conteúdo. Validar
+      os casos em baixa confiança, pré-ficha completa e conteúdo não suportado,
+      mantendo preço, prazo e mínimo separados quando forem dúvidas distintas.
+      Preservar a política da primeira pergunta de preço da ADR 051.
+      [Omissões verificadas](../../../docs/integrations/n8n/revisao-2026-11-20.md#dúvidas-que-ficaram-fora-da-transferência)
+- [ ] **Retorno após o aceite** (AGT-03/05, PCX-15a–b, MET-01–05). Dar
+      visibilidade na fila do responsável às pendências comerciais após assumir,
+      com espera em `expediente-v1`. Distinguir aceite, primeira mensagem humana
+      confirmada e primeiro retorno útil. Validar que saudação ou confirmação
+      genérica mantém as dúvidas abertas e que resposta parcial mantém visíveis
+      os pontos ainda pendentes. Medir em produção a cobertura, a mediana, o
+      p90 e as repetições após a correção, no mesmo expediente e com casos sem
+      resposta à parte.
+      [Evidência após o aceite](../../../docs/integrations/n8n/revisao-2026-11-20.md#casos-sem-avanço-após-o-aceite)
+- [ ] **Envio sem confirmação** (MSG-02/03, ORC-08, PCX-15f). Na conversa,
+      distinguir resultado desconhecido de falha comprovada e dar acesso à
+      evidência do envio original. Reaproveitar rastreamento, reserva e
+      reconciliação existentes. Validar timeout e indisponibilidade do n8n,
+      confirmação tardia vinculada ao original e falha comprovada antes da
+      reserva. Enquanto faltar prova, manter a pendência e impedir a repetição
+      do envio incerto. Nos casos históricos, reconciliar apenas com prova
+      individual e preservar o histórico de tentativas.
+      [Envios observados](../../../docs/integrations/n8n/revisao-2026-11-20.md#envios-sem-confirmação) ·
+      [Rastreamento existente](#ops-inbox-send-13--evidência-por-envio-incerto) ·
+      [Reconciliação tardia](../../../docs/runbooks/inbox-delivery-feedback.md#reconciliação-da-fila-após-confirmação-tardia--03112026)
+
 ## VND-L07 — Espera, preço e opções de orçamento (20/11/2026)
 
 AGT-01–05/08/10 e ORC-03/05/07. [Análise, exemplos fictícios e critérios de acompanhamento](../../../docs/integrations/n8n/revisao-2026-11-20.md).

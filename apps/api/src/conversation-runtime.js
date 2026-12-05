@@ -23,6 +23,7 @@ export function createConversationApiRuntime(
     }),
   });
   return Object.freeze({
+    answerCommercialQuestion: handoffs.answerCommercialQuestion,
     archive: service.archiveConversation,
     authorize: access.authorize,
     claimHandoff: handoffs.claimHandoff,

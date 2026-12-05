@@ -132,11 +132,15 @@ const DELIVERY_ERROR_CODES = new Set([
  * The conversation's open handoff (at most one is pending or accepted) and,
  * INBOX-HANDOFF-02, the first name of the seller the customer asked for.
  */
-const OPEN_HANDOFF_JOIN = `LEFT JOIN LATERAL (
+function openHandoffJoin(legacy = 'false') {
+  return `LEFT JOIN LATERAL (
              SELECT candidate.id, candidate.status, candidate.version,
                     candidate.target_role,
                     candidate.due_at, candidate.reason_code,
-                    candidate.created_at,
+                    candidate.created_at, (candidate.status='accepted'
+                      AND conversation.automation_state='human'
+                      AND (candidate.commercial_question_count > jsonb_array_length(candidate.commercial_answers)
+                        OR (${legacy}))) commercial_pending,
                     split_part(preferred.name, ' ', 1) preferred_first_name
              FROM crm.handoffs candidate
              LEFT JOIN crm.users preferred
@@ -145,6 +149,8 @@ const OPEN_HANDOFF_JOIN = `LEFT JOIN LATERAL (
                AND candidate.status IN ('pending','accepted')
              ORDER BY candidate.created_at DESC, candidate.id DESC LIMIT 1
            ) handoff ON true`;
+}
+const OPEN_HANDOFF_JOIN = openHandoffJoin();
 
 /**
  * The order the Inbox shows for a conversation: the pending one, otherwise the
@@ -264,7 +270,8 @@ const WAITING_JOIN = `${HUMAN_WAIT_JOIN}
 const WAITING_SINCE = `CASE WHEN handoff.status='pending' THEN handoff.created_at
   WHEN conversation.automation_state='human' THEN
     CASE WHEN handoff.status='accepted'
-              AND (human_reply.id IS NULL OR human_reply.occurred_at<handoff.created_at)
+              AND (handoff.commercial_pending OR human_reply.id IS NULL
+                   OR human_reply.occurred_at<handoff.created_at)
            THEN handoff.created_at
          WHEN handoff.id IS NULL AND takeover.occurred_at IS NOT NULL
               AND (human_reply.id IS NULL OR human_reply.occurred_at<takeover.occurred_at)
@@ -304,7 +311,8 @@ const URGENCY_JOIN = `LEFT JOIN LATERAL (
 ) urgency ON true`;
 
 // The list's joins from the conversation outwards (the page shows all of them).
-const SUMMARY_JOINS = `JOIN crm.contact_identities identity
+function summaryJoins(handoffs = OPEN_HANDOFF_JOIN) {
+  return `JOIN crm.contact_identities identity
              ON identity.id=conversation.contact_identity_id
            JOIN crm.contacts contact ON contact.id=identity.current_contact_id
            LEFT JOIN crm.site_contact_claims site_claim
@@ -312,10 +320,11 @@ const SUMMARY_JOINS = `JOIN crm.contact_identities identity
            LEFT JOIN crm.user_functions assigned_function
              ON assigned_function.user_id=conversation.assigned_user_id
            LEFT JOIN crm.users assigned_user ON assigned_user.id=conversation.assigned_user_id
-           ${OPEN_HANDOFF_JOIN}
+           ${handoffs}
            ${CURRENT_ORDER_JOIN}
            ${REVIEW_ORDER_JOIN}
            ${WAITING_JOIN}`;
+}
 const LAST_MESSAGE_JOIN = `LEFT JOIN LATERAL (
              SELECT message.id, message.direction, message.message_type,
                     message.content_envelope, message.status,
@@ -379,6 +388,7 @@ const OPEN_UNIVERSE = `conversation.archived_at IS NULL AND conversation.termina
 
 const TURN_COLUMNS = `turn_state.bucket turn_bucket, turn.rank turn_rank,
   turn.since turn_since, turn_state.stalled turn_stalled,
+  turn_state.commercial_pending turn_commercial_pending,
   loss.reason_code lost_reason_code, loss.occurred_at lost_occurred_at,
   loss.version lost_version,
   reminder.remind_at reminder_remind_at, reminder.mine reminder_mine`;
@@ -387,6 +397,7 @@ const TURN_NAMES = [
   'turn_rank',
   'turn_since',
   'turn_stalled',
+  'turn_commercial_pending',
   'lost_reason_code',
   'lost_occurred_at',
   'lost_version',
@@ -433,7 +444,7 @@ function reminderCte(p) {
  * loss > pending handoff (respond) > the customer wrote last (respond, or
  * awaiting while the assistant is still inside its window) > the customer's
  * turn for 72 h (silent, unless the reader set a reminder) > awaiting.
- * @param {{now: string, stalled: string, silent: string}} p
+ * @param {{now: string, stalled: string, silent: string, actor: string}} p
  */
 function turnJoins(p) {
   return `LEFT JOIN LATERAL (
@@ -461,11 +472,11 @@ function turnJoins(p) {
            ) loss ON true
            LEFT JOIN reminders reminder ON reminder.conversation_id=conversation.id
            LEFT JOIN LATERAL (
-             SELECT f.failed, f.handoff_pending, f.customer_turn,
+             SELECT f.failed, f.handoff_pending, f.commercial_pending, f.customer_turn,
                CASE WHEN NOT f.in_universe THEN NULL
                  WHEN f.failed THEN 'respond'
                  WHEN f.lost_active THEN 'lost'
-                 WHEN f.handoff_pending THEN 'respond'
+                 WHEN f.handoff_pending OR f.commercial_pending THEN 'respond'
                  WHEN f.customer_turn THEN
                    CASE WHEN f.agent_alone
                           AND last_inbound.occurred_at > ${p.stalled}::timestamptz
@@ -481,6 +492,7 @@ function turnJoins(p) {
                  (${DELIVERY_ISSUE}) IS NOT NULL failed,
                  loss.version IS NOT NULL lost_active,
                  COALESCE(handoff.status='pending', false) handoff_pending,
+                 COALESCE(handoff.commercial_pending AND conversation.assigned_user_id=${p.actor}::text, false) commercial_pending,
                  (conversation.automation_state='assistant' AND handoff.id IS NULL) agent_alone,
                  (last_inbound.id IS NOT NULL AND (effective_reply.id IS NULL
                    OR (last_inbound.occurred_at,last_inbound.id)
@@ -495,6 +507,7 @@ function turnJoins(p) {
                date_trunc('milliseconds', CASE turn_state.bucket
                  WHEN 'respond' THEN CASE WHEN turn_state.failed
                    THEN last_outbound.occurred_at
+                   WHEN turn_state.commercial_pending THEN handoff.created_at
                    ELSE COALESCE(LEAST(
                      (SELECT min(m.occurred_at) FROM crm.messages m
                       WHERE m.conversation_id=conversation.id
@@ -585,8 +598,13 @@ function turnParameters(values, turn) {
 }
 
 export class PostgresInboxReadRepository {
-  /** @param {{database: {query: Function, transaction?: Function}, contactEnvelopeKey: Buffer, messageEnvelopeKey: Buffer}} options */
-  constructor({ database, contactEnvelopeKey, messageEnvelopeKey }) {
+  /** @param {{database: {query: Function, transaction?: Function}, contactEnvelopeKey: Buffer, messageEnvelopeKey: Buffer, legacyCommercialPending?: (database: any, actorId: string, ids?: string[]) => Promise<string[]>}} options */
+  constructor({
+    database,
+    contactEnvelopeKey,
+    messageEnvelopeKey,
+    legacyCommercialPending,
+  }) {
     if (!database || typeof database.query !== 'function') {
       throw new TypeError('database.query is required');
     }
@@ -601,6 +619,7 @@ export class PostgresInboxReadRepository {
     this.database = database;
     this.contactEnvelopeKey = Buffer.from(contactEnvelopeKey);
     this.messageEnvelopeKey = Buffer.from(messageEnvelopeKey);
+    this.legacyCommercialPending = legacyCommercialPending;
   }
 
   /**
@@ -682,7 +701,18 @@ export class PostgresInboxReadRepository {
         }
         return this.#listByBucket(database, input, turn, values, predicates);
       }
-      const countValues = [...values];
+      const handoffs =
+        input.workQueue || input.sort === 'urgency'
+          ? await this.#openHandoffJoin(
+              database,
+              values,
+              reader.actorId ?? input.actorId,
+            )
+          : OPEN_HANDOFF_JOIN;
+      const countValues =
+        input.workQueue || handoffs === OPEN_HANDOFF_JOIN
+          ? [...values]
+          : values.slice(0, -1);
       const countWhere = predicates.join(' AND ');
       // "Aguardando vendedor" puts the longest wait first; every other view
       // keeps the most recent message first.
@@ -717,7 +747,7 @@ export class PostgresInboxReadRepository {
         database.query(
           `SELECT ${listProjection(byUrgency)}
            FROM crm.conversations conversation
-           ${SUMMARY_JOINS}
+           ${summaryJoins(handoffs)}
            ${byUrgency ? URGENCY_JOIN : ''}
            ${LAST_MESSAGE_JOIN}
            WHERE ${where}
@@ -730,7 +760,7 @@ export class PostgresInboxReadRepository {
            FROM crm.conversations conversation
            JOIN crm.contact_identities identity
              ON identity.id=conversation.contact_identity_id
-           ${input.workQueue ? `${OPEN_HANDOFF_JOIN} ${CURRENT_ORDER_JOIN} ${REVIEW_ORDER_JOIN} ${WAITING_JOIN}` : ''}
+           ${input.workQueue ? `${handoffs} ${CURRENT_ORDER_JOIN} ${REVIEW_ORDER_JOIN} ${WAITING_JOIN}` : ''}
            WHERE ${countWhere}`,
           countValues,
         ),
@@ -1393,6 +1423,11 @@ export class PostgresInboxReadRepository {
     values.push(input.bucket);
     predicates.push(`turn_state.bucket = $${values.length}`);
     if (input.orderReady) predicates.push('review_order.id IS NOT NULL');
+    const handoffs = await this.#openHandoffJoin(
+      database,
+      values,
+      turn.actorId,
+    );
     const baseValues = [...values];
     const baseWhere = predicates.join(' AND ');
     const order = BUCKET_ORDER[input.bucket];
@@ -1417,7 +1452,7 @@ export class PostgresInboxReadRepository {
            FROM crm.conversations conversation
            JOIN crm.contact_identities identity
              ON identity.id=conversation.contact_identity_id
-           ${OPEN_HANDOFF_JOIN}
+           ${handoffs}
            ${input.orderReady ? REVIEW_ORDER_JOIN : ''}
            ${turnJoins(p)}
            WHERE ${baseWhere})`;
@@ -1434,7 +1469,7 @@ export class PostgresInboxReadRepository {
                 (SELECT count(*)::integer FROM base) total_count
          FROM ranked
          JOIN crm.conversations conversation ON conversation.id=ranked.id
-         ${SUMMARY_JOINS}
+         ${summaryJoins(handoffs)}
          ${LAST_MESSAGE_JOIN}
          ORDER BY ${order.orderBy(['ranked.turn_rank', 'ranked.sort_position', 'ranked.id'])}`,
       values,
@@ -1502,6 +1537,11 @@ export class PostgresInboxReadRepository {
       }
       if (input.orderReady) predicates.push('review_order.id IS NOT NULL');
       const p = turnParameters(values, turn);
+      const handoffs = await this.#openHandoffJoin(
+        database,
+        values,
+        turn.actorId,
+      );
       const result = await database.query(
         `WITH ${reminderCte(p)}
          SELECT ${INBOX_BUCKETS.map(
@@ -1511,7 +1551,7 @@ export class PostgresInboxReadRepository {
          FROM crm.conversations conversation
          JOIN crm.contact_identities identity
            ON identity.id=conversation.contact_identity_id
-         ${OPEN_HANDOFF_JOIN}
+         ${handoffs}
          ${input.orderReady ? REVIEW_ORDER_JOIN : ''}
          ${turnJoins(p)}
          WHERE ${predicates.join(' AND ')}`,
@@ -1539,18 +1579,33 @@ export class PostgresInboxReadRepository {
     if (!turn || ids.length === 0) return byId;
     const values = /** @type {unknown[]} */ ([]);
     const p = turnParameters(values, turn);
+    const handoffs = await this.#openHandoffJoin(
+      database,
+      values,
+      turn.actorId,
+      ids,
+    );
     values.push(ids);
     const result = await database.query(
       `WITH ${reminderCte({ ...p, ids: `$${values.length}` })}
        SELECT conversation.id, ${TURN_COLUMNS}, ${businessMinutes('turn.since', p)}
        FROM crm.conversations conversation
-       ${OPEN_HANDOFF_JOIN}
+       ${handoffs}
        ${turnJoins(p)}
        WHERE conversation.id = ANY($${values.length}::text[])`,
       values,
     );
     for (const row of result.rows) byId.set(row.id, row);
     return byId;
+  }
+
+  /** @param {any} database @param {unknown[]} values @param {string|null|undefined} actorId @param {string[]} [ids] */
+  async #openHandoffJoin(database, values, actorId, ids) {
+    const legacy =
+      actorId && (await this.legacyCommercialPending?.(database, actorId, ids));
+    return legacy?.length
+      ? openHandoffJoin(`candidate.id=ANY($${values.push(legacy)}::text[])`)
+      : OPEN_HANDOFF_JOIN;
   }
 
   /** Same snapshot as counts, IDs and message hydration. Internal readers
@@ -1705,6 +1760,9 @@ function mapConversationSummary(row, repository, turnAsOf = null) {
         ? Number(row.turn_business_minutes)
         : null,
     turnSince: bucket && row.turn_since ? iso(row.turn_since) : null,
+    ...(bucket === 'respond' && row.turn_commercial_pending === true
+      ? { commercialReplyPending: true }
+      : {}),
     deliveryIssue: row.delivery_issue_status
       ? {
           status: row.delivery_issue_status,

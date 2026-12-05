@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import AppIcon from '../AppIcon.vue';
-import { request } from '../../lib/api-client.js';
+import { commandKey, request } from '../../lib/api-client.js';
 import { preferredSellerFirstName } from '../../lib/assistant-context.js';
 import {
   handoffPendingReply,
@@ -18,7 +18,9 @@ const props = defineProps({
   conversationId: { type: String, required: true },
   /** The read model's open handoff (`{id, status}`), or null. */
   handoff: { type: Object, default: null },
+  replyRevision: { type: String, default: '' },
 });
+const emit = defineEmits(['commercial-reply-marked']);
 
 const toggle = ref(null);
 const summary = ref('');
@@ -30,13 +32,19 @@ const error = ref('');
 const unavailable = ref(false);
 /** INBOX-UX-04: compact initially; commercial warnings stay visible. */
 const expanded = ref(false);
+const followup = ref(null);
+const savingAnswer = ref(false);
+const answerError = ref('');
 let controller;
 
 const lines = computed(() => handoffSummaryLines(summary.value));
-const pendingQuestions = computed(
-  () =>
+const pendingQuestions = computed(() =>
+  (
     lines.value.find((line) => line.key === 'pending-commercial-questions')
-      ?.items ?? [],
+      ?.items ?? []
+  )
+    .map((text, index) => ({ text, index }))
+    .filter(({ index }) => !followup.value?.answeredIndexes.includes(index)),
 );
 const pendingReply = computed(() => handoffPendingReply(lines.value));
 const pendingLabel = computed(() =>
@@ -50,7 +58,7 @@ const warnings = computed(() =>
 );
 const title = computed(() => {
   if (pendingQuestions.value.length) return pendingLabel.value;
-  if (pendingReply.value) {
+  if (pendingReply.value && !followup.value) {
     return pendingLabel.value + ': ' + pendingReply.value;
   }
   if (collected.value) return 'Dados coletados · ' + collected.value;
@@ -84,6 +92,7 @@ async function load() {
     if (own !== controller) return;
     const handoff = response.data?.handoff ?? null;
     summary.value = handoff?.summary ?? '';
+    followup.value = handoff?.commercialFollowup ?? null;
     // INBOX-HANDOFF-02: `preferred_seller` sits beside `handoff` in the
     // answer (the API client keeps the keys as sent).
     preferredSeller.value = handoff
@@ -95,6 +104,7 @@ async function load() {
     if (own !== controller || /** @type {any} */ (cause)?.name === 'AbortError')
       return;
     summary.value = '';
+    followup.value = null;
     preferredSeller.value = '';
     // No permission, or nothing to show: the conversation reads as before.
     const status = /** @type {any} */ (cause)?.status;
@@ -104,6 +114,39 @@ async function load() {
       : 'Não foi possível carregar o resumo da transferência.';
   } finally {
     if (own === controller) loading.value = false;
+  }
+}
+
+/** @param {number} index */
+async function markAnswered(index) {
+  const handoffId = props.handoff?.id;
+  const messageId = followup.value?.replyMessageId;
+  if (!handoffId || !messageId || savingAnswer.value) return;
+  savingAnswer.value = true;
+  answerError.value = '';
+  try {
+    const { data } = await request(
+      `/api/v1/handoffs/${encodeURIComponent(handoffId)}/commercial-answers`,
+      {
+        method: 'POST',
+        body: { index, messageId },
+        idempotencyKey: commandKey(),
+      },
+    );
+    if (props.handoff?.id !== handoffId) return;
+    if (followup.value)
+      followup.value = {
+        ...followup.value,
+        answeredIndexes: data.answeredIndexes,
+      };
+    emit('commercial-reply-marked');
+    await nextTick();
+    toggle.value?.focus();
+  } catch {
+    if (props.handoff?.id === handoffId)
+      answerError.value = 'Não foi possível marcar a pergunta como respondida.';
+  } finally {
+    savingAnswer.value = false;
   }
 }
 
@@ -120,12 +163,20 @@ watch(
     // Another conversation or handoff never shows the summary before it.
     summary.value = '';
     preferredSeller.value = '';
+    followup.value = null;
+    answerError.value = '';
     error.value = '';
     unavailable.value = false;
     expanded.value = false;
     void load();
   },
   { immediate: true },
+);
+watch(
+  () => [props.handoff?.status, props.replyRevision],
+  () => {
+    if (props.handoff?.status === 'accepted') void load();
+  },
 );
 onBeforeUnmount(() => controller?.abort());
 </script>
@@ -143,9 +194,9 @@ onBeforeUnmount(() => controller?.abort());
         type="button"
         class="quiet"
         :aria-label="
-          pendingQuestions.length || pendingReply || collected
-            ? `Resumo da transferência · ${title}`
-            : 'Resumo da transferência'
+          title === 'Resumo da transferência'
+            ? title
+            : `Resumo da transferência · ${title}`
         "
         :aria-expanded="expanded ? 'true' : 'false'"
         :aria-controls="bodyId"
@@ -161,15 +212,31 @@ onBeforeUnmount(() => controller?.abort());
         <AppIcon name="chevron-down" />
       </button>
     </h3>
+    <p v-if="followup?.replyMessageId && pendingQuestions.length">
+      Marque as perguntas respondidas pela última mensagem confirmada.
+    </p>
     <ul
-      v-if="!expanded && pendingQuestions.length"
+      v-if="(!expanded || followup) && pendingQuestions.length"
       class="handoff-summary-questions handoff-summary-pending"
       :aria-label="pendingLabel"
     >
-      <li v-for="(question, index) in pendingQuestions" :key="index">
-        {{ question }}
+      <li v-for="question in pendingQuestions" :key="question.index">
+        <span>{{ question.text }}</span>
+        <button
+          v-if="followup?.replyMessageId"
+          type="button"
+          class="quiet"
+          :disabled="savingAnswer"
+          :aria-label="`Marcar como respondida: ${question.text}`"
+          @click="markAnswered(question.index)"
+        >
+          Marcar como respondida
+        </button>
       </li>
     </ul>
+    <p v-if="answerError" role="alert" class="handoff-summary-error">
+      {{ answerError }}
+    </p>
     <div
       v-if="!expanded && (preferredSeller || warnings.length || error)"
       class="handoff-summary-preview"

@@ -395,6 +395,16 @@ const liveStatusMessage = computed(() => {
   return 'Atualizações automáticas indisponíveis. Você pode consultar as conversas agora.';
 });
 const active = computed(() => detail.value?.conversation ?? null);
+const commercialReplyRevision = computed(() => {
+  const message = detail.value?.messages?.findLast(
+    (/** @type {any} */ item) =>
+      item.authorKind === 'human' &&
+      ['sent', 'delivered', 'read'].includes(
+        item.deliveryStatus ?? item.status,
+      ),
+  );
+  return `${active.value?.version ?? ''}:${message?.id ?? ''}`;
+});
 watch(active, (conversation) => {
   if (!conversation) conversationExpanded.value = false;
 });
@@ -3766,6 +3776,8 @@ onBeforeUnmount(() => {
           <ConversationHandoffSummary
             :conversation-id="active.id"
             :handoff="active.handoff ?? null"
+            :reply-revision="commercialReplyRevision"
+            @commercial-reply-marked="refreshInbox(true)"
           />
 
           <p v-if="deliveryCheckNotice" role="status" class="inbox-notice">

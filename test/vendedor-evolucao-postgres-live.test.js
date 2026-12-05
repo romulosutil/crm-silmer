@@ -116,27 +116,31 @@ async function setup(pool) {
       outboundMessageOutbox: { enqueueChannelMessage: async () => {} },
     }),
   });
+  const handoffRepository = new PostgresHandoffReadRepository({
+    contactEnvelopeKey: CONTACT_KEY,
+    database,
+    handoffEnvelopeKey: HANDOFF_KEY,
+    n8nEnvelopeKey: N8N_KEY,
+  });
   const reads = createOperationReadService({
     clock: () => clock.now,
     countStalled: (now) => countStalledConversations(database, now, 5),
     contactRepository: {},
     cursorKey: Buffer.alloc(32, 86),
     database,
-    handoffRepository: new PostgresHandoffReadRepository({
-      contactEnvelopeKey: CONTACT_KEY,
-      database,
-      handoffEnvelopeKey: HANDOFF_KEY,
-      n8nEnvelopeKey: N8N_KEY,
-    }),
+    handoffRepository,
     inboxRepository: new PostgresInboxReadRepository({
       contactEnvelopeKey: CONTACT_KEY,
       database,
+      legacyCommercialPending:
+        handoffRepository.legacyCommercialPending.bind(handoffRepository),
       messageEnvelopeKey: MESSAGE_KEY,
     }),
   });
   const handoffs = createConversationHandoffRuntime(database, {
     environment: {
       IDEMPOTENCY_ENVELOPE_KEY: Buffer.alloc(32, 87).toString('base64url'),
+      N8N_INTEGRATION_ENVELOPE_KEY: N8N_KEY.toString('base64url'),
     },
   });
 
@@ -1749,6 +1753,168 @@ if (connectionString) {
           assert.notEqual(human.mode, 'ai_active');
           assert.equal(human.pending_commercial_questions, undefined);
           assert.deepEqual(human.briefing, { product_type: 'regata' });
+        },
+      );
+      await t.test(
+        'VND-L08 follow-up keeps greeting and partial answers in the owners queue',
+        async () => {
+          for (const legacy of [false, true]) {
+            const suffix = legacy ? 'legacy' : 'current';
+            const inbound = await env.receive(
+              legacy ? '5527990000887' : '5527990000886',
+              'followup-inbound-' + suffix,
+            );
+            const questions = ['Qual o preço?', 'Qual o prazo?'];
+            const result = await env.requestHandoff(
+              inbound,
+              'followup-' + suffix,
+              {
+                reason: 'briefing_complete',
+                summary: `Motivo: Pré-ficha completa.\nPendências comerciais: ${JSON.stringify(questions)}\nFicha: 9 de 9.`,
+              },
+            );
+            const handoffId = result.handoff_id;
+            if (legacy)
+              await pool.query(
+                'UPDATE crm.handoffs SET commercial_question_count=NULL WHERE id=$1',
+                [handoffId],
+              );
+            await env.handoffs.claimHandoff({
+              actor: SELLER,
+              correlationId: 'followup-claim-' + suffix,
+              expectedHandoffVersion: 1,
+              handoffId,
+              idempotencyKey: 'followup-claim-' + suffix,
+            });
+            env.clock.now = new Date(Date.now() + 1000);
+            const conversationId = inbound.conversation_id;
+            const access = { actorId: SELLER.id };
+            const readHandoff = async () =>
+              (
+                await env.reads.getConversationHandoff(
+                  { conversationId },
+                  access,
+                )
+              ).handoff;
+            const checkQueue = async (/** @type {boolean} */ pending) => {
+              const detail = await env.reads.getConversation(
+                { conversationId },
+                access,
+              );
+              const bucket = pending ? 'respond' : 'awaiting';
+              const list = await env.reads.listInbox(
+                { bucket, owner: 'mine', limit: 100 },
+                access,
+              );
+              assert.equal(detail.conversation.bucket, bucket);
+              assert.equal(
+                detail.conversation.commercialReplyPending === true,
+                pending,
+              );
+              if (pending)
+                assert.equal(
+                  detail.conversation.turnSince,
+                  detail.conversation.handoff.createdAt,
+                );
+              assert.ok(
+                list.items.some(
+                  (/** @type {any} */ item) => item.id === conversationId,
+                ),
+              );
+              const attention = await env.reads.listInbox(
+                { workQueue: 'attention', limit: 100 },
+                access,
+              );
+              assert.equal(
+                attention.items.some(
+                  (/** @type {any} */ item) => item.id === conversationId,
+                ),
+                pending,
+              );
+              const counts = await env.reads.countInboxBuckets(
+                { owner: 'mine' },
+                access,
+              );
+              assert.equal(counts[bucket], list.totalCount);
+            };
+            const send = async (
+              /** @type {string} */ key,
+              /** @type {string} */ text,
+            ) => {
+              env.advance(1);
+              return env.inbox.sendHumanMessage({
+                actor: SELLER,
+                content: { text },
+                conversationId,
+                correlationId: `${suffix}-${key}`,
+                expectedVersion: await env.version(conversationId),
+                idempotencyKey: `${suffix}-${key}`,
+                messageType: 'text',
+                reason: 'synthetic_reply',
+              });
+            };
+            const confirm = async (/** @type {string} */ id) =>
+              pool.query(
+                `UPDATE crm.messages SET status='sent', delivery_status='sent',
+                   sent_at=$2, delivery_status_at=$2 WHERE id=$1`,
+                [id, env.clock.now],
+              );
+            const mark = (
+              /** @type {number} */ index,
+              /** @type {string} */ messageId,
+              /** @type {{id:string,kind:string,functionName:string}} */ actor = SELLER,
+            ) =>
+              env.handoffs.answerCommercialQuestion({
+                actor,
+                handoffId,
+                index,
+                messageId,
+                correlationId: `followup-answer-${suffix}`,
+                idempotencyKey: `finish-${suffix}-${index}-${messageId}`,
+              });
+            await checkQueue(true);
+            const greeting = await send('hello', 'Olá, como vai?');
+            assert.equal(
+              (await readHandoff()).commercialFollowup.replyMessageId,
+              null,
+            );
+            await assert.rejects(mark(0, greeting.id), { statusCode: 409 });
+            await confirm(greeting.id);
+            await checkQueue(true);
+            assert.deepEqual(
+              (await readHandoff()).commercialFollowup.answeredIndexes,
+              [],
+            );
+
+            const price = await send('price', 'Cada peça sai por R$ 20.');
+            await confirm(price.id);
+            await assert.rejects(mark(0, price.id, OTHER_SELLER), {
+              statusCode: 403,
+            });
+            assert.deepEqual(await mark(0, price.id), { answeredIndexes: [0] });
+            assert.deepEqual(await mark(0, price.id), { answeredIndexes: [0] });
+            assert.equal(
+              (await readHandoff()).commercialFollowup.replyMessageId,
+              price.id,
+            );
+            assert.deepEqual(
+              (await readHandoff()).commercialFollowup.answeredIndexes,
+              [0],
+            );
+            await checkQueue(true);
+
+            const deadline = await send(
+              'time',
+              'A produção leva cinco dias úteis.',
+            );
+            await confirm(deadline.id);
+            assert.deepEqual(await mark(1, deadline.id), {
+              answeredIndexes: [0, 1],
+            });
+            assert.match((await readHandoff()).summary, /Qual o preço\?/u);
+            await checkQueue(false);
+            env.clock.now = new Date(Date.now() - 15 * 60_000);
+          }
         },
       );
     } finally {

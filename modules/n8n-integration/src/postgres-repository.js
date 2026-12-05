@@ -18,6 +18,7 @@ import {
   N8nForbiddenError,
 } from './errors.js';
 import { retainedMediaReference } from './retained-media-reference.js';
+import { commercialQuestions } from '@crm-silmer/shared';
 import {
   commandWhatsAppTarget,
   lockSellerWhatsAppLines,
@@ -4099,9 +4100,9 @@ async function createUnassignedHandoff(
           version, reason_code, summary_envelope, due_at, sla_minutes,
           sla_policy_version, automation_workflow_key,
           automation_workflow_version, automation_execution_id, created_at,
-          updated_at, preferred_user_id)
+          updated_at, preferred_user_id, commercial_question_count)
        VALUES ($1, NULL, $2, NULL, $3, 'pending', 1, $4, $5::jsonb, $6, $7,
-               'n8n-mvp-1', $8, $9, $10, $11, $11, $12)
+               'n8n-mvp-1', $8, $9, $10, $11, $11, $12, $13)
        RETURNING *`,
       [
         id,
@@ -4118,6 +4119,7 @@ async function createUnassignedHandoff(
         input.technical.executionId,
         now,
         preferredUserId,
+        commercialQuestions(summary).length,
       ],
     )
   ).rows[0];

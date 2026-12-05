@@ -1,7 +1,20 @@
 import { decryptContactIdentityEnvelope } from '@crm-silmer/contacts/identity-envelope';
 import { contactConversationVisible } from '@crm-silmer/contacts';
+import { commercialQuestions } from '@crm-silmer/shared';
 
 import { decryptHandoffSummary } from './cipher.js';
+
+// Both the read model and the command require provider-confirmed evidence
+// from the current seller after the handoff was accepted.
+export const confirmedHandoffReplyPredicate = `
+  evidence.conversation_id=handoff.conversation_id
+    AND evidence.author_kind='human' AND evidence.author_id=conversation.assigned_user_id
+    AND evidence.direction='outbound' AND evidence.sent_at IS NOT NULL
+    AND COALESCE(evidence.delivery_status,evidence.status) IN ('sent','delivered','read')
+    AND evidence.occurred_at >= (
+      SELECT max(history.occurred_at) FROM crm.handoff_history history
+      WHERE history.handoff_id=handoff.id AND history.to_status='accepted'
+    )`;
 
 export class PostgresHandoffReadRepository {
   /** @param {{contactEnvelopeKey: Buffer, database: {query: Function, transaction?: Function}, handoffEnvelopeKey: Buffer, n8nEnvelopeKey?: Buffer}} options */
@@ -113,6 +126,14 @@ export class PostgresHandoffReadRepository {
         `SELECT handoff.id, handoff.deal_id, handoff.conversation_id,
                 handoff.status, handoff.version, handoff.reason_code,
                 handoff.summary_envelope, handoff.created_at,
+                handoff.commercial_answers,
+                CASE WHEN handoff.status='accepted' AND conversation.archived_at IS NULL
+                     AND conversation.terminal_at IS NULL
+                     AND conversation.assigned_user_id=$2
+                THEN (SELECT evidence.id FROM crm.messages evidence
+                      WHERE ${confirmedHandoffReplyPredicate}
+                      ORDER BY evidence.sent_at DESC, evidence.id DESC LIMIT 1)
+                END commercial_reply_message_id,
                 preferred.id preferred_id,
                 split_part(preferred.name, ' ', 1) preferred_first_name
          FROM crm.handoffs handoff
@@ -131,6 +152,8 @@ export class PostgresHandoffReadRepository {
       );
       const row = result.rows[0];
       if (!row) return null;
+      const summary = readStoredHandoffSummary(row, this);
+      const questions = commercialQuestions(summary);
       return Object.freeze({
         createdAt: iso(row.created_at),
         id: row.id,
@@ -143,10 +166,52 @@ export class PostgresHandoffReadRepository {
           : null,
         reasonCode: row.reason_code,
         status: row.status,
-        summary: summaryText(row, this),
+        summary,
+        ...(questions.length &&
+        row.deal_id === null &&
+        row.status === 'accepted'
+          ? {
+              commercialFollowup: {
+                answeredIndexes: (row.commercial_answers ?? []).map(
+                  (/** @type {{index:number}} */ answer) => answer.index,
+                ),
+                replyMessageId: row.commercial_reply_message_id ?? null,
+              },
+            }
+          : {}),
         version: Number(row.version),
       });
     });
+  }
+
+  /**
+   * Before the plain count was added only the encrypted summary could tell
+   * whether a seller still owed a commercial reply. This bounded-by-owner
+   * fallback reads only old, accepted n8n handoffs in open conversations.
+   * @param {any} database @param {string} actorId
+   * @param {string[]} [ids]
+   */
+  async legacyCommercialPending(database, actorId, ids) {
+    if (!this.n8nEnvelopeKey) return [];
+    const result = await database.query(
+      `SELECT handoff.id, handoff.conversation_id, handoff.summary_envelope,
+              handoff.commercial_answers
+       FROM crm.handoffs handoff
+       JOIN crm.conversations conversation ON conversation.id=handoff.conversation_id
+       WHERE conversation.assigned_user_id=$1
+         AND handoff.status='accepted' AND handoff.deal_id IS NULL
+         AND handoff.commercial_question_count IS NULL
+         AND conversation.archived_at IS NULL AND conversation.terminal_at IS NULL
+         ${ids ? 'AND conversation.id=ANY($2::text[])' : ''}`,
+      ids ? [actorId, ids] : [actorId],
+    );
+    return result.rows
+      .filter(
+        (/** @type {any} */ row) =>
+          commercialQuestions(readStoredHandoffSummary(row, this)).length >
+          row.commercial_answers.length,
+      )
+      .map((/** @type {any} */ row) => row.id);
   }
 
   /** @param {any} database @param {any} reader @returns {Promise<any>} */
@@ -211,7 +276,7 @@ function mapHandoff(row, repository) {
     reasonCode: row.reason_code,
     slaMinutes: Number(row.sla_minutes),
     status: row.status,
-    summary: summaryText(row, repository),
+    summary: readStoredHandoffSummary(row, repository),
     targetRole: row.target_role,
     updatedAt: iso(row.updated_at),
     version: Number(row.version),
@@ -226,10 +291,14 @@ function mapHandoff(row, repository) {
  * and escapes are removed here instead of reaching the seller.
  *
  * @param {{conversation_id: string, deal_id?: string|null, summary_envelope: unknown}} row
- * @param {PostgresHandoffReadRepository} repository
+ * @param {{handoffEnvelopeKey?: Buffer, n8nEnvelopeKey?: Buffer}} repository
  */
-function summaryText(row, repository) {
+export function readStoredHandoffSummary(row, repository) {
   if (row.deal_id) {
+    if (!repository.handoffEnvelopeKey)
+      throw new Error(
+        'The handoff envelope key is required to read its summary',
+      );
     return decryptHandoffSummary(
       row.summary_envelope,
       `${row.deal_id}:${row.conversation_id}:handoff:summary`,

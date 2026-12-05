@@ -3,6 +3,14 @@ import { lockConversationAccess } from '@crm-silmer/inbox-channels';
 import { PostgresAuditTrail } from '@crm-silmer/audit-privacy';
 import { PostgresOperationalUserPort } from '@crm-silmer/identity-access';
 import {
+  commercialQuestions,
+  MAX_COMMERCIAL_QUESTIONS,
+} from '@crm-silmer/shared';
+import {
+  confirmedHandoffReplyPredicate,
+  readStoredHandoffSummary,
+} from '@crm-silmer/work-management';
+import {
   createIdempotentCommandExecutor,
   PostgresDomainEventStore,
   PostgresIdempotencyRecordStore,
@@ -35,6 +43,109 @@ export function createConversationHandoffRuntime(database, options = {}) {
   const users = new PostgresOperationalUserPort();
 
   return Object.freeze({
+    /** @param {any} input */
+    async answerCommercialQuestion(input) {
+      if (
+        !Number.isInteger(input.index) ||
+        input.index < 0 ||
+        input.index >= MAX_COMMERCIAL_QUESTIONS
+      )
+        throw invalid('Invalid commercial question index');
+
+      return execute(
+        {
+          action: 'handoff.commercial_question.answered',
+          actor: input.actor.id,
+          command: { index: input.index, messageId: input.messageId },
+          correlationId: input.correlationId,
+          key: input.idempotencyKey,
+          reason: 'seller_confirmed_commercial_reply',
+          target: { id: input.handoffId, type: 'handoff' },
+          version: String(input.index),
+        },
+        async (/** @type {any} */ transaction) => {
+          const conversation = await lockCommercialReplyOwner(
+            transaction,
+            input,
+          );
+          const handoff = (
+            await transaction.query(
+              `SELECT * FROM crm.handoffs WHERE id=$1 AND status='accepted'
+               AND deal_id IS NULL FOR UPDATE`,
+              [input.handoffId],
+            )
+          ).rows[0];
+          if (!handoff) throw conflict('The handoff is no longer open');
+          const count =
+            handoff.commercial_question_count ??
+            (environment.N8N_INTEGRATION_ENVELOPE_KEY
+              ? commercialQuestions(
+                  readStoredHandoffSummary(handoff, {
+                    n8nEnvelopeKey: readEnvelopeKey(
+                      environment.N8N_INTEGRATION_ENVELOPE_KEY,
+                      'N8N_INTEGRATION_ENVELOPE_KEY',
+                    ),
+                  }),
+                ).length
+              : 0);
+          if (input.index >= count)
+            throw invalid('Commercial question was not found');
+          const answers = handoff.commercial_answers;
+          const current = answers.find(
+            (/** @type {{index:number}} */ answer) =>
+              answer.index === input.index,
+          );
+          if (current)
+            return {
+              answeredIndexes: answers.map(
+                (/** @type {{index:number}} */ answer) => answer.index,
+              ),
+            };
+          const proof = (
+            await transaction.query(
+              `SELECT evidence.id FROM crm.messages evidence
+             JOIN crm.conversations conversation ON conversation.id=evidence.conversation_id
+             JOIN crm.handoffs handoff ON handoff.conversation_id=conversation.id AND handoff.id=$2
+             WHERE evidence.id=$1 AND ${confirmedHandoffReplyPredicate}
+             FOR SHARE OF evidence`,
+              [input.messageId, input.handoffId],
+            )
+          ).rows[0];
+          if (!proof) throw conflict('The reply has no confirmed send');
+          const updated = [
+            ...answers,
+            { index: input.index, messageId: proof.id },
+          ];
+          await transaction.query(
+            `UPDATE crm.handoffs SET commercial_answers=$2, commercial_question_count=$3 WHERE id=$1`,
+            [input.handoffId, JSON.stringify(updated), count],
+          );
+          const next = (
+            await transaction.query(
+              'UPDATE crm.conversations SET version=version+1 WHERE id=$1 RETURNING version',
+              [conversation.id],
+            )
+          ).rows[0];
+          await eventPort.append(
+            {
+              aggregateId: conversation.id,
+              aggregateType: 'conversation',
+              aggregateVersion: Number(next.version),
+              correlationId: input.correlationId,
+              occurredAt: new Date(),
+              payload: { conversationId: conversation.id },
+              type: 'conversation.commercial_reply_recorded',
+            },
+            { transaction },
+          );
+          return { answeredIndexes: updated.map((answer) => answer.index) };
+        },
+        async (transaction) => {
+          await lockCommercialReplyOwner(transaction, input);
+        },
+      );
+    },
+
     /** @param {any} input */
     async claimHandoff(input) {
       validateClaim(input);
@@ -85,6 +196,19 @@ export function createConversationHandoffRuntime(database, options = {}) {
       );
     },
   });
+}
+
+/** @param {any} transaction @param {any} input */
+async function lockCommercialReplyOwner(transaction, input) {
+  const conversation = await lockReadableClaimConversation(transaction, input);
+  if (conversation.assigned_user_id !== input.actor.id) throw forbidden();
+  if (
+    conversation.automation_state !== 'human' ||
+    conversation.archived_at ||
+    conversation.terminal_at
+  )
+    throw conflict('Conversation is not in human service');
+  return conversation;
 }
 
 /** @param {any} transaction @param {any} input */

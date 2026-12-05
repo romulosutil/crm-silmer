@@ -211,6 +211,28 @@ export function registerConversationRoutes(api, conversations, contextFor) {
       }),
   );
 
+  api.post(
+    '/api/v1/handoffs/:handoffId/commercial-answers',
+    async (request, reply) =>
+      respond(reply, request, contextFor, async () => {
+        const params = requireObject(request.params);
+        const body = requireObject(request.body);
+        rejectUnknownKeys(body, ['index', 'messageId']);
+        const command = await authorizeHumanCommand(
+          request,
+          conversations,
+          contextFor,
+          'conversation.message.send',
+        );
+        return conversations.answerCommercialQuestion({
+          ...command,
+          handoffId: requireString(params.handoffId, 'HANDOFF_ID'),
+          messageId: requireString(body.messageId, 'MESSAGE_ID'),
+          index: body.index,
+        });
+      }),
+  );
+
   api.post('/api/v1/handoffs/:handoffId/claim', async (request, reply) =>
     respond(reply, request, contextFor, async () => {
       const params = requireObject(request.params);

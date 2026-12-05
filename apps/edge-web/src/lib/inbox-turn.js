@@ -379,6 +379,13 @@ export const BADGE_RULES = Object.freeze([
     label: () => 'Assumir',
   },
   {
+    key: 'commercial-reply',
+    priority: 25,
+    tone: 'warning',
+    applies: (conversation) => conversation.commercialReplyPending === true,
+    label: () => 'Pendências comerciais',
+  },
+  {
     key: 'urgent',
     priority: 30,
     tone: 'warning',

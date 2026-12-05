@@ -204,6 +204,27 @@ visível em **Na transferência**. A dúvida sobre as 7 peças foi preservada se
 gravar uma quantidade confirmada. No caso do PDF, a Inbox também exibiu o
 aviso de que o documento exigia atendimento humano.
 
+#### Retorno após o aceite
+
+Depois de assumir, o vendedor encontra os próprios atendimentos com
+perguntas ainda abertas em **Responder**. O selo **Pendências comerciais**
+identifica essas conversas, e a espera mantém o início da transferência e
+o calendário `expediente-v1`.
+
+Uma saudação, confirmação genérica ou envio sem confirmação mantém as
+perguntas abertas. Após um envio humano confirmado, use **Marcar como
+respondida** em cada pergunta que a última mensagem confirmou ao cliente.
+Se a mensagem só informou o preço, marque apenas essa pergunta. O prazo
+continua em **Na transferência** e a conversa segue em **Responder**.
+Ao marcar a última pergunta, a fila volta a seguir a vez de responder.
+O resumo expandido preserva o histórico original da transferência.
+
+Os cenários sintéticos verificam uma saudação confirmada, uma resposta
+parcial de preço seguida da resposta de prazo, um envio sem confirmação,
+uma marcação repetida e uma tentativa de outro vendedor. Também exercitam
+transferências anteriores ao novo campo de acompanhamento e a
+persistência após recarregar a Inbox.
+
 ## VND-L06 — Contexto e interpretação (11/11/2026)
 
 A [revisão VND-L06](../integrations/n8n/revisao-2026-11-11.md) prepara

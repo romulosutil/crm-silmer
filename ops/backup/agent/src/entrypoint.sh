@@ -122,5 +122,12 @@ while :; do
   sleep "$seconds" &
   wait $! || true
   ensure_tailscale || log tailscale.unavailable
-  run_cycle || log cycle.failed
+  status=0
+  run_cycle || status=$?
+  # 2 = local snapshot saved, but a bucket, the copy or a cleanup failed.
+  if [ "$status" = "2" ]; then
+    log cycle.partial
+  elif [ "$status" != "0" ]; then
+    log cycle.failed
+  fi
 done

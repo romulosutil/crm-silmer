@@ -130,22 +130,24 @@ Uma linha JSON por exclusão, append-only, sem PII:
 
 ## Variáveis do agente
 
-| Variável                                            | Uso                                                       |
-| --------------------------------------------------- | --------------------------------------------------------- |
-| `CRM_DATABASE_URL`                                  | papel `silmer_backup` com `pg_read_all_data`              |
-| `N8N_DATABASE_URL`                                  | idem no `n8n-db`                                          |
-| `EVOLUTION_DATABASE_URL`                            | idem no `silmer-evolution-db`                             |
-| `N8N_DATA_DIR`                                      | bind read-only do volume do n8n (padrão `/sources/n8n`)   |
-| `EVOLUTION_INSTANCES_DIR`                           | bind read-only (padrão `/sources/evolution-instances`)    |
-| `RUSTFS_ENDPOINT`                                   | `http://schedule_rustfs:9000` (rede interna)              |
-| `RUSTFS_ACCESS_KEY_ID` / `RUSTFS_SECRET_ACCESS_KEY` | chave read-only dos buckets do CRM                        |
-| `BACKUP_BUCKETS`                                    | lista separada por vírgula                                |
-| `RESTIC_PASSWORD`                                   | senha dos repositórios (escrow, dois custodians)          |
-| `RESTIC_REMOTE_REPOSITORY`                          | `rest:http://<user>:<senha>@100.68.136.88:8000/<user>/`   |
-| `TS_AUTHKEY`                                        | auth key da tag `tag:silmer-backup` (só no primeiro boot) |
-| `ALERT_NTFY_URL`                                    | tópico ntfy; mensagem sem PII                             |
-| `BACKUP_MINUTE`                                     | minuto da execução horária (padrão `5`)                   |
-| `LOCAL_KEEP_HOURLY`                                 | snapshots mantidos na fila local (padrão `72`)            |
+| Variável                                             | Uso                                                       |
+| ---------------------------------------------------- | --------------------------------------------------------- |
+| `CRM_DATABASE_URL`                                   | papel `silmer_backup` com `pg_read_all_data`              |
+| `N8N_DATABASE_URL`                                   | idem no `n8n-db`                                          |
+| `EVOLUTION_DATABASE_URL`                             | idem no `silmer-evolution-db`                             |
+| `N8N_DATA_DIR`                                       | bind read-only do volume do n8n (padrão `/sources/n8n`)   |
+| `EVOLUTION_INSTANCES_DIR`                            | bind read-only (padrão `/sources/evolution-instances`)    |
+| `RUSTFS_ENDPOINT`                                    | `http://schedule_rustfs:9000` (rede interna)              |
+| `RUSTFS_ACCESS_KEY_ID` / `RUSTFS_SECRET_ACCESS_KEY`  | chave read-only dos buckets do CRM                        |
+| `RUSTFS_MEDIA_BUCKETS`                               | buckets que usam o segundo par (mídia do chat)            |
+| `RUSTFS_MEDIA_ACCESS_KEY_ID` / `…_SECRET_ACCESS_KEY` | segundo par, quando a credencial do bucket é outra        |
+| `BACKUP_BUCKETS`                                     | lista separada por vírgula                                |
+| `RESTIC_PASSWORD`                                    | senha dos repositórios (escrow, dois custodians)          |
+| `RESTIC_REMOTE_REPOSITORY`                           | `rest:http://<user>:<senha>@100.68.136.88:8000/<user>/`   |
+| `TS_AUTHKEY`                                         | auth key da tag `tag:silmer-backup` (só no primeiro boot) |
+| `ALERT_NTFY_URL`                                     | tópico ntfy; mensagem sem PII                             |
+| `BACKUP_MINUTE`                                      | minuto da execução horária (padrão `5`)                   |
+| `LOCAL_KEEP_HOURLY`                                  | snapshots mantidos na fila local (padrão `72`)            |
 
 Estado persistente em `/state` (volume): `tailscale/`, `queue-repo/`,
 `mirror/`, `ledger/`, `status.json`.
@@ -173,3 +175,11 @@ Estado persistente em `/state` (volume): `tailscale/`, `queue-repo/`,
   enquanto a fila crescer.
 - mel (timer de 15 min): último snapshot com mais de 75 min, rest-server fora
   ou `check` com erro → ntfy. Este é o alarme que funciona com a VPS fora.
+
+## Ativação inicial (05/12/2026)
+
+Primeira ativação aprovada pelo proprietário com as credenciais já usadas
+pelos apps (dono dos bancos e chaves do RustFS da API e da mídia do chat),
+copiadas no próprio EasyPanel sem passar por terceiros. Pendência rastreada:
+trocar por papel `pg_read_all_data` em cada banco e chaves read-only no
+RustFS.

@@ -110,6 +110,13 @@ export function loadConfig(env) {
       endpoint: env.RUSTFS_ENDPOINT,
       accessKeyId: env.RUSTFS_ACCESS_KEY_ID,
       secretAccessKey: env.RUSTFS_SECRET_ACCESS_KEY,
+      // Buckets whose app credential differs (chat media) use a second pair.
+      mediaBuckets: String(env.RUSTFS_MEDIA_BUCKETS || '')
+        .split(',')
+        .map((bucket) => bucket.trim())
+        .filter(Boolean),
+      mediaAccessKeyId: env.RUSTFS_MEDIA_ACCESS_KEY_ID,
+      mediaSecretAccessKey: env.RUSTFS_MEDIA_SECRET_ACCESS_KEY,
     },
     bucketsValue: env.BACKUP_BUCKETS,
     resticPassword: env.RESTIC_PASSWORD,
@@ -145,6 +152,15 @@ export function validateConfig(config) {
     throw new AgentError('CONFIG_INVALID:rustfs-credentials');
   }
   const buckets = parseBuckets(config.bucketsValue);
+  if (config.rustfs.mediaBuckets.length > 0) {
+    if (
+      !config.rustfs.mediaAccessKeyId ||
+      !config.rustfs.mediaSecretAccessKey ||
+      !config.rustfs.mediaBuckets.every((bucket) => buckets.includes(bucket))
+    ) {
+      throw new AgentError('CONFIG_INVALID:rustfs-media-credentials');
+    }
+  }
   if (!config.resticPassword)
     throw new AgentError('CONFIG_INVALID:restic-password');
   if (
@@ -311,15 +327,21 @@ function remoteProxyEnv(config) {
 
 /**
  * @param {Config} config
+ * @param {string} bucket
  */
-function rcloneEnv(config) {
+function rcloneEnv(config, bucket) {
+  const media = config.rustfs.mediaBuckets.includes(bucket);
   return {
     RCLONE_CONFIG_RUSTFS_TYPE: 's3',
     RCLONE_CONFIG_RUSTFS_PROVIDER: 'Other',
     RCLONE_CONFIG_RUSTFS_ENV_AUTH: 'false',
     RCLONE_CONFIG_RUSTFS_ENDPOINT: config.rustfs.endpoint,
-    RCLONE_CONFIG_RUSTFS_ACCESS_KEY_ID: config.rustfs.accessKeyId,
-    RCLONE_CONFIG_RUSTFS_SECRET_ACCESS_KEY: config.rustfs.secretAccessKey,
+    RCLONE_CONFIG_RUSTFS_ACCESS_KEY_ID: media
+      ? config.rustfs.mediaAccessKeyId
+      : config.rustfs.accessKeyId,
+    RCLONE_CONFIG_RUSTFS_SECRET_ACCESS_KEY: media
+      ? config.rustfs.mediaSecretAccessKey
+      : config.rustfs.secretAccessKey,
     RCLONE_CONFIG_RUSTFS_FORCE_PATH_STYLE: 'true',
     RCLONE_CONFIG_RUSTFS_REGION: 'us-east-1',
   };
@@ -476,7 +498,7 @@ async function mirrorBucket(config, bucket, run) {
       '--stats=0',
       '--log-level=ERROR',
     ],
-    rcloneEnv(config),
+    rcloneEnv(config, bucket),
   );
   /** @type {Record<string, { bytes: number, mtimeMs: number, sha256: string }>} */
   const previousIndex = await readJson(indexPath, {});
@@ -773,6 +795,7 @@ async function collect(config, buckets, run) {
   }
 
   const detectedAt = new Date().toISOString();
+  /** @type {Array<Awaited<ReturnType<typeof mirrorBucket>>>} */
   const mirrored = [];
   for (const bucket of buckets) {
     mirrored.push(

@@ -356,7 +356,11 @@ test('merges the ledger idempotently and keeps it append-only', () => {
   assert.deepEqual(parseLedger(text), twice.entries);
   assert.equal(text.split('\n').filter(Boolean).length, 1);
   assert.throws(
-    () => mergeLedger([], [{ ...first[0], orderId: 'nome do cliente' }]),
+    () =>
+      mergeLedger(
+        [],
+        [/** @type {any} */ ({ ...first[0], orderId: 'nome do cliente' })],
+      ),
     withCode('LEDGER_INVALID_ENTRY'),
   );
   assert.throws(
@@ -380,7 +384,7 @@ test('prunes ledger entries older than 40 days', () => {
   const { entries: kept, pruned } = pruneLedger(entries, NOW);
   assert.equal(pruned, 1);
   assert.deepEqual(
-    kept.map((entry) => entry.userId),
+    kept.map((entry) => /** @type {any} */ (entry).userId),
     ['usr-1', 'usr-2', 'usr-3'],
   );
   const summary = summarizeLedger(kept, serializeLedger(kept));

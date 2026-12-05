@@ -1,16 +1,17 @@
 {
-  "release": "vnd-l08-published-parity",
+  "release": "vnd-l08-transfer-published-parity",
   "task": "VND-L08",
   "requirements": [
     "AGT-01",
     "AGT-03",
     "AGT-05",
     "AGT-10",
+    "MSG-02",
     "ORC-03",
     "ORC-05",
     "ORC-08"
   ],
-  "reference": "production-reference-bffd6b64.json",
+  "reference": "production-reference-4ec7e63e.json",
   "expectedChanges": [],
   "codeEdits": []
 }

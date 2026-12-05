@@ -179,11 +179,10 @@ ADR 051, isolamento entre Assuntos, ausência de inferência do arquivo, número
 sem contexto de volume e fallback de um briefing legado. A preparação com a
 mesma entrada foi repetida e conferida contra a referência e o rollback.
 
-Para a publicação, usar este plano com o
-[runbook de release do principal](n8n-main-release.md), conferir o export vivo
-antes de preparar o candidato, obter aprovação explícita e comparar o export
-publicado com o candidato aprovado. A referência sanitizada continua
-identificando a revisão publicada `bffd6b64` até a conferência posterior.
+A correção do PR #510 foi publicada em 05/12/2026 na revisão `4ec7e63e`.
+O [registro de publicação e rollback](n8n-main-release.md#evidência-da-publicação-da-correção-de-transferência)
+vincula a conferência do export, a referência sanitizada e o backup de
+`bffd6b64`.
 
 ## VND-L06 — Contexto e interpretação (11/11/2026)
 

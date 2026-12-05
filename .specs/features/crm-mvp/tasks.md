@@ -1100,9 +1100,14 @@ efeito da VND-L08 sobre conversas reais.
       os casos em baixa confiança, pré-ficha completa e conteúdo não suportado,
       mantendo preço, prazo e mínimo separados quando forem dúvidas distintas.
       Preservar a política da primeira pergunta de preço da ADR 051.
+      Concluída em 05/12/2026. Os três testes sintéticos confirmaram que o
+      pedido de orçamento, a dúvida sobre o volume e o prazo pendente após
+      um documento não suportado aparecem em “A responder” e, depois de
+      assumir, em “Na transferência”.
       [Omissões verificadas](../../../docs/integrations/n8n/revisao-2026-11-20.md#dúvidas-que-ficaram-fora-da-transferência) ·
-      [Candidato e validação sintética](../../../docs/runbooks/vendedor-prioridades.md#correção-da-transferência-após-a-vnd-l08) ·
-      [Publicação e conferência do export `4ec7e63e`](../../../docs/runbooks/n8n-main-release.md#evidência-da-publicação-da-correção-de-transferência).
+      [Revisão publicada `4ec7e63e`](https://schedule-n8n.jicnzg.easypanel.host/workflow/k7tI6T4RhQPyJkn9/history/4ec7e63e-39ae-4065-ba17-0cb34a0cb1a3) ·
+      [Conferência do export](../../../docs/runbooks/n8n-main-release.md#evidência-da-publicação-da-correção-de-transferência) ·
+      [Evidência dos três testes no runbook](../../../docs/runbooks/vendedor-prioridades.md#evidência-dos-três-testes-sintéticos-em-4ec7e63e--05122026).
 - [ ] **Retorno após o aceite** (AGT-03/05, PCX-15a–b, MET-01–05). Dar
       visibilidade na fila do responsável às pendências comerciais após assumir,
       com espera em `expediente-v1`. Distinguir aceite, primeira mensagem humana

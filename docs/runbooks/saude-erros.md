@@ -515,14 +515,16 @@ com SQLSTATE `42P01` (relação ausente). O último `API_NOT_READY` aparecia às
 live, ready e saúde operacional voltaram a responder HTTP 200. A amostra
 correlaciona falhas de inicialização e não explica todos os 5xx de 14 dias.
 
-Aplique as migrations expand da revisão candidata pelo procedimento da
-[topologia](../../EASYPANEL-TOPOLOGY.md#9-migração-e-rollback) antes de
-promover API e worker. Os dois processos verificam a conectividade e o checksum
+O job de promoção aplica as migrations expand da revisão candidata antes de
+liberar o deploy automático de API e worker. A configuração, a checagem e o
+procedimento de repetição estão no [runbook da barreira](easypanel-release.md).
+Os dois processos verificam a conectividade e o checksum
 de cada migration expand necessária antes de abrir a porta ou iniciar o
 consumo das filas. `DATABASE_SCHEMA_NOT_READY` indica expansão ausente ou
-incompatível. Confira a revisão e o histórico no banco, aplique a expansão
-aprovada pelo runner dedicado e confira a nova tentativa de deploy. Divergência
-de checksum exige investigação. A inicialização não aplica migrations.
+incompatível. Confira a revisão, o histórico no banco e a passagem pelo gate.
+Corrija a causa e repita o job da mesma revisão quando a expansão estiver
+pendente. Divergência de checksum exige investigação. A inicialização apenas
+verifica o schema.
 Depois do rollout confira SHA, live, ready, operação e recorrência na central.
 Rollback usa somente uma revisão compatível com o schema aplicado.
 

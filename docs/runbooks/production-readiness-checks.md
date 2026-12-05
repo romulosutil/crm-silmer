@@ -8,6 +8,10 @@ Responsável pela coleta: agente DevOps/QA, sob integração do Tech Lead.
 
 ## Incidente observado em 14/10/2026 — dashboard indisponível
 
+Para releases após a ativação da barreira, siga o
+[runbook de promoção e recuperação](easypanel-release.md). O relato abaixo
+registra como a operação ocorreu antes dessa barreira.
+
 No domínio `https://crm.silmer.com.br`, a sessão autenticada foi restaurada,
 mas Dashboard e Pedidos exibiram erro de carregamento. Checagens públicas,
 sem cookie nem corpo de rota de negócio: `/healthz` e `/api/health/live`

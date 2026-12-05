@@ -162,6 +162,29 @@ O ensaio executou localmente os Code nodes da revisão publicada e passou
 pela API, pelo PostgreSQL e pela Inbox em Chromium. A resposta do modelo
 e o transporte WhatsApp foram simulados.
 
+### Correção da transferência após a VND-L08
+
+O [plano versionado](../../ops/n8n/workflows/main-release-vnd-l08-transfer-plan.json)
+prepara o candidato sobre `bffd6b64` e valida o diff de dois campos
+`parameters.jsCode`, no normalizador da decisão e no preparador de handoff de
+conteúdo. O resumo usa a mesma lista que a Inbox apresenta em “A responder” e
+“Na transferência”. O tratamento do documento usa o assunto resolvido, a
+lista já gravada e o texto disponível no histórico ou na legenda. O motivo da
+transferência continua identificando o conteúdo que exige revisão humana.
+
+As regressões sintéticas cobrem orçamento declarado até a ficha completa,
+viabilidade de volume em transferência por baixa confiança e documento com
+perguntas pendentes. Os controles verificam a primeira pergunta de preço sob a
+ADR 051, isolamento entre Assuntos, ausência de inferência do arquivo, número
+sem contexto de volume e fallback de um briefing legado. A preparação com a
+mesma entrada foi repetida e conferida contra a referência e o rollback.
+
+Para a publicação, usar este plano com o
+[runbook de release do principal](n8n-main-release.md), conferir o export vivo
+antes de preparar o candidato, obter aprovação explícita e comparar o export
+publicado com o candidato aprovado. A referência sanitizada continua
+identificando a revisão publicada `bffd6b64` até a conferência posterior.
+
 ## VND-L06 — Contexto e interpretação (11/11/2026)
 
 A [revisão VND-L06](../integrations/n8n/revisao-2026-11-11.md) prepara

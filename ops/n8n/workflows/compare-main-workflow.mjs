@@ -6,7 +6,7 @@ import { createEvolutionWorkflow } from './create-evolution-workflow.mjs';
 import { loadRelease } from './main-release.mjs';
 
 const directory = new URL('./', import.meta.url);
-const { manifest, reference } = await loadRelease();
+const { manifest, reference } = await loadRelease(process.argv[2]);
 const canonical = JSON.parse(
   await readFile(new URL(manifest.candidate.path, directory), 'utf8'),
 );

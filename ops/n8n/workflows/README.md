@@ -2,13 +2,16 @@
 
 ## Preparação de release do principal
 
-O [runbook de release](../../../docs/runbooks/n8n-main-release.md) usa o
-export SIL-36 como fonte versionada da topologia, aplica somente os hunks
-revisados no plano e materializa os vínculos por ambiente. A comparação com
-os geradores é reproduzível com:
+O [plano VND-L08](main-release-plan.json) usa a revisão publicada
+`3c6d005c-ed57-49b4-b62b-089f222faa4f` como fonte versionada da topologia.
+O [novo manifesto](production-reference-3c6d005c.json) registra os
+fingerprints da captura pelo histórico do editor, com 150 nós e 201 conexões.
+O preparo aplica os hunks revisados e materializa os vínculos privados por
+ambiente conforme o [runbook de release](../../../docs/runbooks/n8n-main-release.md).
 
 ```sh
 node ops/n8n/workflows/compare-main-workflow.mjs
+node ops/n8n/workflows/compare-main-workflow.mjs main-release-sil-36-plan.json
 node --test test/n8n-main-release.test.js test/n8n-production-reference.test.js test/n8n-vendedor-contexto-l06.test.js
 ```
 
@@ -17,6 +20,12 @@ node --test test/n8n-main-release.test.js test/n8n-production-reference.test.js 
 | Captura SIL-36                           | 141 |      183 |                           — |                                — |
 | Renderer do SDK e snapshot Meta, cada um | 115 |      154 |                          34 |                               56 |
 | Gerador Evolution sobre o snapshot Meta  | 131 |      177 |                          15 |                               20 |
+
+A tabela acima corresponde à captura SIL-36. A revisão de 150 nós tem
+24 nós e 40 conexões exclusivas em relação ao gerador Evolution. Além dos
+complementos da SIL-36, ela traz três nós de preflight de cobrança e seis de
+preflight de despacho pessoal (WAP), além dos deltas publicados em nós
+compartilhados, como a reserva rápida e MED-35.
 
 Os 15 nós ausentes no gerador Evolution são os cinco guias de operação, os
 nove `Inbox - Imagem recebida` e `CRM - Validar reserva da IA (MVP)`.
@@ -36,12 +45,9 @@ adaptador reproduz os defaults de retenção do snapshot Meta; o renderer do
 SDK nem emite `settings`. IDs de nós, posições, vínculos de credencial e
 IDs dos webhooks também entram na verificação de drift.
 
-A captura é de 06/11/2026. Há evidência posterior de preflight de cobrança,
-reserva rápida do painel e VND-L07. Em 20/11/2026, o principal publicado
-tinha 150 nós. O plano SIL-36 do repositório ensaia paridade sobre os 141
-nós e recusa o export dessa revisão posterior. Para preparar uma publicação
-atual, primeiro incorporar a nova referência sanitizada, os respectivos
-fingerprints e o delta aprovado. [Registro da VND-L07](../../../docs/integrations/n8n/revisao-2026-11-20.md#publicação-na-linha-comercial)
+O [plano histórico SIL-36](main-release-sil-36-plan.json) preserva o ensaio
+de paridade de 06/11/2026 com 141 nós. O publicado de VND-L07, de 20/11/2026,
+é um marco intermediário. [Registro da VND-L07](../../../docs/integrations/n8n/revisao-2026-11-20.md#publicação-na-linha-comercial)
 
 ## Referência operacional
 

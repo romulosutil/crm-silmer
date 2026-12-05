@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { handoffSummaryLines } from '../apps/edge-web/src/lib/handoff-summary.js';
+import { captureMainRelease } from '../ops/n8n/workflows/capture-main-release.mjs';
 import {
   loadRelease,
   prepareRelease,
@@ -78,7 +80,10 @@ test('SIL-36 compares the real SDK renderer and Evolution adapter to the capture
   const report = JSON.parse(
     execFileSync(
       process.execPath,
-      [fileURLToPath(new URL('compare-main-workflow.mjs', directory))],
+      [
+        fileURLToPath(new URL('compare-main-workflow.mjs', directory)),
+        'main-release-sil-36-plan.json',
+      ],
       { encoding: 'utf8' },
     ),
   );
@@ -132,7 +137,10 @@ test('same inputs give the same CLI bytes and verified backup restores the previ
       call(['restore', backup, hash, restored]),
       new RegExp(hash, 'u'),
     );
-    assert.deepEqual(await readFile(restored), await readFile(first));
+    assert.deepEqual(
+      JSON.parse(await readFile(restored, 'utf8')),
+      release.rollback,
+    );
     assert.match(
       call(['restored', first, backup, draft, baseVersion]),
       /"phase": "restored"/u,
@@ -151,6 +159,182 @@ test('same inputs give the same CLI bytes and verified backup restores the previ
   } finally {
     await rm(directoryPath, { recursive: true, force: true });
   }
+});
+
+test('the browser capture round-trips the 150-node graph and strips private data', () => {
+  const draft = capture(release.rollback, baseVersion);
+  const history = {
+    ...draft,
+    activeVersion: {
+      ...draft,
+      workflowId: draft.id,
+      workflowPublishHistory: [
+        {
+          event: 'activated',
+          versionId: baseVersion,
+          createdAt: '2026-12-04T00:20:31.826Z',
+          userId: 'synthetic-user',
+        },
+      ],
+    },
+  };
+  const captured = captureMainRelease(
+    history,
+    draft,
+    baseVersion,
+    '2026-12-05T03:05:26.082Z',
+  );
+  assert.equal(captured.manifest.nodeCount, 150);
+  assert.deepEqual(
+    captured.manifest.sanitizedFingerprints,
+    sources.manifest.sanitizedFingerprints,
+  );
+  assert.deepEqual(captured.bindings, config);
+  assert.doesNotMatch(
+    JSON.stringify(captured.reference),
+    /"credentials"|"webhookId"|"pinData"|"staticData"|\.fixture\.invalid|15550000001|10000000-0000|synthetic-user/u,
+  );
+  const edited = structuredClone(draft);
+  node(edited, context).parameters.jsCode += '\n// synthetic drift';
+  assert.throws(
+    () =>
+      captureMainRelease(
+        history,
+        edited,
+        baseVersion,
+        '2026-12-05T03:05:26.082Z',
+      ),
+    /CAPTURE_DRAFT_DRIFT/u,
+  );
+});
+
+test('VND-L08 changes only two code fields on the real reference and preserves the dependent graph', () => {
+  assert.deepEqual(
+    release.changes.map(({ node, field }) => [node, field]),
+    [
+      [context, 'parameters.jsCode'],
+      [decision, 'parameters.jsCode'],
+    ],
+  );
+  const updated = structuredClone(candidate);
+  for (const name of [context, decision]) {
+    const code = node(updated, name).parameters.jsCode;
+    assert.match(code, /AGENTE-OBS-03 telemetry overlay/u);
+    assert.match(code, /silmerGuardrail/u);
+    node(updated, name).parameters.jsCode = node(
+      release.rollback,
+      name,
+    ).parameters.jsCode;
+  }
+  assert.deepEqual(updated, release.rollback);
+  assert.ok(node(candidate, 'CRM - Autorizar despacho de media (WAP)'));
+  assert.ok(node(candidate, 'CRM - Preflight cobranca reservada (MVP)'));
+});
+
+test('VND-L08 operational candidate carries separate questions into a complete handoff', async () => {
+  const expected = [
+    'Qual o valor para 18 peças?',
+    'Qual o prazo para 18 peças?',
+  ];
+  /** @param {string} text @param {any} inboundPatch @param {any} modelPatch */
+  async function decide(text, inboundPatch, modelPatch) {
+    const crm = {
+      accepted: true,
+      conversation_id: 'fixture-conv',
+      automation_epoch: 9,
+      source_revision: 14,
+      automation_message_count: 2,
+      automation_message_cap: 15,
+      order_opening_policy: 'human_confirmation',
+      briefing: {},
+      recent_messages: [],
+      subjects: [],
+      source_subject_ids: [],
+      contact_context: null,
+      sellers: [],
+      ...inboundPatch,
+    };
+    const upstream = {
+      [inbound]: crm,
+      'Preparar inbound CRM (MVP)': { received_at: '2026-12-05T13:00:01.000Z' },
+      [normalized]: {
+        channel: 'whatsapp',
+        event_id: 'fixture-vnd-l08',
+        from: '15550000002',
+        phone_number_id: 'fixture-line',
+        text,
+        customer_name: '',
+        message_type: 'text',
+        occurred_at: '2026-12-05T13:00:00.000Z',
+      },
+    };
+    const prepared = (
+      await run(context, crm, {
+        $: (/** @type {keyof typeof upstream} */ name) => {
+          if (!(name in upstream))
+            throw new Error('fixture source not executed');
+          return { item: { json: upstream[name] } };
+        },
+      })
+    ).json;
+    const result = (
+      await run(
+        decision,
+        {
+          output: {
+            reply_text: 'Qual cor você quer?',
+            briefing_patch: modelPatch,
+            answer_status: 'none',
+            person_request: 'none',
+          },
+        },
+        { $: () => ({ item: { json: prepared } }) },
+      )
+    ).json;
+    assert.equal(result.open_order, false);
+    return result;
+  }
+  const question = await decide(
+    'Qual o valor e o prazo para 18 peças?',
+    {
+      pending_commercial_questions_supported: true,
+    },
+    { pending_commercial_questions: ['Qual questão inventada?'] },
+  );
+  assert.equal(question.handoff_required, false);
+  assert.deepEqual(
+    question.briefing_patch.pending_commercial_questions,
+    expected,
+  );
+  const complete = await decide(
+    '15/12/2026',
+    {
+      pending_commercial_questions_supported: true,
+      pending_commercial_questions: expected,
+      briefing: {
+        customer_name: 'Pessoa teste',
+        product_type: 'camisetas',
+        product_model: 'camiseta comum',
+        colors: 'verde',
+        quantity: 18,
+        fabrics: 'algodão',
+        artwork_locations: 'frente',
+        artwork_status: 'cliente envia a arte',
+        next_required_field: 'needed_by',
+      },
+    },
+    { needed_by: '15/12/2026' },
+  );
+  assert.equal(complete.trigger, 'briefing_complete');
+  assert.doesNotMatch(complete.prompt, /valor para 18/u);
+  assert.deepEqual(
+    handoffSummaryLines(complete.reasoning).find(
+      (line) => line.key === 'pending-commercial-questions',
+    )?.items,
+    expected,
+  );
+  const legacy = await decide('Qual o valor e o prazo para 18 peças?', {}, {});
+  assert.equal(legacy.briefing_patch.pending_commercial_questions, undefined);
 });
 
 test('validates only the reviewed delta and the exact staged/public version', () => {

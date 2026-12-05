@@ -46,6 +46,8 @@
     "test:database": "node --test test/database.test.js test/migrations.test.js",
     "test:database:live": "node --test test/migrations-live.test.js",
     "test:recovery:mocks": "node --test test/topology-recovery.test.js",
+    "test:backup": "node --test test/backup-agent.test.js",
+    "test:backup:restore": "node --test test/backup-restore.test.js",
     "test:maintenance:images": "node --test test/maintenance-images.test.js",
     "test:maintenance:drill": "node scripts/docker-image-maintenance-drill.mjs --isolated-local",
     "test:r2": "node --test test/r2-live-smoke.test.js",

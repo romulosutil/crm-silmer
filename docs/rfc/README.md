@@ -290,7 +290,7 @@ históricos. Cite o título e o link para identificar cada uma.
 
 ## Proposta de 14/10/2026
 
-- [023 — Backup externo e recuperação do CRM e do n8n](023-backup-externo-e-recuperacao-do-crm-e-n8n.md), pendente de destino externo, execução e drill.
+- [023 — Backup externo e recuperação do CRM e do n8n](023-backup-externo-e-recuperacao-do-crm-e-n8n.md), decidida na ADR 106 (mel via Tailscale); execução e drill na issue #3.
 
 - [032 — Atendimento comercial concentrado no WhatsApp](032-atendimento-comercial-concentrado-no-whatsapp.md), decidida na ADR 044.
 

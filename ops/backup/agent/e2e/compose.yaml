@@ -1,0 +1,130 @@
+# Fully synthetic end-to-end for the off-host backup agent (INT-3 / T07.3).
+# Run with ./run-e2e.sh on a Linux host with Docker. Every credential below is
+# a synthetic, e2e-only literal; no service is published on the host and the
+# network is internal (images are pulled/built before `up`).
+name: silmer-backup-e2e
+
+x-agent-env: &agent-env
+  CRM_DATABASE_URL: postgres://silmer_backup:synthetic-e2e-backup-only@pg-crm:5432/crm
+  N8N_DATABASE_URL: postgres://silmer_backup:synthetic-e2e-backup-only@pg-n8n:5432/n8n
+  EVOLUTION_DATABASE_URL: postgres://silmer_backup:synthetic-e2e-backup-only@pg-evolution:5432/evolution
+  N8N_DATA_DIR: /sources/n8n
+  EVOLUTION_INSTANCES_DIR: /sources/evolution-instances
+  RUSTFS_ENDPOINT: http://s3:9000
+  RUSTFS_ACCESS_KEY_ID: synthetic-e2e-s3-admin
+  RUSTFS_SECRET_ACCESS_KEY: synthetic-e2e-s3-secret
+  BACKUP_BUCKETS: crm-silmer-arquivos,crm-silmer-chat-e2e
+  RESTIC_PASSWORD: synthetic-e2e-restic-only
+  RESTIC_REMOTE_REPOSITORY: rest:http://agent:synthetic-e2e-rest-only@rest-server:8000/agent/
+  BACKUP_RUN_ONCE: '1'
+  BACKUP_SKIP_TAILSCALE: '1'
+  BACKUP_SKIP_ALERTS: '1'
+
+x-postgres: &postgres
+  environment: &postgres-env
+    POSTGRES_USER: postgres
+    POSTGRES_PASSWORD: synthetic-e2e-postgres-only
+  networks: [e2e]
+  healthcheck:
+    test: ['CMD-SHELL', 'pg_isready -U postgres']
+    interval: 2s
+    timeout: 3s
+    retries: 30
+
+services:
+  pg-crm:
+    <<: *postgres
+    image: postgres:17-alpine
+    environment:
+      <<: *postgres-env
+      POSTGRES_DB: crm
+    volumes:
+      - ./seed/01-role.sql:/docker-entrypoint-initdb.d/01-role.sql:ro
+      - ./seed/02-crm.sql:/docker-entrypoint-initdb.d/02-crm.sql:ro
+
+  pg-n8n:
+    <<: *postgres
+    image: postgres:17-alpine
+    environment:
+      <<: *postgres-env
+      POSTGRES_DB: n8n
+    volumes:
+      - ./seed/01-role.sql:/docker-entrypoint-initdb.d/01-role.sql:ro
+
+  pg-evolution:
+    <<: *postgres
+    image: postgres:16-alpine
+    environment:
+      <<: *postgres-env
+      POSTGRES_DB: evolution
+    volumes:
+      - ./seed/01-role.sql:/docker-entrypoint-initdb.d/01-role.sql:ro
+
+  s3:
+    image: rustfs/rustfs:1.0.0-alpha.99@sha256:103dd40b84d5aa3d5ab02f3a693797eb1d14cb842554b222dfbb589f364aa47f
+    environment:
+      RUSTFS_ACCESS_KEY: synthetic-e2e-s3-admin
+      RUSTFS_SECRET_KEY: synthetic-e2e-s3-secret
+      RUSTFS_CONSOLE_ENABLE: 'false'
+      RUSTFS_OBS_LOG_LEVEL: error
+    networks: [e2e]
+    healthcheck:
+      test:
+        ['CMD', 'curl', '--fail', '--silent', 'http://127.0.0.1:9000/health']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - s3-data:/data
+
+  rest-server:
+    image: restic/rest-server:0.15.0@sha256:cc52902e6d55bbb01eeb8f56b5e7f6993c474db825187c85c4e44b6a00ad4beb
+    environment:
+      OPTIONS: --append-only --private-repos
+    networks: [e2e]
+    volumes:
+      - rest-data:/data
+
+  # The agent exactly as deployed, one cycle per `run`.
+  agent:
+    image: silmer-backup-agent:e2e
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment: *agent-env
+    networks: [e2e]
+    volumes:
+      - agent-state:/state
+      - n8n-src:/sources/n8n:ro
+      - evolution-src:/sources/evolution-instances:ro
+
+  # Same image with a shell, for seeding and assertions only.
+  tool:
+    image: silmer-backup-agent:e2e
+    entrypoint: ['/bin/sh', '-c']
+    environment:
+      <<: *agent-env
+      RCLONE_CONFIG_RUSTFS_TYPE: s3
+      RCLONE_CONFIG_RUSTFS_PROVIDER: Other
+      RCLONE_CONFIG_RUSTFS_ENV_AUTH: 'false'
+      RCLONE_CONFIG_RUSTFS_ENDPOINT: http://s3:9000
+      RCLONE_CONFIG_RUSTFS_ACCESS_KEY_ID: synthetic-e2e-s3-admin
+      RCLONE_CONFIG_RUSTFS_SECRET_ACCESS_KEY: synthetic-e2e-s3-secret
+      RCLONE_CONFIG_RUSTFS_FORCE_PATH_STYLE: 'true'
+      RCLONE_CONFIG_RUSTFS_REGION: us-east-1
+    networks: [e2e]
+    volumes:
+      - agent-state:/state
+      - n8n-src:/sources/n8n
+      - evolution-src:/sources/evolution-instances
+
+networks:
+  e2e:
+    internal: true
+
+volumes:
+  s3-data:
+  rest-data:
+  agent-state:
+  n8n-src:
+  evolution-src:

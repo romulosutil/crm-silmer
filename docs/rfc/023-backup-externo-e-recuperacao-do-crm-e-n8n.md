@@ -1,7 +1,9 @@
 # RFC 023 — Backup externo e recuperação do CRM e do n8n
 
-Status: proposta operacional, 14/10/2026. Nenhum destino, segredo ou agenda foi
-alterado em produção por esta RFC.
+Status: decidida em 05/12/2026 pela
+[ADR 106](../adr/106-backup-off-host-no-mel-via-tailscale.md), que troca o
+bucket S3 externo pelo mel na tailnet, com custo zero. O texto abaixo é o
+registro da proposta de 14/10/2026.
 
 Responsável: Tech Lead. Decisão e execução pendentes do proprietário da
 infraestrutura. Se a escolha mudar a topologia aprovada, registrar a decisão

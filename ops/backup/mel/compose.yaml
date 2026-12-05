@@ -1,0 +1,37 @@
+# INT-3 / T07.3 — receptor append-only do backup off-host no mel (ADR 106).
+# Instalado por install.sh em /opt/silmer-backup/compose.yaml.
+#
+# Imagem presa ao digest do índice multi-arch de 0.15.0 (Docker Hub,
+# 05/12/2026). install.sh recusa instalar uma imagem sem digest.
+name: silmer-backup
+
+services:
+  rest-server:
+    image: restic/rest-server:0.15.0@sha256:cc52902e6d55bbb01eeb8f56b5e7f6993c474db825187c85c4e44b6a00ad4beb
+    restart: unless-stopped
+    entrypoint: ['rest-server']
+    command:
+      - --listen
+      - ':8000'
+      - --path
+      - /data
+      - --htpasswd-file
+      - /htpasswd/.htpasswd
+      - --append-only
+      - --private-repos
+    # Só a interface da tailnet; nenhuma outra porta é publicada.
+    ports:
+      - '100.68.136.88:8000:8000'
+    volumes:
+      - /srv/silmer-backup/rest:/data
+      - /etc/silmer-backup/htpasswd:/htpasswd:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'

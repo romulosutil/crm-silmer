@@ -1,0 +1,20 @@
+# INT-3 / T07.3 — notificador chamado por OnFailure= das units acima.
+# %i = nome da unit que falhou; a mensagem leva só esse código.
+[Unit]
+Description=Silmer backup: alerta de falha da unit %i
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/silmer-backup-notify.sh UNIT_FAILED:%i
+TimeoutStartSec=2min
+ReadWritePaths=/var/lib/silmer-backup
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+UMask=0077

@@ -1,0 +1,11 @@
+# INT-3 / T07.3 — a cada 15 minutos; Persistent recupera execuções perdidas.
+[Unit]
+Description=Silmer backup: frescor a cada 15 minutos
+
+[Timer]
+OnCalendar=*:0/15
+OnBootSec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

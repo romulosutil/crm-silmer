@@ -1,0 +1,22 @@
+# INT-3 / T07.3 — alarme de frescor (snapshot > 75 min, rest-server fora, unit falha).
+[Unit]
+Description=Silmer backup: frescor do ultimo snapshot e saude do receptor
+OnFailure=silmer-backup-notify@%N.service
+After=network-online.target docker.service tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/silmer-backup-freshness.sh
+TimeoutStartSec=10min
+ReadWritePaths=/var/lib/silmer-backup /var/cache/silmer-backup
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+UMask=0077

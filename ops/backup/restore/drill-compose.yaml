@@ -1,0 +1,202 @@
+# INT-3 / T07.3 — stack isolada do drill de restore (host limpo, nunca a VPS
+# de produção). Usada por restore-into-drill.sh; não suba à mão.
+#
+# - Rede `drill-internal` com `internal: true`: nenhum container tem saída.
+# - Só o `proxy` (Caddy) também está numa bridge comum, publicando o edge-web
+#   em 127.0.0.1:8080; o operador acessa por túnel SSH.
+# - Imagens dos apps vêm de env (API_IMAGE, WORKER_IMAGE, EDGE_WEB_IMAGE,
+#   N8N_IMAGE, EVOLUTION_IMAGE) presas aos digests aprovados.
+# - Segredos dos apps vêm de ${SILMER_ESCROW_DIR}/*.env, decifrados do escrow
+#   pelo operador; nada vem do repositório. drill-safety.env é carregado por
+#   último em todo app e vence o escrow.
+# - DIGESTS PENDENTES: TOOLS_IMAGE (rclone) e PROXY_IMAGE (caddy) têm
+#   placeholder; restore-into-drill.sh recusa rodar enquanto houver
+#   REPLACE_WITH_RESOLVED_DIGEST. Resolva com
+#   `docker buildx imagetools inspect <imagem>:<tag>` e passe por env.
+name: silmer-drill
+
+networks:
+  drill-internal:
+    internal: true
+  drill-edge:
+    driver: bridge
+
+volumes:
+  crm-pgdata:
+  n8n-pgdata:
+  evolution-pgdata:
+  rustfs-data:
+
+services:
+  crm-postgres:
+    image: ${CRM_POSTGRES_IMAGE:-postgres:17}
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?drill.env}
+    volumes:
+      - crm-pgdata:/var/lib/postgresql/data
+      - ${RESTORE_DIR:?restore dir}/state/work/current:/restore:ro
+    networks:
+      drill-internal:
+        aliases: [silmer-postgres]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  n8n-db:
+    image: ${N8N_POSTGRES_IMAGE:-postgres:17}
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?drill.env}
+    volumes:
+      - n8n-pgdata:/var/lib/postgresql/data
+    networks:
+      drill-internal:
+        aliases: [schedule_n8n-db]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  evolution-db:
+    image: ${EVOLUTION_POSTGRES_IMAGE:-postgres:16-alpine}
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?drill.env}
+    volumes:
+      - evolution-pgdata:/var/lib/postgresql/data
+    networks:
+      drill-internal:
+        aliases: [schedule_silmer-evolution-db]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  rustfs:
+    image: ${RUSTFS_IMAGE:-rustfs/rustfs:1.0.0-alpha.99@sha256:103dd40b84d5aa3d5ab02f3a693797eb1d14cb842554b222dfbb589f364aa47f}
+    environment:
+      RUSTFS_ACCESS_KEY: ${DRILL_RUSTFS_ACCESS_KEY:?drill.env}
+      RUSTFS_SECRET_KEY: ${DRILL_RUSTFS_SECRET_KEY:?drill.env}
+      RUSTFS_CONSOLE_ENABLE: 'false'
+      RUSTFS_OBS_LOG_LEVEL: error
+    volumes:
+      - rustfs-data:/data
+    networks:
+      drill-internal:
+        aliases: [schedule_rustfs]
+    healthcheck:
+      test:
+        ['CMD', 'curl', '--fail', '--silent', 'http://127.0.0.1:9000/health']
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  # rclone só por env (remoto `drill:`); rodado com `compose run --rm tools`.
+  tools:
+    image: ${TOOLS_IMAGE:-rclone/rclone:1.76.0@sha256:075cf0e4e0f623996646cfb8a434c71cb4fcfe75bbbe27ccbb296ca04a7cd260}
+    profiles: [tools]
+    entrypoint: ['rclone']
+    environment:
+      RCLONE_CONFIG_DRILL_TYPE: s3
+      RCLONE_CONFIG_DRILL_PROVIDER: Other
+      RCLONE_CONFIG_DRILL_ENDPOINT: http://rustfs:9000
+      RCLONE_CONFIG_DRILL_REGION: us-east-1
+      RCLONE_CONFIG_DRILL_FORCE_PATH_STYLE: 'true'
+      RCLONE_CONFIG_DRILL_ACCESS_KEY_ID: ${DRILL_RUSTFS_ACCESS_KEY:?drill.env}
+      RCLONE_CONFIG_DRILL_SECRET_ACCESS_KEY: ${DRILL_RUSTFS_SECRET_KEY:?drill.env}
+      RCLONE_STATS_LOG_LEVEL: ERROR
+    volumes:
+      - ${RESTORE_DIR:?restore dir}/state/mirror:/mirror:ro
+    networks: [drill-internal]
+
+  api:
+    image: ${API_IMAGE:?API_IMAGE pinned by digest}
+    env_file:
+      - ${SILMER_ESCROW_DIR:-/root/silmer-escrow}/api.env
+      - ./drill-safety.env
+    environment:
+      DATABASE_URL: postgresql://${CRM_DB_USER:?drill.env}:${CRM_DB_PASSWORD:?drill.env}@crm-postgres:5432/${CRM_DB_NAME:?drill.env}
+      MEDIA_S3_ENDPOINT: http://rustfs:9000
+      MEDIA_S3_ACCESS_KEY_ID: ${DRILL_RUSTFS_ACCESS_KEY:?drill.env}
+      MEDIA_S3_SECRET_ACCESS_KEY: ${DRILL_RUSTFS_SECRET_KEY:?drill.env}
+    depends_on:
+      crm-postgres:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+    networks:
+      drill-internal:
+        aliases: [silmer-api]
+
+  worker:
+    image: ${WORKER_IMAGE:?WORKER_IMAGE pinned by digest}
+    command: ['node', 'apps/worker/src/worker.js']
+    env_file:
+      - ${SILMER_ESCROW_DIR:-/root/silmer-escrow}/worker.env
+      - ./drill-safety.env
+    environment:
+      DATABASE_URL: postgresql://${CRM_DB_USER:?drill.env}:${CRM_DB_PASSWORD:?drill.env}@crm-postgres:5432/${CRM_DB_NAME:?drill.env}
+      MEDIA_S3_ENDPOINT: http://rustfs:9000
+      MEDIA_S3_ACCESS_KEY_ID: ${DRILL_RUSTFS_ACCESS_KEY:?drill.env}
+      MEDIA_S3_SECRET_ACCESS_KEY: ${DRILL_RUSTFS_SECRET_KEY:?drill.env}
+    depends_on:
+      api:
+        condition: service_started
+    networks: [drill-internal]
+
+  edge-web:
+    image: ${EDGE_WEB_IMAGE:?EDGE_WEB_IMAGE pinned by digest}
+    env_file:
+      - ./drill-safety.env
+    depends_on:
+      api:
+        condition: service_started
+    networks:
+      drill-internal:
+        aliases: [silmer-edge-web]
+
+  n8n:
+    image: ${N8N_IMAGE:?N8N_IMAGE pinned by digest}
+    env_file:
+      - ${SILMER_ESCROW_DIR:-/root/silmer-escrow}/n8n.env
+      - ./drill-safety.env
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: n8n-db
+      DB_POSTGRESDB_PORT: '5432'
+      DB_POSTGRESDB_DATABASE: ${N8N_DB_NAME:?drill.env}
+      DB_POSTGRESDB_USER: ${N8N_DB_USER:?drill.env}
+      DB_POSTGRESDB_PASSWORD: ${N8N_DB_PASSWORD:?drill.env}
+    volumes:
+      - ${DRILL_DATA_ROOT:-/srv/silmer-drill}/n8n-data:/home/node/.n8n
+    depends_on:
+      n8n-db:
+        condition: service_healthy
+    networks: [drill-internal]
+
+  evolution:
+    image: ${EVOLUTION_IMAGE:?EVOLUTION_IMAGE pinned by digest}
+    env_file:
+      - ${SILMER_ESCROW_DIR:-/root/silmer-escrow}/evolution.env
+      - ./drill-safety.env
+    environment:
+      DATABASE_CONNECTION_URI: postgresql://${EVOLUTION_DB_USER:?drill.env}:${EVOLUTION_DB_PASSWORD:?drill.env}@evolution-db:5432/${EVOLUTION_DB_NAME:?drill.env}?schema=public
+    volumes:
+      - ${DRILL_DATA_ROOT:-/srv/silmer-drill}/evolution-instances:/evolution/instances
+    depends_on:
+      evolution-db:
+        condition: service_healthy
+    networks: [drill-internal]
+
+  proxy:
+    image: ${PROXY_IMAGE:-caddy:2.10.2-alpine@sha256:d8c17a862962def15cde69863a3a463f25a2664942eafd7bdbf050e9c3116b83}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - '127.0.0.1:8080:8080'
+    depends_on:
+      edge-web:
+        condition: service_started
+    networks: [drill-internal, drill-edge]

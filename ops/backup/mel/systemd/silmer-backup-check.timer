@@ -1,0 +1,10 @@
+# INT-3 / T07.3 — semanal, domingo às 04:10 (depois do maintain das 03:40).
+[Unit]
+Description=Silmer backup: leitura semanal de dados
+
+[Timer]
+OnCalendar=Sun *-*-* 04:10:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,10 @@
+# INT-3 / T07.3 — proxy do drill: só o edge-web, só em 127.0.0.1:8080 do host
+# (o operador entra por túnel SSH). Sem ACME, sem API administrativa.
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	reverse_proxy silmer-edge-web:8080
+}

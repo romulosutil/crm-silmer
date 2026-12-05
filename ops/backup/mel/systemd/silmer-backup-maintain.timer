@@ -1,0 +1,11 @@
+# INT-3 / T07.3 — diário às 03:40 (horário local do mel).
+[Unit]
+Description=Silmer backup: retencao diaria
+
+[Timer]
+OnCalendar=*-*-* 03:40:00
+Persistent=true
+RandomizedDelaySec=0
+
+[Install]
+WantedBy=timers.target

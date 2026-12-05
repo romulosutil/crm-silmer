@@ -1,0 +1,23 @@
+# INT-3 / T07.3 — restic check --read-data-subset semanal (subconjunto girando).
+[Unit]
+Description=Silmer backup: leitura semanal de dados do repositorio restic
+OnFailure=silmer-backup-notify@%N.service
+ConditionPathExists=/etc/silmer-backup/restic.pass
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/silmer-backup-check.sh
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=8h
+ReadWritePaths=/srv/silmer-backup /var/lib/silmer-backup /var/cache/silmer-backup
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+UMask=0077

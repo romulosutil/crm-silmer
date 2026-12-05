@@ -2,6 +2,9 @@
 
 ## Painel, ficha e carteira — decisões a partir de 26/11/2026
 
+- [106 — Backup off-host no mel via Tailscale](106-backup-off-host-no-mel-via-tailscale.md).
+  Decide a RFC 023: snapshots restic horários, append-only, com ledger de
+  exclusões e escrow com dois custodians.
 - [105 — Painel em 30 dias corridos](105-painel-em-30-dias-corridos.md).
   Hoje, 7 dias e 30 dias substituem o mês civil na interface.
 - [104 — PDF original do mapa de corte](104-pdf-original-do-mapa-de-corte.md).

@@ -129,11 +129,13 @@ turno e completa a pré-ficha depois. A Inbox deve exibir os dois itens em
 e abrevia textos longos no resumo quando necessário para respeitar o limite
 da API. A consulta deve usar a sessão com acesso ao atendimento.
 
-A publicação no Evolution é feita pelo delta revisado dos nós de contexto e
-decisão sobre o export vivo. Conferir hashes, os guards e o encadeamento antes
-de publicar. O rollback restaura os dois corpos anteriores a partir do backup
-da versão efetivamente publicada. Os resumos já gravados continuam legíveis
-pela Inbox atual.
+A publicação no Evolution usa o [runbook de release do principal](n8n-main-release.md).
+Registrar os hunks revisados dos nós de contexto e decisão sobre a referência
+sanitizada da versão efetivamente publicada. Os corpos do SDK `mvp-simple-26`
+servem de fonte para os hunks. Conferir hashes, guards, telemetria, vínculos e
+encadeamento antes da aprovação explícita. O rollback restaura os dois corpos
+anteriores a partir do backup conferido. Os resumos já gravados continuam
+legíveis pela Inbox atual.
 
 ## VND-L06 — Contexto e interpretação (11/11/2026)
 

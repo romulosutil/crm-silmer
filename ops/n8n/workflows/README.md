@@ -1,5 +1,48 @@
 # Workflows: referência publicada e candidatos
 
+## Preparação de release do principal
+
+O [runbook de release](../../../docs/runbooks/n8n-main-release.md) usa o
+export SIL-36 como fonte versionada da topologia, aplica somente os hunks
+revisados no plano e materializa os vínculos por ambiente. A comparação com
+os geradores é reproduzível com:
+
+```sh
+node ops/n8n/workflows/compare-main-workflow.mjs
+node --test test/n8n-main-release.test.js test/n8n-production-reference.test.js test/n8n-vendedor-contexto-l06.test.js
+```
+
+| Fonte comparada                          | Nós | Conexões | Nós exclusivos do publicado | Conexões exclusivas do publicado |
+| ---------------------------------------- | --: | -------: | --------------------------: | -------------------------------: |
+| Captura SIL-36                           | 141 |      183 |                           — |                                — |
+| Renderer do SDK e snapshot Meta, cada um | 115 |      154 |                          34 |                               56 |
+| Gerador Evolution sobre o snapshot Meta  | 131 |      177 |                          15 |                               20 |
+
+Os 15 nós ausentes no gerador Evolution são os cinco guias de operação, os
+nove `Inbox - Imagem recebida` e `CRM - Validar reserva da IA (MVP)`.
+Das 20 conexões exclusivas, 14 sustentam o ramo independente de anexo e
+suas saídas de falha, três passam pela validação da reserva, duas levam
+transcrição/mídia não lida diretamente ao contexto e uma liga o montador
+legado de evento do site ao normalizador. O inventário acima lista a origem,
+porta e destino de cada conexão nos dois sentidos.
+
+O gerador Evolution já inclui preflight de destinatário, recibo durável,
+transporte de mídia humana e observador OA. Nos nós compartilhados, a
+captura ainda difere em wrappers de telemetria e diagnósticos, headers por
+ramo, opções do modelo e do chat, estado do webhook Evolution e tratamento
+HTTP da reserva (resposta completa, sem retry). O `settings.errorWorkflow`
+autorrefere o principal na captura e está ausente nos dois geradores. O
+adaptador reproduz os defaults de retenção do snapshot Meta; o renderer do
+SDK nem emite `settings`. IDs de nós, posições, vínculos de credencial e
+IDs dos webhooks também entram na verificação de drift.
+
+A captura é de 06/11/2026. Há evidência posterior de preflight de cobrança,
+reserva rápida do painel e VND-L07. Em 20/11/2026, o principal publicado
+tinha 150 nós. O plano SIL-36 do repositório ensaia paridade sobre os 141
+nós e recusa o export dessa revisão posterior. Para preparar uma publicação
+atual, primeiro incorporar a nova referência sanitizada, os respectivos
+fingerprints e o delta aprovado. [Registro da VND-L07](../../../docs/integrations/n8n/revisao-2026-11-20.md#publicação-na-linha-comercial)
+
 ## Referência operacional
 
 O workflow publicado é a fonte da verdade desta reconciliação (SIL-36;

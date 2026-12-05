@@ -142,6 +142,25 @@ coincidiu com o candidato aprovado; a referência sanitizada, os hashes e a
 localização do backup anterior estão na
 [evidência da publicação VND-L08](n8n-main-release.md#evidência-da-publicação-vnd-l08).
 
+### Evidência da conversa sintética — 05/12/2026
+
+No ensaio local isolado da revisão `bffd6b64`, a conversa perguntou em um
+único turno “Qual o valor e o prazo para 18 peças?” e completou a pré-ficha.
+O CRM registrou a transferência por `briefing_complete`.
+
+| Estado na Inbox                                              | 1º item                     | 2º item                     |
+| ------------------------------------------------------------ | --------------------------- | --------------------------- |
+| **A responder**, antes de assumir                            | Qual o valor para 18 peças? | Qual o prazo para 18 peças? |
+| **Na transferência**, após clicar em **Assumir atendimento** | Qual o valor para 18 peças? | Qual o prazo para 18 peças? |
+
+As perguntas apareceram em dois itens, na mesma ordem, com o resumo
+recolhido nos dois estados. A ação de assumir retornou HTTP 200, e a API
+confirmou o mesmo handoff com estado `accepted`.
+
+O ensaio executou localmente os Code nodes da revisão publicada e passou
+pela API, pelo PostgreSQL e pela Inbox em Chromium. A resposta do modelo
+e o transporte WhatsApp foram simulados.
+
 ## VND-L06 — Contexto e interpretação (11/11/2026)
 
 A [revisão VND-L06](../integrations/n8n/revisao-2026-11-11.md) prepara

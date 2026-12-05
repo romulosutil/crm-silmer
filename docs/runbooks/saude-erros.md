@@ -264,6 +264,33 @@ tentativa. Recibo stale, de outra geração ou anterior preserva a pendência.
 Somente o item de reconciliação e sua auditoria são atualizados. A operação,
 a tentativa original e o histórico continuam preservados. Não há replay.
 
+### Pendências históricas sem evidência suficiente — 04/12/2026
+
+OPS-ERR-T01 / OPS-ERR-03/04/08/10/11. Na revisão das 20h42 de Brasília,
+a central indicava operação saudável. Das 55 ocorrências e operações em
+investigação, cinco operações de controle já tinham sido reconciliadas com
+recibos autenticados. A investigação dos 50 casos abaixo foi suspensa por
+falta de evidência que permita uma conclusão individual.
+
+| Caso | Quantidade | Evidência faltante |
+| --- | ---: | --- |
+| `API_5XX` em 24/11, 03/12 e 04/12 | 39 (15, 3 e 21) | Logs históricos da API ou do proxy que vinculem cada ocorrência à rota e ao erro. O CRM preservou os horários, e o histórico acessível no EasyPanel não trouxe a correlação. |
+| Envios da linha geral em 23/11 e 24/11 | 6 (2 e 4, incluindo um áudio) | Registro verificável do provedor ou da linha geral. O histórico disponível na Evolution começa em 28/11 às 08h00. |
+| Envios da linha geral em 28/11 | 5 | Registro verificável da linha geral vinculado ao comando. A janela ampliada da Evolution mostrou apenas saídas de linhas pessoais. |
+
+Os 11 envios são comandos distintos projetados em Processamento e Automação
+n8n. As janelas examinadas não tinham execuções do fluxo principal retidas no
+n8n. A consulta à Evolution encontrou os envios recentes usados para conferir
+a busca. Para os 11 comandos, nenhum registro foi compatível. O resultado dos
+envios segue incerto.
+
+Exclua somente os casos deste recorte do total de **pendências acionáveis**
+nos relatórios de acompanhamento. Consulte este registro se precisar do
+histórico. Retome um caso se aparecer a evidência indicada. Novas ocorrências
+entram na contagem normalmente, inclusive quando compartilham o mesmo código.
+A central segue as suas regras de triagem e retenção. Preserve o status de
+origem e as tentativas, sem resolver grupo ou repetir envio para baixar o total.
+
 ## Cobertura e diagnóstico
 
 | Origem | Códigos                                                        | Como investigar                                                                                     |

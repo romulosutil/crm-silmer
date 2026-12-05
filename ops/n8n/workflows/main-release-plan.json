@@ -1,8 +1,64 @@
 {
-  "release": "sil-36-parity",
-  "task": "SIL-36",
-  "requirements": ["ORC-03", "ORC-05", "ORC-08", "AGT-10"],
-  "reference": "production-reference.json",
-  "expectedChanges": [],
-  "codeEdits": []
+  "release": "vnd-l08",
+  "task": "VND-L08",
+  "requirements": [
+    "AGT-01",
+    "AGT-03",
+    "AGT-05",
+    "AGT-10",
+    "ORC-03",
+    "ORC-05",
+    "ORC-08"
+  ],
+  "reference": "production-reference-3c6d005c.json",
+  "expectedChanges": [
+    {
+      "node": "Montar contexto da IA (MVP)",
+      "field": "parameters.jsCode",
+      "before": "8fd3f9451f5efcb1d5c3178ba2796344ea010f8e4ac234de8dd5f79a505e9d4c",
+      "after": "128ff1cbe455d3aeaa0b082b4531843558ece7c269dd5ffd482788b7397e23bd"
+    },
+    {
+      "node": "Normalizar decisão da IA (MVP)",
+      "field": "parameters.jsCode",
+      "before": "675aa2996e916b227ef799058f27cdb7516b82bd8db9ba928b21eb1169eac9d1",
+      "after": "280e235e568bd1002d9c02159c1a27234ee2f85182870db7f6491f8c5dc19db2"
+    }
+  ],
+  "codeEdits": [
+    {
+      "node": "Montar contexto da IA (MVP)",
+      "hunks": [
+        {
+          "from": "  recent_messages: recentMessages,\n  current_text: currentText,",
+          "to": "  recent_messages: recentMessages,\n  pending_commercial_questions_supported: inbound.pending_commercial_questions_supported === true,\n  pending_commercial_questions: target?.pending_commercial_questions\n    ?? (bootstrapOrder ? inbound.pending_commercial_questions : undefined),\n  current_text: currentText,"
+        }
+      ]
+    },
+    {
+      "node": "Normalizar decisão da IA (MVP)",
+      "hunks": [
+        {
+          "from": "  'next_required_field', 'notes', 'numbers', 'order_name', 'pickup_location',\n",
+          "to": "  'next_required_field', 'notes', 'numbers', 'order_name', 'pending_commercial_questions',\n  'pickup_location',\n"
+        },
+        {
+          "from": "  .filter(([key]) => briefingFields.has(key))",
+          "to": "  .filter(([key]) => briefingFields.has(key) && key !== 'pending_commercial_questions')"
+        },
+        {
+          "from": "const rawText = String(context.current_text ?? '').normalize('NFC');\n",
+          "to": "const rawText = String(context.current_text ?? '').normalize('NFC');\nconst commercialQuestions = (text) => {\n  const clean = String(text ?? '').normalize('NFC')\n    .replace(/https?:\\/\\/\\S+|www\\.\\S+/gi, ' ')\n    .replace(/[\\w.+-]+@[\\w.-]+\\.[a-z]{2,}/gi, ' ')\n    .replace(/(?:\\+?\\d{1,3}[- .]?)?(?:\\(\\d{2}\\)[- .]?|\\d{2}[- .])?\\d{4,5}[- .]?\\d{4}\\b/g, ' ');\n  return clean.split(/(?<=[?!.])\\s+|\\n+|\\s+e\\s+(?=(?:qual|quais|quanto|quantos|quantas|como|voc[eê]s|vcs|fazem|tem|entregam)\\b)/i)\n    .map((part) => part.trim().replace(/^[\\s¿?•]+/, '').replace(/\\s+/g, ' '))\n    .filter((part) => {\n      const words = fold(part);\n      if (!words || /^(?:oi|ola|bom dia|boa tarde|boa noite|tudo bem|como vai|ok)[?!. ]*$/.test(words)) return false;\n      if (/^(?:eu )?(?:nao preciso saber|nao quero saber|ja sei|ja ficou esclarecido)\\b/.test(words)) return false;\n      const leadingQuestion = /^(?:(?:e|mas) )?(?:qual|quais|quanto|quantos|quantas|quero saber|gostaria de saber|como funciona|como faco)\\b/.test(words);\n      const direct = /^(?:(?:e|mas) )?(?:(?:voces|vcs|vc|voce) )?(?:tem|faz|fazem|entregam|estampam|estampa|da tempo|fica pront[oa]|consegue(?:m)? (?:entregar|produzir|estampar|aplicar)|aceitam?|parcelam)\\b/.test(words);\n      const explicit = leadingQuestion || direct || /\\?$/.test(part);\n      return explicit && (\n        asksCapability(words) || minimumQuestion(words) || partnership(words) || direct\n        || /\\b(?:precos?|valor(?:es)?|custo[s]?|orcamentos?|quanto (?:fica|ficaria|sai|seria|custa|e|eh)|(?:fica|sai|custa) quanto|frete|entrega|retirada|prazo|tempo de producao|quantos dias|fica pront[oa]|parcel\\w*|pagamento|pix|boleto|cartao|uv|tamanhos?|medidas?|tecidos?|cores?|modelos?|disponi\\w*|em estoque|estampa\\w*|bord\\w*|cria\\w* (?:a |uma )?(?:arte|logo)|fazem|faz|produz\\w*)\\b/.test(words)\n      );\n    })\n    .flatMap((part) => {\n      const question = /^qual (?:é )?([^?]+)\\??$/i.exec(part);\n      if (!question) return [part];\n      const clauses = question[1].split(/\\s*,\\s*|\\s+e\\s+/i).map((clause) =>\n        /^(?:[oa] )?(preço|valor|custo|prazo|frete|mínimo|quantidade mínima|pedido mínimo|forma de pagamento)\\b(.*)$/i.exec(clause),\n      );\n      if (clauses.length < 2 || clauses.some((clause) => !clause)) return [part];\n      const sharedDetail = /^\\s+(?:para|pra)\\b.*$/i.exec(clauses.at(-1)[2])?.[0] ?? '';\n      return clauses.map(([, topic, detail]) => {\n        const article = /^(?:quantidade|forma)/i.test(topic) ? 'a' : 'o';\n        return 'Qual ' + article + ' ' + topic + (detail || sharedDetail) + '?';\n      });\n    })\n    .map((part) => {\n      const singleLine = part.replace(/[\\p{Cc}\\\\]/gu, ' ').replace(/\"/g, '”');\n      return singleLine.length > 100 ? singleLine.slice(0, 97).trimEnd() + '...' : singleLine;\n    });\n};\nconst openCommercialQuestions = (previous, history, text, actions) => {\n  const lastHumanReply = history.findLastIndex((message) => message.sender_type === 'human');\n  const saved = Array.isArray(previous) ? previous\n    : history.slice(lastHumanReply + 1)\n      .filter((message) => message.sender_type === 'customer')\n      .flatMap((message) => commercialQuestions(message.text));\n  const unique = new Map();\n  for (const question of [...saved, ...commercialQuestions(text), ...actions]) {\n    const key = fold(question).replace(/[.!?,;:]+/g, '').replace(/^(?:e|mas) /, '').trim();\n    if (key && !unique.has(key)) unique.set(key, question);\n  }\n  return [...unique.values()].slice(0, 15);\n};\n"
+        },
+        {
+          "from": "if (trigger === 'partnership') hints.push('Possível parceria/revenda');\nconst summary = [\n  'Motivo: ' + (labels[trigger] ?? 'sem transferência') + '.',\n",
+          "to": "if (trigger === 'partnership') hints.push('Possível parceria/revenda');\nconst pendingQuestions = customerWithdrawal ? [] : openCommercialQuestions(\n  context.pending_commercial_questions,\n  context.target_ambiguous ? [] : context.recent_messages ?? [],\n  rawText,\n  [\n    waitingForQuote ? 'Dar retorno sobre o orçamento solicitado' : '',\n    alternatives ? 'Cotar as opções de ' + alternatives : '',\n  ].filter(Boolean),\n);\nif (context.pending_commercial_questions_supported && pendingQuestions.length) {\n  patch.pending_commercial_questions = pendingQuestions;\n}\n// Leave room for the reason, ficha progress, and operational guidance in the 1000-character handoff.\nconst handoffQuestionLength = Math.floor(600 / pendingQuestions.length) - 3;\nconst handoffQuestions = pendingQuestions.map((question) => question.length <= handoffQuestionLength\n  ? question : question.slice(0, handoffQuestionLength - 3).trimEnd() + '...');\nconst pendingQuestionsLine = handoffQuestions.length\n  ? '\\nPendências comerciais: ' + JSON.stringify(handoffQuestions) + '\\n'\n  : '';\nconst summary = [\n  'Motivo: ' + (labels[trigger] ?? 'sem transferência') + '.' + pendingQuestionsLine,\n  pendingQuestionsLine ? fichaShare : '',\n"
+        },
+        {
+          "from": "  fichaShare,\n  deferredFields.length",
+          "to": "  pendingQuestionsLine ? '' : fichaShare,\n  deferredFields.length"
+        }
+      ]
+    }
+  ]
 }

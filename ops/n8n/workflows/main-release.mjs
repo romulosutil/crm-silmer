@@ -67,8 +67,9 @@ function sourcePath(name) {
   return new URL(name, directory);
 }
 
-export async function loadRelease() {
-  const plan = await json(new URL('main-release-plan.json', directory));
+/** @param {string} [planFile] */
+export async function loadRelease(planFile = 'main-release-plan.json') {
+  const plan = await json(sourcePath(planFile));
   const manifest = await json(sourcePath(plan.reference));
   const reference = await json(sourcePath(manifest.operationalSourceOfTruth));
   return { plan, manifest, reference };
@@ -120,7 +121,7 @@ function origin(value, protocols, key) {
 }
 
 /** @param {WorkflowNode} node @returns {[string,string]|null} */
-function credentialSlot(node) {
+export function credentialSlot(node) {
   if (node.type === 'n8n-nodes-base.httpRequest') {
     const { authentication, genericAuthType, nodeCredentialType } =
       node.parameters;
@@ -162,17 +163,19 @@ function bind(workflow, config, counts) {
     'evolutionWebhook',
     'openAi',
   ];
-  if (
-    !exactKeys(config, [
-      'crmOrigin',
-      'evolutionOrigin',
-      'evolutionSession',
-      'ownNumber',
-      'credentials',
-      'webhookIds',
-    ])
-  )
-    reject('RELEASE_BINDING_KEYS');
+  const bindingKeys = [
+    'crmOrigin',
+    'evolutionOrigin',
+    'evolutionSession',
+    'ownNumber',
+    'credentials',
+    'webhookIds',
+  ];
+  const hasSiteOrigins = counts.siteAllowedOriginsReplaced === 1;
+  const wapCount = counts.wapLineIdsReplaced ?? 0;
+  if (hasSiteOrigins) bindingKeys.push('siteAllowedOrigins');
+  if (wapCount) bindingKeys.push('wapLineIds');
+  if (!exactKeys(config, bindingKeys)) reject('RELEASE_BINDING_KEYS');
   if (
     typeof config.ownNumber !== 'string' ||
     !/^[0-9]{8,15}$/u.test(config.ownNumber) ||
@@ -202,6 +205,23 @@ function bind(workflow, config, counts) {
     ['http:', 'https:'],
     'evolutionOrigin',
   );
+  if (hasSiteOrigins) {
+    if (typeof config.siteAllowedOrigins !== 'string')
+      reject('RELEASE_BINDING_INVALID', 'siteAllowedOrigins');
+    for (const site of config.siteAllowedOrigins.split(','))
+      origin(site.trim(), ['https:', 'http:'], 'siteAllowedOrigins');
+  }
+  if (
+    wapCount &&
+    (!Array.isArray(config.wapLineIds) ||
+      config.wapLineIds.length !== wapCount ||
+      new Set(config.wapLineIds).size !== wapCount ||
+      config.wapLineIds.some(
+        (/** @type {any} */ lineId) =>
+          typeof lineId !== 'string' || !versionPattern.test(lineId),
+      ))
+  )
+    reject('RELEASE_BINDING_INVALID', 'wapLineIds');
   const webhookNames = Object.keys(config.webhookIds);
   if (webhookNames.length !== counts.webhookIdsRemoved)
     reject('RELEASE_WEBHOOK_BINDING_COUNT');
@@ -221,6 +241,10 @@ function bind(workflow, config, counts) {
     'https://crm.invalid': crm,
     'http://evolution.invalid:8080': evolution,
     __SILMER_OWN_NUMBER__: config.ownNumber,
+    __SILMER_SITE_ALLOWED_ORIGINS__: config.siteAllowedOrigins,
+    '["__SILMER_WAP_LINE_IDS__"]': wapCount
+      ? JSON.stringify(config.wapLineIds)
+      : '',
   };
   /** @param {string} string */
   const replaceBindings = (string) => {
@@ -233,7 +257,7 @@ function bind(workflow, config, counts) {
         .replace(/\/silmer(?=$|["'\x60])/gu, '/' + config.evolutionSession);
     }
     return string.replace(
-      /https:\/\/crm\.invalid|http:\/\/evolution\.invalid:8080|__SILMER_OWN_NUMBER__/gu,
+      /https:\/\/crm\.invalid|http:\/\/evolution\.invalid:8080|__SILMER_OWN_NUMBER__|__SILMER_SITE_ALLOWED_ORIGINS__|\["__SILMER_WAP_LINE_IDS__"\]/gu,
       (marker) => values[marker],
     );
   };
@@ -256,7 +280,7 @@ function bind(workflow, config, counts) {
   }
   if (
     credentials !== counts.credentialNodesRemoved ||
-    stable(workflow).includes('__CREDENTIAL_HEADER_VALUE__')
+    /__CREDENTIAL_HEADER_VALUE__|__SILMER_[A-Z_]+__/u.test(stable(workflow))
   )
     reject('RELEASE_BINDING_INCOMPLETE');
   return workflow;

@@ -13,13 +13,12 @@ reconciliação de falhas. [Contrato CRM ↔ n8n](../integrations/n8n/README.md)
    e depois, antes de materializar os vínculos. Um hunk ausente, repetido,
    inválido ou um hash divergente bloqueia a preparação.
 2. Compare uma captura privada recente do publicado e do rascunho com a
-   referência. SIL-36 preserva a revisão de 141 nós de 06/11/2026. Use
-   `sil-36-parity` para ensaiar paridade e recuperação com dados sintéticos.
-   A revisão de 150 nós registrada em 20/11/2026 demanda uma captura revisada
-   própria. Para atualizar a referência, use o export da revisão ativa,
-   sanitize segundo as regras do inventário, versionando-o com um novo
+   referência. O plano VND-L08 parte da versão `3c6d005c`, de 150 nós.
+   SIL-36 preserva a revisão de 141 nós de 06/11/2026 e o plano histórico
+   mantém o registro do ensaio de paridade. Para atualizar a referência,
+   sanitize o export da revisão ativa e versione-o com um novo
    manifesto de proveniência, versão e fingerprints. Revise os vínculos
-   exigidos pelo novo grafo. Preserve a captura SIL-36 para auditoria.
+   exigidos pelo novo grafo.
    Atualize o plano para apontar para a nova referência. Divergência no
    painel exige reconciliar o que mudou e revisar o plano antes de seguir.
    [Inventário e regras de sanitização](../../ops/n8n/workflows/README.md)
@@ -33,7 +32,8 @@ reconciliação de falhas. [Contrato CRM ↔ n8n](../integrations/n8n/README.md)
    `from` e `to`, de ocorrência única). Em `expectedChanges`, registre na
    mesma ordem `node`, `field: "parameters.jsCode"`, `before` e `after`.
    Calcule os hashes UTF-8 dos corpos sanitizados revisados e inclua a revisão
-   desses trechos no PR. O plano SIL-36 tem zero alterações funcionais.
+   desses trechos no PR. O plano VND-L08 versiona um hunk de contexto e cinco
+   de decisão. O plano SIL-36 registra o ensaio de paridade.
    [Aceite VND-L08](vendedor-prioridades.md#vnd-l08--perguntas-comerciais-em-aberto)
 4. Crie `bindings.json` em um diretório privado fora do checkout usando o
    [exemplo sintético](../../ops/n8n/workflows/fixtures/main-release.bindings.json).
@@ -42,7 +42,8 @@ reconciliação de falhas. [Contrato CRM ↔ n8n](../integrations/n8n/README.md)
    ambiente. `credentials` contém somente IDs e nomes das credenciais já
    cadastradas no n8n. Preencha os cinco papéis e use credenciais Basic
    distintas para CRM e webhook do painel, conforme o contrato. Em `webhookIds`,
-   use os nomes exatos dos nós e os IDs privados da instalação. Exports,
+   use os nomes exatos dos nós e os IDs privados da instalação. A revisão
+   atual inclui também `siteAllowedOrigins` e `wapLineIds`. Exports,
    bindings e candidatos ficam em armazenamento privado. Valores de
    credenciais ficam no cofre do n8n.
 5. Rode os testes com `node --test test/n8n-main-release.test.js
@@ -52,6 +53,24 @@ test/n8n-production-reference.test.js test/n8n-vendedor-contexto-l06.test.js`
    Homologue em DEV isolado antes de pedir publicação.
 
 ## Pré-publicação e conferência
+
+O editor oferece uma alternativa de captura sem shell. No histórico, baixe a
+revisão marcada **Published** pelo menu **Actions → Download**. No editor,
+use **Export JSON** para obter o rascunho de forma independente. Preserve os
+dois arquivos privados e indique o ID mostrado no histórico e o instante de
+captura. O sanitizador confere versão, ativação, grafo e settings entre os
+exports, separa os parâmetros privados e materializa os dois arquivos usados
+no `preflight`.
+
+```sh
+node ops/n8n/workflows/capture-main-release.mjs \
+  "$PRIVATE/history-original.json" "$PRIVATE/editor-original.json" \
+  "$PUBLISHED_VERSION" "$CAPTURED_AT" "$PRIVATE"
+```
+
+Revise e versione somente a referência `*.published.sanitized.json` e o
+manifesto `production-reference-*.json` gerados. Para conferir um rascunho
+de release já salvo, use os exports do Server CLI abaixo com `staged`.
 
 Na instalação alvo, gere dois arquivos privados com o Server CLI da versão
 fixada do n8n. Use o ID do principal e preserve os metadados de versão. O

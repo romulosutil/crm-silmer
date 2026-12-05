@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "task": "VND-L08",
+  "requirements": [
+    "AGT-01",
+    "AGT-03",
+    "AGT-05",
+    "AGT-10",
+    "ORC-03",
+    "ORC-05",
+    "ORC-08"
+  ],
+  "operationalSourceOfTruth": "k7tI6T4RhQPyJkn9-3c6d005c-ed57-49b4-b62b-089f222faa4f.published.sanitized.json",
+  "workflowId": "k7tI6T4RhQPyJkn9",
+  "publishedVersionId": "3c6d005c-ed57-49b4-b62b-089f222faa4f",
+  "capturedAt": "2026-12-05T03:05:26.0822010Z",
+  "nodeCount": 150,
+  "deployable": false,
+  "fingerprintAlgorithm": "SHA-256 of JSON.stringify with keys sorted recursively using localeCompare(en); array order retained",
+  "sanitizedFingerprints": {
+    "nodes": "ff757abe5d1ed0cba0e77d88a82beef231b86ce8fff782de39326f6c1eb97165",
+    "connections": "f6076b9b7b7a2519aae936a24242fd22fe733a5e98faaf7bcad08d753a6dd539",
+    "settings": "08621e7fb88c40701d39a784a3666f43ec2f9f49bc9dffb27fe45f2de6316066",
+    "groups": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "sanitization": {
+    "removedKeys": ["credentials", "webhookId", "pinData", "staticData"],
+    "credentialNodesRemoved": 42,
+    "webhookIdsRemoved": 8,
+    "siteAllowedOriginsReplaced": 1,
+    "wapLineIdsReplaced": 7
+  },
+  "candidate": {
+    "path": "k7tI6T4RhQPyJkn9-mvp-simple.sanitized.json"
+  }
+}

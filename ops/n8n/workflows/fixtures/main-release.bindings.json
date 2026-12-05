@@ -3,6 +3,16 @@
   "evolutionOrigin": "http://evolution.fixture.invalid:8080",
   "evolutionSession": "fixture-line",
   "ownNumber": "15550000001",
+  "siteAllowedOrigins": "https://site.fixture.invalid,https://www.fixture.invalid",
+  "wapLineIds": [
+    "10000000-0000-4000-8000-000000000011",
+    "10000000-0000-4000-8000-000000000012",
+    "10000000-0000-4000-8000-000000000013",
+    "10000000-0000-4000-8000-000000000014",
+    "10000000-0000-4000-8000-000000000015",
+    "10000000-0000-4000-8000-000000000016",
+    "10000000-0000-4000-8000-000000000017"
+  ],
   "credentials": {
     "crmBasic": { "id": "fixture-crm", "name": "CRM fixture" },
     "panelWebhook": { "id": "fixture-panel", "name": "Panel fixture" },
@@ -20,10 +30,10 @@
     "Site - Receber mensagem do chat (MVP)": "fixture-site",
     "Painel - Receber comando (MVP)": "fixture-panel-ingress",
     "WhatsApp - Receber eventos (MVP)": "fixture-evolution-ingress",
-    "Responder comando aceito (MVP)": "fixture-accepted",
-    "Responder comando sem envio (MVP)": "fixture-no-send",
-    "Rejeitar comando inválido (MVP)": "fixture-rejected",
-    "Recusar mídia no chat do site (MVP)": "fixture-site-media",
-    "Evolution - Confirmar recebimento durável (MVP)": "fixture-evolution-ack"
+    "WhatsApp - Enviar aviso de transferência (MVP)": "fixture-notice",
+    "WhatsApp - Enviar resposta da IA (MVP)": "fixture-ai-send",
+    "WhatsApp - Enviar texto humano (MVP)": "fixture-human-send",
+    "Aguardar mensagens seguidas (MVP)": "fixture-wait",
+    "Evolution - Consultar destinatario humano (MVP)": "fixture-recipient-preflight"
   }
 }

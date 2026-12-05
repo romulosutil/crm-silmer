@@ -1,0 +1,8 @@
+{
+  "release": "sil-36-parity",
+  "task": "SIL-36",
+  "requirements": ["ORC-03", "ORC-05", "ORC-08", "AGT-10"],
+  "reference": "production-reference.json",
+  "expectedChanges": [],
+  "codeEdits": []
+}

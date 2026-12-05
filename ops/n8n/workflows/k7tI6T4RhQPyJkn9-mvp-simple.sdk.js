@@ -522,12 +522,23 @@ const SITE_REFERENCE_RULE = String.raw`const siteReference = (text) => {
 // - companyFrom (item 7): "sou X, da Y" (Y with a business word), "falo pela
 //   empresa Y", "somos da Y", "represento a Y".
 // - confirmsDate (item 5): a plain yes to the date confirmation.
-const LEARNED_RULE = String.raw`const asksCapability = (folded) => {
+const CAPABILITY_QUESTION_RULE = String.raw`const asksCapability = (folded) => {
   const text = String(folded ?? '').replace(/\b(fazem|faz|fariam|faria|tem|teriam|mandam|enviam)\s+(um\s+|o\s+)?orcamentos?\b/g, ' ');
   return /\b(voces|vcs|vc|voce|tu)\s+(fazem|faz|fariam|faria|conseguem|consegue|conseguiriam|conseguiria|trabalham|trabalha|tem(?!\s+que\b)|teriam|aceitam|aceita|vendem|vende)\b/.test(text)
     || /\b(conseguem|consegue|conseguiriam|conseguiria|da para|da pra|daria para|daria pra|tem como)\s+fazer\b/.test(text)
     || /\bo quao fiel\b|\bfiel a referencia\b|\b(fica|ficaria|ficam|ficariam|sai|sairia)\s+(igual|iguais|fiel|fieis|identic\w*|parecid\w*)\b/.test(text);
-};
+};`;
+const PARTNERSHIP_QUESTION_RULE = String.raw`const PARTNERSHIP_PATTERNS = [
+  /\bparcerias?\b|\bparceir[oa]s?\b/,
+  /\brevend\w*|\brevenda\b|\batacad\w*/,
+  /\bnotas? fisca(l|is)\b|\bemit\w* (a |uma )?nota\b|\bnf-?e\b/,
+  /\b(envi\w*|mand\w*|entreg\w*|despach\w*)\b.{0,30}\bdireto\b.{0,30}\b(clientes?|compradore?s?|consumidore?s?)\b|\bcliente final\b|\bdrop ?shipping\b/,
+  // VND-L03 (ADR 051 known false positive): photos the customer sends ("vou mandar fotos das
+  // peças que quero") are references; only photos asked of the Silmer count.
+  /\b(voces|vcs|vc)\s+(tem|teriam|podem|poderiam|conseguem|mandam|enviam|mandariam|enviariam)\b.{0,30}\bfotos\b|\b(me\s+)?(manda|mande|envia|envie|passa|passe)\s+(umas\s+|algumas\s+)?fotos\b|\bfotos\s+(d[aeo]s?\s+)?(suas|seus)\s+(pecas|trabalhos|produtos|modelos)\b|\bfotos\s+de\s+(pecas|trabalhos|produtos|modelos)\s+(de voces|que voces)\b/
+];
+const partnership = (folded) => PARTNERSHIP_PATTERNS.some((pattern) => pattern.test(folded));`;
+const LEARNED_RULE = String.raw`${CAPABILITY_QUESTION_RULE}
 const acknowledgesQuestion = (folded) => /\b(vendedor\w*|anot\w*|confirm\w*|equipe)\b/.test(String(folded ?? ''));
 const freeModel = (text) => {
   const lower = String(text ?? '').normalize('NFC').toLowerCase();
@@ -614,16 +625,7 @@ const fabricFrom = (text) => {
   const words = folded.length === source.length ? source.slice(match.index, match.index + match[0].length) : match[0];
   return words.trim().slice(0, 120);
 };
-const PARTNERSHIP_PATTERNS = [
-  /\bparcerias?\b|\bparceir[oa]s?\b/,
-  /\brevend\w*|\brevenda\b|\batacad\w*/,
-  /\bnotas? fisca(l|is)\b|\bemit\w* (a |uma )?nota\b|\bnf-?e\b/,
-  /\b(envi\w*|mand\w*|entreg\w*|despach\w*)\b.{0,30}\bdireto\b.{0,30}\b(clientes?|compradore?s?|consumidore?s?)\b|\bcliente final\b|\bdrop ?shipping\b/,
-  // VND-L03 (ADR 051 known false positive): photos the customer sends ("vou mandar fotos das
-  // peças que quero") are references; only photos asked of the Silmer count.
-  /\b(voces|vcs|vc)\s+(tem|teriam|podem|poderiam|conseguem|mandam|enviam|mandariam|enviariam)\b.{0,30}\bfotos\b|\b(me\s+)?(manda|mande|envia|envie|passa|passe)\s+(umas\s+|algumas\s+)?fotos\b|\bfotos\s+(d[aeo]s?\s+)?(suas|seus)\s+(pecas|trabalhos|produtos|modelos)\b|\bfotos\s+de\s+(pecas|trabalhos|produtos|modelos)\s+(de voces|que voces)\b/
-];
-const partnership = (folded) => PARTNERSHIP_PATTERNS.some((pattern) => pattern.test(folded));
+${PARTNERSHIP_QUESTION_RULE}
 // The customer's questions in short topics, for the seller's summary.
 const questionTopics = (text) => String(text ?? '').normalize('NFC').split(/(?<=[?!.])\s+|\n+/)
   .map((part) => part.trim()).filter(Boolean)
@@ -664,10 +666,11 @@ const deadlineDays = (neededBy, instant) => {
 };`;
 
 // VND-L05 / ADR 063: triage uncertainty, never learn commercial rules from a chat.
-const PRIORITY_RULE = String.raw`const minimumQuestion = (text) => {
+const MINIMUM_QUESTION_RULE = String.raw`const minimumQuestion = (text) => {
   if (/\bminimo de (detalhes|informacoes|dados)\b/.test(text)) return false;
   return /\bqual (?:e |eh )?(?:o )?minimo\b|\b(?:quantidade|pedido|lote) minim[oa]\b|\bminimo (?:de (?:producao|confeccao|pecas|unidades)|que (?:voces|vcs)|quantas? (?:pecas|unidades))\b|\ba partir de quantas? (?:pecas|unidades|camisas|camisetas)\b/.test(text);
-};
+};`;
+const PRIORITY_RULE = String.raw`${MINIMUM_QUESTION_RULE}
 const quantityOptions = (text, knownProduct) => {
   if (!/\borc(?:amento\w*|ar)\b|\bprecos?\b|\bvalor(?:es)?\b|\bquanto\b/.test(text)) return null;
   // A customer quoting a known item can omit the unit on both quantities.
@@ -810,14 +813,43 @@ const CONTEXT_GUARD_SUFFIX =
 const DECISION_GUARD_PREFIX =
   "const guardContext = $('Montar contexto da IA (MVP)').item.json;\nconst guardDecision = $json.output ?? $json;\nconst guardReason = guardContext.guardrail_blocked || silmerGuardrail(guardContext.current_text, guardDecision);\nif (guardReason) return { json: { ...guardContext, reply_text: 'Um dos nossos vendedores vai continuar o seu atendimento aqui mesmo.', briefing_patch: null, handoff_ready: false, handoff_required: true, handoff_reason: 'unsupported', trigger: 'security_guardrail', requested_seller: null, answer_status: null, missing_briefing_fields: [], ficha_filled: 0, ficha_total: 0, open_order: false, reasoning: 'Guardrail de segurança: ' + guardReason, guardrail_version: 'silmer-guardrail-1' } };\n";
 
-// AGENTE-OBS-01: the turn telemetry that rides on message.send.requested and
-// handoff.requested (contract §3). Codes, counts and times only: never the
-// customer's text, name or phone. Built only for a turn the context node
-// started (turn_started_at present, even when null); an older caller sends
-// no `turn`, which the CRM keeps optional.
-// VND-L08: deterministic extraction from customer messages. The pending
-// questions are conversation context, never fields to project onto the order.
-const PENDING_COMMERCIAL_QUESTIONS_RULE = String.raw`const commercialQuestions = (text) => {
+// Choose the same subject for the decision and the direct content handoff.
+const HANDOFF_SUBJECT_RULE = `const subjects = Array.isArray(inbound.subjects) ? inbound.subjects : [];
+const orderSubjects = subjects.filter((subject) => subject.kind === 'pedido' && subject.order_id);
+const pendingSubjects = orderSubjects.filter((subject) => subject.order_status === 'pendente');
+const linkedIds = [...new Set(Array.isArray(inbound.source_subject_ids) ? inbound.source_subject_ids : [])];
+const humanChoice = subjects.find((subject) => subject.is_current && subject.selected_source === 'human');
+// The order target follows the current message alone; the burst (below) joins the turn's text.
+let currentText = messageText;
+const tokens = String(currentText ?? '').toUpperCase().split(/[^A-Z0-9-]+/).filter(Boolean);
+const mentionedOrders = orderSubjects.filter((subject) => subject.order_number && tokens.includes(String(subject.order_number).toUpperCase()));
+const numbered = mentionedOrders.filter((subject) => subject.order_status === 'pendente');
+// A new request must not inherit the sole pending order just because it is the only target.
+// A seller can create/select the new subject after the safe handoff.
+const newOrderRequest = subjects.length > 0 && /\\b(?:outro|novo|mais um|segundo) pedido\\b|\\b(?:agora|tamb[eé]m)\\s+quero\\b/i.test(String(currentText ?? ''));
+let target = null;
+if (linkedIds.length === 1) target = pendingSubjects.find((subject) => subject.subject_id === linkedIds[0]) ?? null;
+else if (linkedIds.length === 0 && humanChoice) target = pendingSubjects.find((subject) => subject.subject_id === humanChoice.subject_id) ?? null;
+else if (linkedIds.length === 0 && numbered.length === 1) target = numbered[0];
+else if (linkedIds.length === 0 && orderSubjects.length === 1 && pendingSubjects.length === 1) target = pendingSubjects[0];
+const ambiguousTarget = newOrderRequest || linkedIds.length > 1 || (humanChoice && target && humanChoice.subject_id !== target.subject_id)
+  || (mentionedOrders.length > 0 && (mentionedOrders.length !== 1 || target?.subject_id !== mentionedOrders[0].subject_id))
+  || (subjects.length > 0 && !target) || (orderSubjects.length > 1 && !humanChoice && linkedIds.length === 0 && numbered.length !== 1);
+if (ambiguousTarget) target = null;
+const bootstrapOrder = subjects.length === 0 && !target;`;
+const HANDOFF_HISTORY_RULE = `// Other orders' message history is excluded from the model context. VND-CTX-01: with more than
+// one subject, a CRM that tags each message with its subject_ids keeps this subject's messages and
+// the untagged ones (the bot's replies, the turn not yet linked); a message tagged only with other
+// subjects stays out. A CRM without the tags still gets no history.
+const allRecent = Array.isArray(inbound.recent_messages) ? inbound.recent_messages : [];
+const taggedHistory = allRecent.length > 0 && allRecent.every((message) => Array.isArray(message?.subject_ids));
+const recentMessages = subjects.length <= 1 ? allRecent
+  : !taggedHistory ? []
+  : allRecent.filter((message) => message.subject_ids.length === 0
+    || Boolean(target && message.subject_ids.includes(target.subject_id)));`;
+
+// VND-L08: pending questions are transfer context, never fields to project onto the order.
+const PENDING_COMMERCIAL_QUESTIONS_RULE = String.raw`const commercialQuestions = (text, hasVolumeContext) => {
   const clean = String(text ?? '').normalize('NFC')
     .replace(/https?:\/\/\S+|www\.\S+/gi, ' ')
     .replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, ' ')
@@ -828,6 +860,10 @@ const PENDING_COMMERCIAL_QUESTIONS_RULE = String.raw`const commercialQuestions =
       const words = fold(part);
       if (!words || /^(?:oi|ola|bom dia|boa tarde|boa noite|tudo bem|como vai|ok)[?!. ]*$/.test(words)) return false;
       if (/^(?:eu )?(?:nao preciso saber|nao quero saber|ja sei|ja ficou esclarecido)\b/.test(words)) return false;
+      const request = words.replace(/^(?:oi|ola|bom dia|boa tarde|boa noite)[,\s]+/, '');
+      const requestsQuote = /^(?:(?:eu|nos) )?(?:(?:quero|queria|preciso|precisamos|gostaria|podem|poderiam)\s+(?:(?:de|receber|pedir|solicitar|fazer|enviar|mandar|me enviar|me mandar)\s+){0,2}(?:um |uma |o |a )?(?:orcamento|cotacao)\b|(?:solicito|peco)\s+(?:um |uma )?(?:orcamento|cotacao)\b)/.test(request);
+      const volumeQuestion = /^(?:(?:e|mas) )?(?:so|somente|apenas)\s+[1-9]\d{0,4}\s+(?:(pecas?|unidades?|camisas?|camisetas?|polos?|regatas?|bones?)\s+)?(?:(?:e|eh|seria) (?:possivel|viavel)|da(?: para fazer)?|voces (?:fazem|conseguem))\b/.exec(request);
+      if (requestsQuote || (volumeQuestion && (volumeQuestion[1] || hasVolumeContext))) return true;
       const leadingQuestion = /^(?:(?:e|mas) )?(?:qual|quais|quanto|quantos|quantas|quero saber|gostaria de saber|como funciona|como faco)\b/.test(words);
       const direct = /^(?:(?:e|mas) )?(?:(?:voces|vcs|vc|voce) )?(?:tem|faz|fazem|entregam|estampam|estampa|da tempo|fica pront[oa]|consegue(?:m)? (?:entregar|produzir|estampar|aplicar)|aceitam?|parcelam)\b/.test(words);
       const explicit = leadingQuestion || direct || /\?$/.test(part);
@@ -854,18 +890,27 @@ const PENDING_COMMERCIAL_QUESTIONS_RULE = String.raw`const commercialQuestions =
       return singleLine.length > 100 ? singleLine.slice(0, 97).trimEnd() + '...' : singleLine;
     });
 };
-const openCommercialQuestions = (previous, history, text, actions) => {
+const openCommercialQuestions = (previous, history, text, actions, previousBriefing) => {
+  const hasVolumeContext = Boolean(previousBriefing?.product_type || previousBriefing?.product_model || previousBriefing?.quantity);
   const lastHumanReply = history.findLastIndex((message) => message.sender_type === 'human');
   const saved = Array.isArray(previous) ? previous
     : history.slice(lastHumanReply + 1)
       .filter((message) => message.sender_type === 'customer')
-      .flatMap((message) => commercialQuestions(message.text));
+      .flatMap((message) => commercialQuestions(message.text, hasVolumeContext));
   const unique = new Map();
-  for (const question of [...saved, ...commercialQuestions(text), ...actions]) {
+  for (const question of [...saved, ...commercialQuestions(text, hasVolumeContext), ...actions]) {
     const key = fold(question).replace(/[.!?,;:]+/g, '').replace(/^(?:e|mas) /, '').trim();
     if (key && !unique.has(key)) unique.set(key, question);
   }
   return [...unique.values()].slice(0, 15);
+};
+const formatPendingQuestions = (questions) => {
+  if (!questions.length) return '';
+  // Leave room for the reason and guidance in the 1000-character handoff.
+  const limit = Math.floor(600 / questions.length) - 3;
+  const shortened = questions.map((question) => question.length <= limit
+    ? question : question.slice(0, limit - 3).trimEnd() + '...');
+  return '\nPendências comerciais: ' + JSON.stringify(shortened) + '\n';
 };`;
 
 const TURN_RULE = String.raw`const ANSWER_STATUSES = ['answered', 'unclear', 'undecided', 'question', 'deferred', 'other', 'none'];
@@ -1584,41 +1629,10 @@ const messageLine = mediaUnread && mediaKind === 'audio'
 const siteChat = source.channel === 'site_chat';
 const siteName = siteChat ? String(inbound.site_contact?.name ?? source.site_contact?.name ?? '').trim() : '';
 const profileName = siteChat ? '' : source.customer_name || '';
-const subjects = Array.isArray(inbound.subjects) ? inbound.subjects : [];
-const orderSubjects = subjects.filter((subject) => subject.kind === 'pedido' && subject.order_id);
-const pendingSubjects = orderSubjects.filter((subject) => subject.order_status === 'pendente');
-const linkedIds = [...new Set(Array.isArray(inbound.source_subject_ids) ? inbound.source_subject_ids : [])];
-const humanChoice = subjects.find((subject) => subject.is_current && subject.selected_source === 'human');
-// The order target follows the current message alone; the burst (below) joins the turn's text.
-let currentText = messageText;
-const tokens = String(currentText ?? '').toUpperCase().split(/[^A-Z0-9-]+/).filter(Boolean);
-const mentionedOrders = orderSubjects.filter((subject) => subject.order_number && tokens.includes(String(subject.order_number).toUpperCase()));
-const numbered = mentionedOrders.filter((subject) => subject.order_status === 'pendente');
-// A new request must not inherit the sole pending order just because it is the only target.
-// A seller can create/select the new subject after the safe handoff.
-const newOrderRequest = subjects.length > 0 && /\\b(?:outro|novo|mais um|segundo) pedido\\b|\\b(?:agora|tamb[eé]m)\\s+quero\\b/i.test(String(currentText ?? ''));
-let target = null;
-if (linkedIds.length === 1) target = pendingSubjects.find((subject) => subject.subject_id === linkedIds[0]) ?? null;
-else if (linkedIds.length === 0 && humanChoice) target = pendingSubjects.find((subject) => subject.subject_id === humanChoice.subject_id) ?? null;
-else if (linkedIds.length === 0 && numbered.length === 1) target = numbered[0];
-else if (linkedIds.length === 0 && orderSubjects.length === 1 && pendingSubjects.length === 1) target = pendingSubjects[0];
-const ambiguousTarget = newOrderRequest || linkedIds.length > 1 || (humanChoice && target && humanChoice.subject_id !== target.subject_id)
-  || (mentionedOrders.length > 0 && (mentionedOrders.length !== 1 || target?.subject_id !== mentionedOrders[0].subject_id))
-  || (subjects.length > 0 && !target) || (orderSubjects.length > 1 && !humanChoice && linkedIds.length === 0 && numbered.length !== 1);
-if (ambiguousTarget) target = null;
-const bootstrapOrder = subjects.length === 0 && !target;
+${HANDOFF_SUBJECT_RULE}
 const briefing = target?.briefing ?? (bootstrapOrder ? inbound.briefing ?? {} : {});
 if (siteName && !briefing.customer_name) briefing.customer_name = siteName;
-// Other orders' message history is excluded from the model context. VND-CTX-01: with more than
-// one subject, a CRM that tags each message with its subject_ids keeps this subject's messages and
-// the untagged ones (the bot's replies, the turn not yet linked); a message tagged only with other
-// subjects stays out. A CRM without the tags still gets no history.
-const allRecent = Array.isArray(inbound.recent_messages) ? inbound.recent_messages : [];
-const taggedHistory = allRecent.length > 0 && allRecent.every((message) => Array.isArray(message?.subject_ids));
-const recentMessages = subjects.length <= 1 ? allRecent
-  : !taggedHistory ? []
-  : allRecent.filter((message) => message.subject_ids.length === 0
-    || Boolean(target && message.subject_ids.includes(target.subject_id)));
+${HANDOFF_HISTORY_RULE}
 // VND-L02 item 5: the customer's messages since the last reply are one turn. Only the newest
 // execution of a burst gets here (the others stopped after the window), so it answers them all.
 let lastReplyIndex = -1;
@@ -3025,17 +3039,12 @@ const pendingQuestions = customerWithdrawal ? [] : openCommercialQuestions(
     waitingForQuote ? 'Dar retorno sobre o orçamento solicitado' : '',
     alternatives ? 'Cotar as opções de ' + alternatives : '',
   ].filter(Boolean),
+  previous,
 );
 if (context.pending_commercial_questions_supported && pendingQuestions.length) {
   patch.pending_commercial_questions = pendingQuestions;
 }
-// Leave room for the reason, ficha progress, and operational guidance in the 1000-character handoff.
-const handoffQuestionLength = Math.floor(600 / pendingQuestions.length) - 3;
-const handoffQuestions = pendingQuestions.map((question) => question.length <= handoffQuestionLength
-  ? question : question.slice(0, handoffQuestionLength - 3).trimEnd() + '...');
-const pendingQuestionsLine = handoffQuestions.length
-  ? '\\nPendências comerciais: ' + JSON.stringify(handoffQuestions) + '\\n'
-  : '';
+const pendingQuestionsLine = formatPendingQuestions(pendingQuestions);
 const summary = [
   'Motivo: ' + (labels[trigger] ?? 'sem transferência') + '.' + pendingQuestionsLine,
   pendingQuestionsLine ? fichaShare : '',
@@ -3166,6 +3175,23 @@ const prepareUnsupportedHandoff = codeStep(
 const correlationId = String($execution.id).padStart(16, '0');
 const source = $('Normalizar evento WhatsApp (MVP)').item.json;
 const command = inbound.conversation_id + ':' + inbound.source_revision + ':unsupported';
+const messageText = String(source.text || source.media?.caption || '');
+${HANDOFF_SUBJECT_RULE}
+${HANDOFF_HISTORY_RULE}
+const fold = (text) => String(text ?? '').normalize('NFD').replace(/\\p{M}/gu, '').toLowerCase().trim();
+${CAPABILITY_QUESTION_RULE}
+${MINIMUM_QUESTION_RULE}
+${PARTNERSHIP_QUESTION_RULE}
+${PENDING_COMMERCIAL_QUESTIONS_RULE}
+const briefing = target?.briefing ?? (bootstrapOrder ? inbound.briefing : undefined);
+const saved = target?.pending_commercial_questions
+  ?? (bootstrapOrder ? inbound.pending_commercial_questions : undefined);
+const history = ambiguousTarget ? [] : recentMessages;
+// A document can end the turn before the decision node sees earlier text in the burst.
+const lastReply = history.findLastIndex((message) => message.sender_type !== 'customer');
+const burst = history.slice(lastReply + 1).map((message) => message.text);
+const questions = openCommercialQuestions(saved, history, [...burst, currentText].join('\\n'), [], briefing);
+const contentSummary = 'Conteúdo ' + source.message_type + ' requer atendimento humano no MVP.';
 // ADR 014 (D29): a handoff of any reason opens the order when the ficha already holds a point.
 ${SITE_CHAT_RULE}
 // 28/10/2026, item 9: outside the opening hours the notice says when a seller answers.
@@ -3189,7 +3215,9 @@ return { json: {
     target_contract: 'subject-v1', open_order: false,
     handoff: {
       reason: 'unsupported',
-      summary: 'Conteúdo ' + source.message_type + ' requer atendimento humano no MVP.',
+      summary: questions.length
+        ? 'Motivo: Conteúdo não suportado.' + formatPendingQuestions(questions) + 'Atenção: ' + contentSummary
+        : contentSummary,
       notice: {
         command_id: command + ':notice',
         text: withAfterHours(noticeForChannel(source.channel, 'Recebi ' + received + ', obrigada! Um dos nossos vendedores vai continuar o seu atendimento aqui mesmo.'), source.occurred_at)

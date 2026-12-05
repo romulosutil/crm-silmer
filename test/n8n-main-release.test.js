@@ -29,6 +29,12 @@ const normalized = 'Normalizar evento WhatsApp (MVP)';
 const inbound = 'CRM - Registrar inbound (MVP)';
 const context = 'Montar contexto da IA (MVP)';
 const decision = 'Normalizar decisão da IA (MVP)';
+const contentHandoff = 'Preparar handoff de conteúdo (MVP)';
+const transferSources = await loadRelease(
+  'main-release-vnd-l08-transfer-plan.json',
+);
+const transferRelease = prepareRelease(transferSources, config);
+const transferCandidate = transferRelease.candidate;
 const digest = (/** @type {string|Buffer} */ bytes) =>
   createHash('sha256').update(bytes).digest('hex');
 
@@ -61,10 +67,10 @@ function capture(workflow, version, activeVersion = version) {
   };
 }
 
-/** @param {string} name @param {any} item @param {Record<string, any>} [variables] */
-async function run(name, item, variables = {}) {
+/** @param {string} name @param {any} item @param {Record<string, any>} [variables] @param {any} [workflow] */
+async function run(name, item, variables = {}, workflow = candidate) {
   const result = vm.runInNewContext(
-    `(async function () {\n${node(candidate, name).parameters.jsCode}\n}).call(runtime)`,
+    `(async function () {\n${node(workflow, name).parameters.jsCode}\n}).call(runtime)`,
     {
       $json: item,
       $input: { item: { json: item } },
@@ -278,69 +284,83 @@ test('VND-L08 changes only two code fields on the real reference and preserves t
   assert.ok(node(candidate, 'CRM - Preflight cobranca reservada (MVP)'));
 });
 
-test('VND-L08 operational candidate carries separate questions into a complete handoff', async () => {
-  const expected = [
-    'Qual o valor para 18 peças?',
-    'Qual o prazo para 18 peças?',
-  ];
-  /** @param {string} text @param {any} inboundPatch @param {any} modelPatch */
-  async function decide(text, inboundPatch, modelPatch) {
-    const crm = {
-      accepted: true,
-      conversation_id: 'fixture-conv',
-      automation_epoch: 9,
-      source_revision: 14,
-      automation_message_count: 2,
-      automation_message_cap: 15,
-      order_opening_policy: 'human_confirmation',
-      briefing: {},
-      recent_messages: [],
-      subjects: [],
-      source_subject_ids: [],
-      contact_context: null,
-      sellers: [],
-      ...inboundPatch,
-    };
-    const upstream = {
-      [inbound]: crm,
-      'Preparar inbound CRM (MVP)': { received_at: '2026-12-05T13:00:01.000Z' },
-      [normalized]: {
-        channel: 'whatsapp',
-        event_id: 'fixture-vnd-l08',
-        from: '15550000002',
-        phone_number_id: 'fixture-line',
-        text,
-        customer_name: '',
-        message_type: 'text',
-        occurred_at: '2026-12-05T13:00:00.000Z',
-      },
-    };
-    const prepared = (
-      await run(context, crm, {
+/** @param {string} text @param {any} inboundPatch @param {any} modelPatch @param {any} [workflow] @param {any} [modelOutput] */
+async function decide(
+  text,
+  inboundPatch,
+  modelPatch,
+  workflow = candidate,
+  modelOutput = {},
+) {
+  const crm = {
+    accepted: true,
+    conversation_id: 'fixture-conv',
+    automation_epoch: 9,
+    source_revision: 14,
+    automation_message_count: 2,
+    automation_message_cap: 15,
+    order_opening_policy: 'human_confirmation',
+    briefing: {},
+    recent_messages: [],
+    subjects: [],
+    source_subject_ids: [],
+    contact_context: null,
+    sellers: [],
+    ...inboundPatch,
+  };
+  const upstream = {
+    [inbound]: crm,
+    'Preparar inbound CRM (MVP)': { received_at: '2026-12-05T13:00:01.000Z' },
+    [normalized]: {
+      channel: 'whatsapp',
+      event_id: 'fixture-vnd-l08',
+      from: '15550000002',
+      phone_number_id: 'fixture-line',
+      text,
+      customer_name: '',
+      message_type: 'text',
+      occurred_at: '2026-12-05T13:00:00.000Z',
+    },
+  };
+  const prepared = (
+    await run(
+      context,
+      crm,
+      {
         $: (/** @type {keyof typeof upstream} */ name) => {
           if (!(name in upstream))
             throw new Error('fixture source not executed');
           return { item: { json: upstream[name] } };
         },
-      })
-    ).json;
-    const result = (
-      await run(
-        decision,
-        {
-          output: {
-            reply_text: 'Qual cor você quer?',
-            briefing_patch: modelPatch,
-            answer_status: 'none',
-            person_request: 'none',
-          },
+      },
+      workflow,
+    )
+  ).json;
+  const result = (
+    await run(
+      decision,
+      {
+        output: {
+          reply_text: 'Qual cor você quer?',
+          briefing_patch: modelPatch,
+          answer_status: 'none',
+          person_request: 'none',
+          ...modelOutput,
         },
-        { $: () => ({ item: { json: prepared } }) },
-      )
-    ).json;
-    assert.equal(result.open_order, false);
-    return result;
-  }
+      },
+      { $: () => ({ item: { json: prepared } }) },
+      workflow,
+    )
+  ).json;
+  assert.equal(result.open_order, false);
+  return result;
+}
+
+test('VND-L08 operational candidate carries separate questions into a complete handoff', async () => {
+  const expected = [
+    'Qual o valor para 18 peças?',
+    'Qual o prazo para 18 peças?',
+  ];
   const question = await decide(
     'Qual o valor e o prazo para 18 peças?',
     {
@@ -382,6 +402,226 @@ test('VND-L08 operational candidate carries separate questions into a complete h
   );
   const legacy = await decide('Qual o valor e o prazo para 18 peças?', {}, {});
   assert.equal(legacy.briefing_patch.pending_commercial_questions, undefined);
+});
+
+/** @param {string} summary */
+function pendingItems(summary) {
+  return (
+    handoffSummaryLines(summary).find(
+      (line) => line.key === 'pending-commercial-questions',
+    )?.items ?? []
+  );
+}
+
+test('the transfer fix is reproducible and changes only the two handoff-related Code nodes', () => {
+  assert.deepEqual(prepareRelease(transferSources, config), transferRelease);
+  assert.deepEqual(
+    transferRelease.changes.map(({ node, field }) => [node, field]),
+    [
+      [decision, 'parameters.jsCode'],
+      [contentHandoff, 'parameters.jsCode'],
+    ],
+  );
+  const restored = structuredClone(transferCandidate);
+  for (const name of [decision, contentHandoff]) {
+    assert.match(
+      node(restored, name).parameters.jsCode,
+      /AGENTE-OBS-03 telemetry overlay/u,
+    );
+    node(restored, name).parameters.jsCode = node(
+      transferRelease.rollback,
+      name,
+    ).parameters.jsCode;
+  }
+  assert.deepEqual(restored, transferRelease.rollback);
+});
+
+test('the quote request survives until the briefing is complete and the first price still follows ADR 051', async () => {
+  const quote = 'Gostaria de um orçamento para camisetas.';
+  const saved = await decide(
+    quote,
+    { pending_commercial_questions_supported: true },
+    {},
+    transferCandidate,
+  );
+  assert.equal(saved.handoff_required, false);
+  assert.deepEqual(saved.briefing_patch.pending_commercial_questions, [quote]);
+  const complete = await decide(
+    '15/12/2026',
+    {
+      pending_commercial_questions_supported: true,
+      pending_commercial_questions:
+        saved.briefing_patch.pending_commercial_questions,
+      briefing: {
+        customer_name: 'Pessoa teste',
+        product_type: 'camisetas',
+        product_model: 'camiseta comum',
+        colors: 'verde',
+        quantity: 18,
+        fabrics: 'algodão',
+        artwork_locations: 'frente',
+        artwork_status: 'cliente envia a arte',
+        next_required_field: 'needed_by',
+      },
+    },
+    { needed_by: '15/12/2026' },
+    transferCandidate,
+  );
+  assert.equal(complete.trigger, 'briefing_complete');
+  assert.deepEqual(pendingItems(complete.reasoning), [quote]);
+
+  const firstPrice = await decide(
+    'Qual o valor e o prazo para 18 peças?',
+    {
+      pending_commercial_questions_supported: true,
+    },
+    {},
+    transferCandidate,
+  );
+  assert.equal(firstPrice.handoff_required, false);
+  assert.deepEqual(firstPrice.briefing_patch.pending_commercial_questions, [
+    'Qual o valor para 18 peças?',
+    'Qual o prazo para 18 peças?',
+  ]);
+});
+
+test('low-confidence handoff keeps a quote and a contextual volume question without confirming quantity', async () => {
+  const result = await decide(
+    'Apenas 7 seria possível?',
+    {
+      pending_commercial_questions_supported: true,
+      briefing: {
+        product_type: 'camisetas',
+        briefing_status: 'clarifying',
+        next_required_field: 'product_model',
+      },
+      recent_messages: [
+        {
+          sender_type: 'customer',
+          text: 'Gostaria de um orçamento para camisetas.',
+        },
+      ],
+    },
+    {},
+    transferCandidate,
+    { answer_status: 'unclear' },
+  );
+  assert.equal(result.handoff_reason, 'low_confidence');
+  assert.equal(result.briefing_patch.quantity, undefined);
+  assert.deepEqual(pendingItems(result.reasoning), [
+    'Gostaria de um orçamento para camisetas.',
+    'Apenas 7 seria possível?',
+  ]);
+  for (const text of [
+    'Apenas 7 seria possível?',
+    'Apenas 7 reais seria possível?',
+    'Não quero orçamento.',
+  ]) {
+    const ignored = await decide(
+      text,
+      { pending_commercial_questions_supported: true },
+      {},
+      transferCandidate,
+    );
+    assert.equal(
+      ignored.briefing_patch.pending_commercial_questions,
+      undefined,
+      text,
+    );
+  }
+});
+
+test('an unsupported document carries saved and visible pending questions from the selected subject', async () => {
+  async function document(/** @type {any} */ data, caption = '') {
+    const result = await run(
+      contentHandoff,
+      {
+        conversation_id: 'fixture-transfer',
+        automation_epoch: 9,
+        source_revision: 14,
+        ...data,
+      },
+      {
+        $: (/** @type {string} */ name) => ({
+          item: {
+            json:
+              name === normalized
+                ? {
+                    channel: 'whatsapp',
+                    message_type: 'document',
+                    media: { caption },
+                    document_text: 'Qual o preço secreto?',
+                  }
+                : { received_at: '2026-12-05T13:00:01.000Z' },
+          },
+        }),
+      },
+      transferCandidate,
+    );
+    assert.equal(result.json.payload.handoff.reason, 'unsupported');
+    assert.equal(result.json.payload.open_order, false);
+    assert.match(result.json.payload.handoff.notice.text, /arquivo/u);
+    assert.match(result.json.payload.handoff.summary, /Conteúdo document/u);
+    assert.doesNotMatch(result.json.payload.handoff.summary, /secreto/u);
+    assert.ok(result.json.payload.handoff.summary.length <= 1000);
+    return pendingItems(result.json.payload.handoff.summary);
+  }
+
+  const subjects = [
+    {
+      subject_id: 'subject-1',
+      kind: 'pedido',
+      order_id: 'order-1',
+      order_status: 'pendente',
+      pending_commercial_questions: ['Qual o prazo de produção?'],
+    },
+    {
+      subject_id: 'subject-2',
+      kind: 'pedido',
+      order_id: 'order-2',
+      order_status: 'pendente',
+      pending_commercial_questions: ['Qual o valor do outro pedido?'],
+    },
+  ];
+  const history = [
+    {
+      sender_type: 'customer',
+      subject_ids: ['subject-2'],
+      text: 'Qual o frete do outro pedido?',
+    },
+    {
+      sender_type: 'customer',
+      subject_ids: ['subject-1'],
+      text: 'Qual o prazo de produção?',
+    },
+    {
+      sender_type: 'customer',
+      subject_ids: ['subject-1'],
+      text: 'Qual a quantidade mínima?',
+    },
+  ];
+  assert.deepEqual(
+    await document(
+      { subjects, source_subject_ids: ['subject-1'], recent_messages: history },
+      'Gostaria de um orçamento para uniformes.',
+    ),
+    [
+      'Qual o prazo de produção?',
+      'Qual a quantidade mínima?',
+      'Gostaria de um orçamento para uniformes.',
+    ],
+  );
+  assert.deepEqual(await document({ subjects, recent_messages: history }), []);
+  assert.deepEqual(
+    await document({
+      recent_messages: [
+        { sender_type: 'customer', text: 'Qual o frete?' },
+        { sender_type: 'human', text: 'Já confirmei o frete.' },
+        { sender_type: 'customer', text: 'Qual o preço?' },
+      ],
+    }),
+    ['Qual o preço?'],
+  );
 });
 
 test('validates only the reviewed delta and the exact staged/public version', () => {

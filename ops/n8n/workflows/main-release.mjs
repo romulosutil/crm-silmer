@@ -19,6 +19,7 @@ const versionPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu;
 const codeNodes = new Set([
   'Montar contexto da IA (MVP)',
   'Normalizar decisão da IA (MVP)',
+  'Preparar handoff de conteúdo (MVP)',
 ]);
 const fields = ['id', 'name', 'nodes', 'connections', 'settings', 'nodeGroups'];
 

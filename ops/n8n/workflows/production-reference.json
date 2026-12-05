@@ -151,8 +151,8 @@
     "ops/n8n/patch-waha-inbound-images.mjs": "d4ac511b573a62b73e1746d36ba6200498933598271d019490c1d1100b1cb547",
     "ops/n8n/patch-workflow-failure-diagnostics.mjs": "302cef440d6d3df35ad866ef4c621c8a64e975fd55c5d3a4679aac0de4fd2444",
     "ops/n8n/site-chat/silmer-chat.css": "cbb04246510ce649dec8a7ed2b447b2d202b6f27e698f8dfba2e4275dcc4ca9d",
-    "ops/n8n/workflows/0S5ZS1xeDCSoWovs-dev-test.sanitized.json": "523d3fb6a99ccc8837c6d36229d5e3bcc97fc391001c4c140961bb9849a32487",
-    "ops/n8n/workflows/0S5ZS1xeDCSoWovs-local-test.sanitized.json": "12a7bd1c4fbd1f9da12ac4575d8daa5b8c88146fbc504093c69b20f6f5adf737",
+    "ops/n8n/workflows/0S5ZS1xeDCSoWovs-dev-test.sanitized.json": "11c6345f8a1e17b7b781b4714d21fe1c4e047bbb4eaa15148007a8055fb67402",
+    "ops/n8n/workflows/0S5ZS1xeDCSoWovs-local-test.sanitized.json": "2126072d4c17b361ed43653ff637c00e569c9131aba64e15f3a138a740dc17f4",
     "ops/n8n/workflows/create-daily-checkpoint-workflow.mjs": "2512fc2975d7f551af01aa0707598c3433d811ca56cac86f2f0a77535560cef6",
     "ops/n8n/workflows/create-dev-test-workflow.mjs": "14275d41e261acf7a873b0c31d9b4025777e3df5dadc96576619d3a93424a04f",
     "ops/n8n/workflows/create-evolution-workflow.mjs": "69fb9589a407e67b54663943a9b75ba4248b2833a7620dc183c46476ecfa45c9",
@@ -161,8 +161,8 @@
     "ops/n8n/workflows/daily-checkpoint.sanitized.json": "fc339ff5ba3d5f8929e9479362325705eb92a7067ba17f30e3560106201f4fa9",
     "ops/n8n/workflows/k7tI6T4RhQPyJkn9-0c41ee97-954b-4319-b822-fbb91f239b6e.sanitized.json": "5bd8a12f1cada1c0f6a18c321532571075db920cb790684111c0d6ce282e40bf",
     "ops/n8n/workflows/k7tI6T4RhQPyJkn9-98f96069-ede2-4900-aa5c-7fec0d3b80cb.sanitized.json": "b7bfe0a1b8a086ce9b14fdd7e87a6745aa93bb406815aeada3b0155480eeea3e",
-    "ops/n8n/workflows/k7tI6T4RhQPyJkn9-mvp-simple.sanitized.json": "63b5fcd667359cd966b647b5b6cda1edfdbfb796d1ec22f9199ba97054650e14",
-    "ops/n8n/workflows/k7tI6T4RhQPyJkn9-mvp-simple.sdk.js": "57f1a2825325f543271182616d9649929c8d04c47d9ba5d1c1b48c539279eac3",
+    "ops/n8n/workflows/k7tI6T4RhQPyJkn9-mvp-simple.sanitized.json": "1adf3e61ba672c74847b1c7f21e7071a62060918e074d1a870fa08bb961db4ad",
+    "ops/n8n/workflows/k7tI6T4RhQPyJkn9-mvp-simple.sdk.js": "02606c9f120cea479afafa5574ea02b91f422864c1034ae5f1db4a024658176f",
     "ops/n8n/workflows/organize-vendedor-workflow.mjs": "ef3a5934b4f542b96c81520c448861b436c76b11105be8fa2d73b8b62de3d890",
     "ops/n8n/workflows/prepare-vendedor-update.mjs": "9547c9cbaeb17c7d1b1cdabfccb4b944469198b117fbcfbb935081d3ed35afa9",
     "ops/n8n/workflows/render-mvp-workflow.mjs": "9df30ce6bbd14b3f5381f030045870e0cc9da5172104efb4cdf079c042dedbc9"
@@ -374,6 +374,39 @@
           "path": "ops/n8n/workflows/0S5ZS1xeDCSoWovs-local-test.sanitized.json",
           "beforeSha256": "21925622705b96f6b972c8d23fc10141fb1638e783c964a035ce4dc5251afefb",
           "afterSha256": "12a7bd1c4fbd1f9da12ac4575d8daa5b8c88146fbc504093c69b20f6f5adf737"
+        }
+      ]
+    },
+    {
+      "task": "VND-L08",
+      "date": "2026-12-05",
+      "candidateVersion": "mvp-simple-26",
+      "status": "prepared",
+      "requirements": ["AGT-01", "AGT-03", "AGT-05", "MSG-02"],
+      "runbook": "docs/runbooks/vendedor-prioridades.md",
+      "releasePlan": "ops/n8n/workflows/main-release-vnd-l08-transfer-plan.json",
+      "baseCandidateCommit": "05cb53fd4cb34922dd01f51f013d5478a924490c",
+      "operationalReferenceChanged": false,
+      "changedArtifacts": [
+        {
+          "path": "ops/n8n/workflows/k7tI6T4RhQPyJkn9-mvp-simple.sdk.js",
+          "beforeSha256": "57f1a2825325f543271182616d9649929c8d04c47d9ba5d1c1b48c539279eac3",
+          "afterSha256": "02606c9f120cea479afafa5574ea02b91f422864c1034ae5f1db4a024658176f"
+        },
+        {
+          "path": "ops/n8n/workflows/k7tI6T4RhQPyJkn9-mvp-simple.sanitized.json",
+          "beforeSha256": "63b5fcd667359cd966b647b5b6cda1edfdbfb796d1ec22f9199ba97054650e14",
+          "afterSha256": "1adf3e61ba672c74847b1c7f21e7071a62060918e074d1a870fa08bb961db4ad"
+        },
+        {
+          "path": "ops/n8n/workflows/0S5ZS1xeDCSoWovs-dev-test.sanitized.json",
+          "beforeSha256": "523d3fb6a99ccc8837c6d36229d5e3bcc97fc391001c4c140961bb9849a32487",
+          "afterSha256": "11c6345f8a1e17b7b781b4714d21fe1c4e047bbb4eaa15148007a8055fb67402"
+        },
+        {
+          "path": "ops/n8n/workflows/0S5ZS1xeDCSoWovs-local-test.sanitized.json",
+          "beforeSha256": "12a7bd1c4fbd1f9da12ac4575d8daa5b8c88146fbc504093c69b20f6f5adf737",
+          "afterSha256": "2126072d4c17b361ed43653ff637c00e569c9131aba64e15f3a138a740dc17f4"
         }
       ]
     }

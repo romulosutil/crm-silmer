@@ -1092,7 +1092,7 @@ captura de uma pergunta explícita sobre produzir o modelo de uma foto.
 O ensaio completo da Inbox confirmou preço e prazo. Ainda falta medir o
 efeito da VND-L08 sobre conversas reais.
 
-- [ ] **Transferência** (AGT-01/03/05, MSG-02). Preservar como pendência o
+- [x] **Transferência** (AGT-01/03/05, MSG-02). Preservar como pendência o
       pedido declarativo de orçamento e a dúvida contextual sobre viabilidade
       de produzir o volume solicitado. Na rota de documento ou conteúdo não
       suportado, levar as pendências já registradas ou identificáveis no texto
@@ -1100,7 +1100,9 @@ efeito da VND-L08 sobre conversas reais.
       os casos em baixa confiança, pré-ficha completa e conteúdo não suportado,
       mantendo preço, prazo e mínimo separados quando forem dúvidas distintas.
       Preservar a política da primeira pergunta de preço da ADR 051.
-      [Omissões verificadas](../../../docs/integrations/n8n/revisao-2026-11-20.md#dúvidas-que-ficaram-fora-da-transferência)
+      [Omissões verificadas](../../../docs/integrations/n8n/revisao-2026-11-20.md#dúvidas-que-ficaram-fora-da-transferência) ·
+      [Candidato e validação sintética](../../../docs/runbooks/vendedor-prioridades.md#correção-da-transferência-após-a-vnd-l08).
+      A publicação e a conferência do export no n8n permanecem no gate operacional.
 - [ ] **Retorno após o aceite** (AGT-03/05, PCX-15a–b, MET-01–05). Dar
       visibilidade na fila do responsável às pendências comerciais após assumir,
       com espera em `expediente-v1`. Distinguir aceite, primeira mensagem humana

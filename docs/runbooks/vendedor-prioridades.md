@@ -184,6 +184,26 @@ O [registro de publicação e rollback](n8n-main-release.md#evidência-da-public
 vincula a conferência do export, a referência sanitizada e o backup de
 `bffd6b64`.
 
+#### Evidência dos três testes sintéticos em `4ec7e63e` — 05/12/2026
+
+O ensaio local isolado executou os Code nodes do export sanitizado da
+revisão publicada `4ec7e63e` e passou pela API do CRM, pelo PostgreSQL e pela
+Inbox no Chrome. As respostas do modelo e o transporte do WhatsApp foram
+simulados.
+
+| Conversa sintética e motivo da transferência                                                       | **A responder**, antes de assumir        | **Na transferência**, após assumir       |
+| -------------------------------------------------------------------------------------------------- | ---------------------------------------- | ---------------------------------------- |
+| Pedido de orçamento preservado até completar a pré-ficha (`briefing_complete`)                     | Gostaria de um orçamento para camisetas. | Gostaria de um orçamento para camisetas. |
+| Dúvida sobre a viabilidade do volume após a segunda tentativa de esclarecimento (`low_confidence`) | Apenas 7 seria possível?                 | Apenas 7 seria possível?                 |
+| Prazo já pendente quando chegou um PDF não suportado pelo agente (`unsupported`)                   | Qual o prazo de produção?                | Qual o prazo de produção?                |
+
+Em cada conversa, o item ficou visível com o resumo recolhido. O clique em
+**Assumir atendimento** retornou HTTP 200, e o mesmo handoff passou de
+`pending` para `accepted`. Depois de recarregar a Inbox, o item continuou
+visível em **Na transferência**. A dúvida sobre as 7 peças foi preservada sem
+gravar uma quantidade confirmada. No caso do PDF, a Inbox também exibiu o
+aviso de que o documento exigia atendimento humano.
+
 ## VND-L06 — Contexto e interpretação (11/11/2026)
 
 A [revisão VND-L06](../integrations/n8n/revisao-2026-11-11.md) prepara

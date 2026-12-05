@@ -499,14 +499,14 @@ test('INBOX-VEZ-01: each tab has its own cursor comparator and precedence', asyn
     // An empty page counts its base without the cursor.
     assert.equal(calls[1].values.length, 6, 'the total ignores the cursor');
   }
-  // Precedence: failure, loss, pending handoff, customer's turn, 72 h.
+  // Precedence: failure, loss, handoff or commercial follow-up, customer's turn, 72 h.
   const { repository, calls } = harness([]);
   await repository.list({ bucket: 'respond', actorId: 'r', limit: 1 }, READER);
   const sql = squash(calls[0].sql);
   const order = [
     "WHEN f.failed THEN 'respond'",
     "WHEN f.lost_active THEN 'lost'",
-    "WHEN f.handoff_pending THEN 'respond'",
+    "WHEN f.handoff_pending OR f.commercial_pending THEN 'respond'",
     'WHEN f.customer_turn THEN',
     'effective_reply.occurred_at <= $4::timestamptz',
   ].map((fragment) => sql.indexOf(fragment));

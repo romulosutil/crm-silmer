@@ -4,6 +4,11 @@ export const SERVICES = Object.freeze({
 });
 
 export {
+  commercialQuestions,
+  MAX_COMMERCIAL_QUESTIONS,
+} from './commercial-questions.js';
+
+export {
   createSafeLogger,
   createSafeLogRecord,
   MetricRegistry,

@@ -22,10 +22,11 @@ const SUMMARY =
 
 /**
  * @param {import('@playwright/test').Page} page
- * @param {{summary?: string, handoffStatus?: number, status?: 'pending'|'accepted', preferredSeller?: string, assistantContext?: {status?: number, body: unknown}}} [options]
+ * @param {{summary?: string, handoffStatus?: number, status?: 'pending'|'accepted', commercialFollowup?: boolean, preferredSeller?: string, assistantContext?: {status?: number, body: unknown}}} [options]
  */
 async function setup(page, options = {}) {
   const status = options.status ?? 'pending';
+  const answeredIndexes = /** @type {number[]} */ ([]);
   const conversations = [1, 2].map((number) => ({
     id: `conversation-${number}`,
     version: 4,
@@ -66,6 +67,7 @@ async function setup(page, options = {}) {
       direction: 'inbound',
     },
     requiresAttention: number === 1,
+    commercialReplyPending: number === 1 && options.commercialFollowup === true,
   }));
   const summaryRequests = /** @type {string[]} */ ([]);
   const contextRequests = /** @type {string[]} */ ([]);
@@ -84,6 +86,19 @@ async function setup(page, options = {}) {
       return route.fulfill({
         json: { users: [{ id: 'seller-1', name: 'Vendedor sintético' }] },
       });
+    if (
+      path === '/api/v1/handoffs/handoff-1/commercial-answers' &&
+      options.commercialFollowup
+    ) {
+      expect(request.method()).toBe('POST');
+      expect(request.postDataJSON()).toEqual({
+        index: 0,
+        messageId: 'confirmed-seller-reply',
+      });
+      expect(request.headers()['idempotency-key']).toBeTruthy();
+      answeredIndexes.push(0);
+      return route.fulfill({ json: { answeredIndexes } });
+    }
     if (path === '/api/v1/inbox/conversations')
       return route.fulfill({
         json: {
@@ -124,6 +139,14 @@ async function setup(page, options = {}) {
                 reasonCode: conversation.handoff.reasonCode,
                 status: conversation.handoff.status,
                 summary: options.summary ?? SUMMARY,
+                ...(options.commercialFollowup
+                  ? {
+                      commercialFollowup: {
+                        answeredIndexes,
+                        replyMessageId: 'confirmed-seller-reply',
+                      },
+                    }
+                  : {}),
                 version: 1,
               }
             : null,
@@ -379,6 +402,35 @@ test('leaves the summary out when the reader may not read handoffs', async ({
     page.getByRole('button', { name: 'Resumo da transferência' }),
   ).toHaveCount(0);
   await expect(page.getByText('Perguntou o valor.')).toHaveCount(0);
+});
+
+test('VND-L08: the seller keeps the unanswered part in the queue after marking a confirmed reply', async ({
+  page,
+}) => {
+  await setup(page, {
+    status: 'accepted',
+    commercialFollowup: true,
+    summary:
+      'Motivo: Pré-ficha completa.\nPendências comerciais: ["Qual o preço?","Qual o prazo?"]\nFicha: 9 de 9.',
+  });
+  await page.goto('/inbox/conversation-1');
+  const row = page.locator('[data-conversation-id="conversation-1"]');
+  await expect(row).toContainText('Pendências comerciais');
+  const list = page.getByRole('list', { name: 'Na transferência' });
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  await list
+    .getByRole('button', { name: 'Marcar como respondida: Qual o preço?' })
+    .press('Enter');
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+  await expect(list).toContainText('Qual o prazo?');
+  const toggle = page.getByRole('button', {
+    name: 'Resumo da transferência · Na transferência',
+  });
+  await expect(toggle).toBeFocused();
+  await expect(row).toContainText('Pendências comerciais');
+  await page.reload();
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+  await expect(list).toContainText('Qual o prazo?');
 });
 
 test('INBOX-HANDOFF-02: names the seller the customer asked for', async ({

@@ -1116,7 +1116,11 @@ efeito da VND-L08 sobre conversas reais.
       os pontos ainda pendentes. Medir em produção a cobertura, a mediana, o
       p90 e as repetições após a correção, no mesmo expediente e com casos sem
       resposta à parte.
-      [Evidência após o aceite](../../../docs/integrations/n8n/revisao-2026-11-20.md#casos-sem-avanço-após-o-aceite)
+      A fila mantém os itens abertos após saudação ou resposta parcial. O
+      vendedor registra os itens respondidos com evidência de envio
+      confirmado. A medição em produção segue pendente.
+      [Comportamento e cenários sintéticos](../../../docs/runbooks/vendedor-prioridades.md#retorno-após-o-aceite) ·
+      [Diagnóstico após o aceite](../../../docs/integrations/n8n/revisao-2026-11-20.md#casos-sem-avanço-após-o-aceite)
 - [ ] **Envio sem confirmação** (MSG-02/03, ORC-08, PCX-15f). Na conversa,
       distinguir resultado desconhecido de falha comprovada e dar acesso à
       evidência do envio original. Reaproveitar rastreamento, reserva e

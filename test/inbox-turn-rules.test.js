@@ -429,6 +429,7 @@ test('the registry declares each seal once, with unique keys and priorities', ()
     'unread',
     'delivery',
     'claim',
+    'commercial-reply',
     'urgent',
     'stalled',
     'ready',

@@ -710,6 +710,20 @@ export function createOperationReadRuntime(database, options = {}) {
     environment.ASSISTANT_STALL_MINUTES,
   );
   const clientsConfig = sellerClientsConfiguration(environment);
+  const handoffRepository = new PostgresHandoffReadRepository({
+    contactEnvelopeKey: contactKey,
+    database,
+    handoffEnvelopeKey: readKey(
+      environment.HANDOFF_ENVELOPE_KEY,
+      'HANDOFF_ENVELOPE_KEY',
+    ),
+    n8nEnvelopeKey: environment.N8N_INTEGRATION_ENVELOPE_KEY
+      ? readKey(
+          environment.N8N_INTEGRATION_ENVELOPE_KEY,
+          'N8N_INTEGRATION_ENVELOPE_KEY',
+        )
+      : undefined,
+  });
   const service = createOperationReadService({
     countStalled: (now, actorId) =>
       countStalledConversations(database, now, stallMinutes, actorId),
@@ -725,29 +739,12 @@ export function createOperationReadRuntime(database, options = {}) {
       environment.OPERATION_CURSOR_HMAC_KEY,
       'OPERATION_CURSOR_HMAC_KEY',
     ),
-    handoffRepository: new PostgresHandoffReadRepository({
-      contactEnvelopeKey: readKey(
-        environment.CONTACT_IDENTITY_ENVELOPE_KEY,
-        'CONTACT_IDENTITY_ENVELOPE_KEY',
-      ),
-      database,
-      handoffEnvelopeKey: readKey(
-        environment.HANDOFF_ENVELOPE_KEY,
-        'HANDOFF_ENVELOPE_KEY',
-      ),
-      n8nEnvelopeKey: environment.N8N_INTEGRATION_ENVELOPE_KEY
-        ? readKey(
-            environment.N8N_INTEGRATION_ENVELOPE_KEY,
-            'N8N_INTEGRATION_ENVELOPE_KEY',
-          )
-        : undefined,
-    }),
+    handoffRepository,
     inboxRepository: new PostgresInboxReadRepository({
-      contactEnvelopeKey: readKey(
-        environment.CONTACT_IDENTITY_ENVELOPE_KEY,
-        'CONTACT_IDENTITY_ENVELOPE_KEY',
-      ),
+      contactEnvelopeKey: contactKey,
       database,
+      legacyCommercialPending:
+        handoffRepository.legacyCommercialPending.bind(handoffRepository),
       messageEnvelopeKey: readKey(
         environment.INBOX_MESSAGE_ENVELOPE_KEY,
         'INBOX_MESSAGE_ENVELOPE_KEY',

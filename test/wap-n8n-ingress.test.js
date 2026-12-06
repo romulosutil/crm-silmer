@@ -49,7 +49,7 @@ const settings = {
 const CONTROLLER_FIXTURE = `class Controller {
   async create(req, _res, body) {
         const newWorkflow = (0, workflow_entity_mapper_1.createWorkflowEntityFromPayload)(body);
-        return this.persist(newWorkflow);
+        return this.creationService(newWorkflow);
   }
   async update(req, _res, workflowId, body) {
         const { tags, parentFolderId, aiBuilderAssisted, expectedChecksum, autosaved, ...rest } = body;
@@ -1459,7 +1459,7 @@ test('WAP-E01: raw manual request rejects partial, destination, trigger data and
   assert.equal(effects, 1);
 });
 
-test('WAP-E01: REST workflow writes reject pinData/settings before persistence and prevent scope escape', async () => {
+test('WAP-E01: official create hook and guarded update protect workflow writes before persistence', async () => {
   const workflow = {
     id: 'synthetic',
     name: 'WAP-E01 isolated manual privacy probe',
@@ -1486,6 +1486,27 @@ test('WAP-E01: REST workflow writes reject pinData/settings before persistence a
     },
   );
   const controller = new Controller();
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(
+    new URL('../ops/n8n/wap-workflow-hooks.cjs', import.meta.url),
+    'utf8',
+  );
+  const hook = vm.runInNewContext(source, {
+    module: {},
+    require: (/** @type {string} */ name) =>
+      name === 'node:module'
+        ? { createRequire: () => () => ({ BadRequestError: Error }) }
+        : {
+            guardWorkflowMutation: (
+              /** @type {any} */ existing,
+              /** @type {any} */ payload,
+            ) => guardWorkflowMutation(existing, payload, env),
+          },
+  });
+  controller.creationService = async (/** @type {any} */ entity) => {
+    await hook.workflow.create[0](entity);
+    controller.persist(entity);
+  };
   controller.workflowRepository = { get: async () => workflow };
   let writes = 0;
   controller.persist = () => {
@@ -1525,7 +1546,16 @@ test('WAP-E01: REST workflow writes reject pinData/settings before persistence a
     name: 'legacy-renamed',
     settings: {},
   });
-  assert.equal(writes, 3);
+  await controller.create(
+    {},
+    {},
+    {
+      name: 'legacy',
+      nodes: [],
+      pinData: { Legacy: [{ json: { marker: 'general' } }] },
+    },
+  );
+  assert.equal(writes, 4);
   assert.doesNotThrow(() =>
     guardWorkflowMutation(null, { name: 'legacy', nodes: [] }, {}),
   );
@@ -1549,6 +1579,6 @@ test('WAP-E12: the EasyPanel inline n8n Dockerfile matches the pinned recipe and
   assert.ok(inline.includes(`\n${base}\n`));
   assert.match(
     inline,
-    /\nRUN node \/opt\/silmer\/wap-ingress-patch\.mjs \/usr\/local\/lib\/node_modules\/n8n\nUSER node\n$/u,
+    /\nENTRYPOINT \["tini", "--", "\/bin\/sh", "\/opt\/silmer\/wap-ingress-entrypoint\.sh"\]\n$/u,
   );
 });

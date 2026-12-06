@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
-# WAP-E01/E12. Inline render of ops/n8n/wap-ingress-Dockerfile for EasyPanel;
-# all personal ingress remains default off.
+# Inline render of ops/n8n/wap-ingress-Dockerfile for EasyPanel.
+# WAP-E01. A build-only wrapper; all personal ingress remains default off.
 FROM n8nio/n8n:2.43.7@sha256:3db21366be1d3c77c1708963129c051948573019659e8873e0294be035ffc1b2
 USER root
 COPY <<'SILMER_WAP_INGRESS_RUNTIME_EOF' /opt/silmer/wap-ingress-runtime.cjs
@@ -780,6 +780,7 @@ function inject(source, expected, anchor, insertion) {
 /** expected is overridable only by unit fixtures; installed image always uses pinned hashes.
  * @param {string} source @param {string} [expected] */
 export function patchWebhookSource(source, expected = WEBHOOK_SHA256) {
+  // Preserve native authentication and intervene before the node returns input.
   const anchor =
     '        const node = context.getNode();\n        const rawOptions = node.parameters?.options;';
   const auth = 'validationData = await this.validateAuth(context);';
@@ -794,6 +795,8 @@ export function patchWebhookSource(source, expected = WEBHOOK_SHA256) {
 }
 /** @param {string} source @param {string} [expected] */
 export function patchExecutionsSource(source, expected = EXECUTIONS_SHA256) {
+  // Inspect the initial run data and hold the personal capacity slot until the
+  // native reservation is released on either a write failure or completion.
   const anchor =
     "        let executionStatus = existingExecution ? 'running' : 'new';";
   const releases = [
@@ -817,6 +820,8 @@ export function patchExecutionsSource(source, expected = EXECUTIONS_SHA256) {
 }
 /** @param {string} source @param {string} [expected] */
 export function patchControllerSource(source, expected = CONTROLLER_SHA256) {
+  // Manual execution needs the original HTTP body. Update needs both the stored
+  // workflow and the unmerged incoming changes. workflow.create is an official hook.
   const anchor =
     '        const n8nAuthCookie = this.authService.getCookieToken(req);';
   const lookup =
@@ -826,33 +831,21 @@ export function patchControllerSource(source, expected = CONTROLLER_SHA256) {
     source.indexOf(lookup) > source.indexOf(anchor)
   )
     throw new Error('WAP_N8N_MANUAL_ORDER_MISMATCH');
-  const createAnchor =
-    '        const newWorkflow = (0, workflow_entity_mapper_1.createWorkflowEntityFromPayload)(body);';
   const updateAnchor =
     '        const { tags, parentFolderId, aiBuilderAssisted, expectedChecksum, autosaved, ...rest } = body;';
-  if (
-    [createAnchor, updateAnchor].some(
-      (value) => source.split(value).length !== 2,
-    )
-  )
+  if (source.split(updateAnchor).length !== 2)
     throw new Error('WAP_N8N_SOURCE_MISMATCH');
-  let patched = inject(
+  const patched = inject(
     source,
     expected,
     anchor,
     `        try {\n            require('${helper}').guardManualRequest(dbWorkflow, req.body);\n        } catch {\n            throw new errors_1.BadRequestError('WAP_MANUAL_REQUEST_DENIED');\n        }\n`,
   );
-  patched = patched.replace(
-    createAnchor,
-    `        try {\n            require('${helper}').guardWorkflowMutation(null, body);\n        } catch {\n            throw new errors_1.BadRequestError('WAP_WORKFLOW_WRITE_DENIED');\n        }\n` +
-      createAnchor,
-  );
-  patched = patched.replace(
+  return patched.replace(
     updateAnchor,
     `        const wapCurrentWorkflow = await this.workflowRepository.get({ id: workflowId });\n        try {\n            require('${helper}').guardWorkflowMutation(wapCurrentWorkflow, body);\n        } catch {\n            throw new errors_1.BadRequestError('WAP_WORKFLOW_WRITE_DENIED');\n        }\n` +
       updateAnchor,
   );
-  return patched;
 }
 /** @param {string} root */
 export async function patchInstalledN8n(root) {
@@ -898,5 +891,61 @@ if (
     });
 }
 SILMER_WAP_INGRESS_PATCH_EOF
+COPY <<'SILMER_WAP_WORKFLOW_HOOKS_EOF' /opt/silmer/wap-workflow-hooks.cjs
+'use strict';
+
+const { createRequire } = require('node:module');
+const { BadRequestError } = createRequire(
+  '/usr/local/lib/node_modules/n8n/package.json',
+)('@n8n/errors');
+const { guardWorkflowMutation } = require('./wap-ingress-runtime.cjs');
+
+module.exports = {
+  workflow: {
+    create: [
+      async function guardPersonalWorkflowCreation(workflow) {
+        try {
+          guardWorkflowMutation(null, workflow);
+        } catch {
+          throw new BadRequestError('WAP_WORKFLOW_WRITE_DENIED');
+        }
+      },
+    ],
+  },
+};
+SILMER_WAP_WORKFLOW_HOOKS_EOF
+COPY <<'SILMER_WAP_INGRESS_ENTRYPOINT_EOF' /opt/silmer/wap-ingress-entrypoint.sh
+#!/bin/sh
+set -eu
+
+# Keep the pinned image's hook configuration, including n8n's _FILE fallback.
+hooks="${EXTERNAL_HOOK_FILES-}"
+if [ "${EXTERNAL_HOOK_FILES+x}" != x ] && [ -n "${EXTERNAL_HOOK_FILES_FILE-}" ]; then
+  hooks="$(cat "$EXTERNAL_HOOK_FILES_FILE")"
+fi
+separator="${EXTERNAL_HOOK_FILES_SEPARATOR-}"
+if [ "${EXTERNAL_HOOK_FILES_SEPARATOR+x}" != x ] && [ -n "${EXTERNAL_HOOK_FILES_SEPARATOR_FILE-}" ]; then
+  separator="$(cat "$EXTERNAL_HOOK_FILES_SEPARATOR_FILE")"
+fi
+
+# n8n strips surrounding whitespace and quotes before splitting the list.
+normalize() {
+  printf '%s' "$1" | sed -e 's/^[[:space:]]*//; s/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/; s/^'"'"'\(.*\)'"'"'$/\1/'
+}
+hooks="$(normalize "$hooks")"
+separator="$(normalize "$separator")"
+separator="${separator:-:}"
+hook=/opt/silmer/wap-workflow-hooks.cjs
+case "$separator$hooks$separator" in
+  *"$separator$hook$separator"*) ;;
+  *) hooks="${hooks:+$hooks$separator}$hook" ;;
+esac
+export EXTERNAL_HOOK_FILES="$hooks" EXTERNAL_HOOK_FILES_SEPARATOR="$separator"
+
+exec /docker-entrypoint.sh "$@"
+SILMER_WAP_INGRESS_ENTRYPOINT_EOF
 RUN node /opt/silmer/wap-ingress-patch.mjs /usr/local/lib/node_modules/n8n
+RUN sh -n /opt/silmer/wap-ingress-entrypoint.sh \
+  && node -e "require('/opt/silmer/wap-workflow-hooks.cjs')"
 USER node
+ENTRYPOINT ["tini", "--", "/bin/sh", "/opt/silmer/wap-ingress-entrypoint.sh"]

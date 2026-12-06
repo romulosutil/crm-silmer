@@ -1,6 +1,7 @@
 // Runs inside the patched provider image. Synthetic socket events, real patched
 // methods and real Axios HTTP to the dedicated n8n. Never starts a WhatsApp socket.
 import assert from 'node:assert/strict';
+import { AsyncResource } from 'node:async_hooks';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import {
@@ -61,7 +62,7 @@ async function main() {
   const source = await readFile('/evolution/dist/main.js', 'utf8');
   const snippets = extractGenerationMethods(source);
   stage = 'credential-snapshot-before-serialization';
-  const { BufferJSON } = require('baileys');
+  const { BufferJSON } = await import(require.resolve('baileys'));
   const credentials = {
     pairingCode: 'WAP8CODE',
     advSecretKey: 'synthetic-approved-auth-material',
@@ -121,7 +122,9 @@ async function main() {
   const observations = [];
   const requests = [];
   const rejectionCodes = [];
+  const controlRequest = new AsyncResource('WapSyntheticControl');
   let beforeRetry;
+  let pauseDispatch;
   const config = {
     WEBHOOK: {
       GLOBAL: { ENABLED: false, URL: '' },
@@ -152,7 +155,9 @@ async function main() {
   };
   const H = {
     emit(envelope) {
-      const promise = emitter(envelope);
+      const promise = pauseDispatch
+        ? pauseDispatch.then(() => emitter(envelope))
+        : emitter(envelope);
       requests.push(promise);
       return promise;
     },
@@ -193,7 +198,9 @@ async function main() {
           if (error.response?.status === 503 && beforeRetry) {
             const installReplacement = beforeRetry;
             beforeRetry = null;
-            await installReplacement();
+            // The new binding arrives through the separate control request.
+            // The failing HTTP dispatch must keep its original socket context.
+            await controlRequest.runInAsyncScope(installReplacement);
           }
           throw error;
         },
@@ -262,22 +269,30 @@ async function main() {
   assert.equal(observations.length, 0);
   stage = 'queue-old-generation';
   let release;
-  a.eventProcessingQueue = new Promise((resolve) => {
+  pauseDispatch = new Promise((resolve) => {
     release = resolve;
   });
   runtime.bindNextSocket(a1.instance, a1.source, a1.token);
   methods.eventHandler.call(a);
   const oldCallback = a.client.ev.callback;
-  // This notification enters the native callback and is queued BEFORE reconnect.
+  // A valid callback reaches the emitter before reconnect, but delivery waits.
   await oldCallback({ 'connection.update': { connection: 'connecting' } });
+  await a.eventProcessingQueue;
+  assert.equal(requests.length, 1);
+  pauseDispatch = undefined;
   a.client = socket();
   runtime.bindNextSocket(a2.instance, a2.source, a2.token);
   methods.eventHandler.call(a);
   const newCallback = a.client.ev.callback;
   await advance(a2.source.bindingId);
   stage = 'release-old-and-new-generations';
-  await newCallback({ 'connection.update': { connection: 'connecting' } });
+  // A lifecycle callback left on the replaced socket is suppressed at source.
+  await oldCallback({ 'connection.update': { connection: 'connecting' } });
+  await a.eventProcessingQueue;
+  assert.equal(requests.length, 1);
   release();
+  await flush(a);
+  await newCallback({ 'connection.update': { connection: 'connecting' } });
   await flush(a);
   assert.deepEqual(
     observations.slice(0, 2).map((item) => item.status),
@@ -385,12 +400,15 @@ async function main() {
       retryAfterRevocationRejected: true,
       replacementGenerationAccepted: true,
       pairingCodeExcludedBeforeCredentialSerialization: true,
+      staleSocketLifecycleSuppressed: true,
       observations,
     }) + '\n',
   );
 }
 
 main().catch(() => {
-  process.stderr.write(`WAP_GENERATION_REHEARSAL_FAILED ${stage}\n`);
+  process.stderr.write(
+    `WAP_GENERATION_REHEARSAL_FAILED_${stage.toUpperCase().replaceAll('-', '_')}\n`,
+  );
   process.exitCode = 1;
 });

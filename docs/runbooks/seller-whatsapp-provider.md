@@ -31,7 +31,66 @@ a baseline negativa corresponde ao commit `a1e8b761`.
 retenção operacional de múltiplas instâncias não são homologados por este
 ensaio. WAP-E01/T01-01 permanecem abertos nesses critérios, sem avanço E02.
 
-### Patches entregues
+### Revisão das intervenções no build — WAP-E01 e WAP-E12
+
+Escopo WAP-T01-01 e WAP-T05-05/06 (WAP-02/03/04/09/10/11/12), sob a
+[ADR 092](../adr/092-sanitizacao-pre-persistencia-e-geracao-na-origem.md).
+As bases seguem fixadas pelos índices OCI da Evolution 2.3.7 e do n8n 2.43.7.
+Os patchers verificam SHA-256 integral dos arquivos e a ocorrência única das
+âncoras. A Evolution identifica a intervenção cuja âncora divergiu. Os
+Dockerfiles inline são gerados das fontes e o build verifica a sintaxe dos
+dois arquivos modificados na imagem Evolution e carrega o hook na imagem n8n.
+
+| Intervenção | Proteção e teste correspondente | Ponto de extensão avaliado |
+| --- | --- | --- |
+| Evolution, writer Prisma de `creds` | Exclui `pairingCode` da cópia antes da serialização e preserva as chaves de sessão, o objeto vivo e os demais registros. Teste **real Prisma credential writer** e execução do método extraído da imagem. | O evento Baileys `creds.update` entrega o estado de pareamento ao provedor. Continua necessário um ponto de projeção antes da escrita Prisma. |
+| Evolution, `connectionUpdate`, reconexão e carregamento de instâncias | Aceita lifecycle do socket vigente, salva as credenciais antes da transição 515, limita recuperação transitória e aguarda o binding antes do boot pessoal. Testes **boot leaves allowlisted personal instances idle**, **native 515 handoff**, **transient personal recovery** e **terminal, unregistered and revoked sockets**. | Os endpoints de controle operam por instância. Aguardam-se extensão no lifecycle do socket e controle de retomada por instância. |
+| Evolution, captura em `eventHandler` | Vincula geração e token ao socket antes da fila nativa. Testes **delayed native queue callbacks** e **message events queued under A1**. O ensaio roda os métodos do bundle e atravessa HTTP, incluindo retry revogado. | A configuração de webhook por instância não identifica o socket que criou um evento em voo. Aguardam-se identificação imutável na origem e propagação pela fila. |
+| Evolution, entrada de `emit`, headers e envelope | Recusa evento pessoal sem contexto, entrega o token da geração original mesmo em retry e projeta somente os campos autorizados. Testes **bindings cannot change line/account**, **message envelopes the CRM never uses** e **non-allowlisted instance passes through**. | URL, headers e eventos configuráveis no webhook não fornecem projeção e credencial dinâmicas por geração. |
+| Evolution/Baileys, configuração do socket, handler, fila offline e listener de status | Confirma o stanza sem encaminhá-lo e preserva a fila após falha de ACK. Apenas sockets pessoais habilitados registram o handler. Teste **top-level status ACK uses the pilot socket**, incluindo a linha geral. | A Evolution **2.3.8** inclui o ACK e o enfileiramento upstream, porém registra o listener em todos os sockets. A substituição exige equivalência também na linha geral ou suporte upstream ao recorte por instância. [Release 2.3.8](https://github.com/evolution-foundation/evolution-api/releases/tag/2.3.8) · [Patch nessa tag](https://github.com/evolution-foundation/evolution-api/blob/2.3.8/patches/baileys%2B7.0.0-rc.9.patch) |
+| n8n, Webhook após auth | Verifica source e token, faz projeção de corpo e limpa headers, query, parâmetros e aliases antes de gerar o input. Testes **native authentication still runs before the real helper**, **authenticated challenge output**, **getter-only query** e **per-generation verification**. | `Only Run If` pode rejeitar a requisição, mas não projeta o input nem faz a verificação autoritativa deste contrato. Redação oficial é aplicada na leitura. Um nó privado é suportado, mas exigiria equivalência de auth, publicação, aliases, resposta e migração dos workflows registrados. |
+| n8n, `active-executions` e liberações | Recusa input inicial inseguro, partial/retry/resume e reserva capacidade por binding. Libera junto com o n8n em erro da escrita e encerramento. Testes **initial writer refuses unsafe manual** e **855-event reconnect burst**. | `workflow.preExecute` recebe workflow e modo, sem a pilha de input inicial ou o callback de liberação. |
+| n8n, controller manual e atualização | Examina corpo HTTP manual antes do upgrade de execução. Na atualização, combina registro e payload pré-merge para detectar saída de escopo, pinData e flags ausentes. Testes **raw manual request rejects partial** e **official create hook and guarded update**. | `workflow.update` recebe a entidade preparada pelo serviço. Aguardam-se o corpo original do manual e, para update, registro anterior junto aos campos enviados antes das normalizações. |
+| n8n, criação de workflow | **Saiu a inserção no controller de criação.** O hook oficial `workflow.create` usa a mesma validação e a mesma resposta 400 antes do SQL. O serviço do 2.43.7 preserva nome, nós, settings e pinData até o hook. A guarda agora também cobre outros fluxos de criação que usam esse hook. O teste **official create hook and guarded update** e o ensaio verificam criação válida, pinData e settings inseguros, com uma rota geral fora do escopo. | O entrypoint acrescenta o hook obrigatório à lista de hooks e delega ao entrypoint oficial. O n8n para a inicialização se o hook não puder ser carregado. [Hooks oficiais](https://docs.n8n.io/deploy/host-n8n/configure-n8n/external-hooks/) · [Serviço no 2.43.7](https://github.com/n8n-io/n8n/blob/n8n%402.43.7/packages/cli/src/workflows/workflow-creation.service.ts) |
+
+Os testes estão em [Evolution](../../test/wap-evolution-generation.test.js) e
+[n8n](../../test/wap-n8n-ingress.test.js). Para o n8n, também foram avaliados
+[Only Run If](https://github.com/n8n-io/n8n-docs/blob/main/docs/changelog/README.md#webhook-node-only-run-if),
+[redação de execuções](https://docs.n8n.io/deploy/host-n8n/configure-n8n/security/redact-execution-data/)
+e [nós privados](https://docs.n8n.io/connect/create-nodes/deploy-your-node/install-private-nodes/).
+
+#### Ensaio da atualização e do rollback
+
+No Linux com Docker de desenvolvimento, execute a partir da raiz. O contexto
+antigo vem do commit `9a0dce37` (n8n 2.43.7 com a guarda de criação no
+controller). O ensaio usa rede Docker interna, PostgreSQL, volume de estado,
+workflows e credenciais dedicados. O mesmo estado do n8n atravessa as três
+inicializações e os recursos são removidos ao final.
+
+```sh
+base=$(mktemp -d)
+trap 'rm -rf -- "$base"' EXIT
+git archive 9a0dce37 ops/n8n | tar -x -C "$base"
+node ops/evolution/wap-provider-spike.mjs --isolated-synthetic \
+  --offline-baseline-n8n "$base/ops/n8n"
+```
+
+O JSON precisa registrar `technicalGate=passed`, `privacyFailures=[]`, HTTP
+200 nas rotas geral e pessoal em cada etapa, e recusa 403 da geração revogada
+sem execução durante o rollback. O ensaio inclui dump lógico, logs, estado,
+snapshot e arquivos físicos PostgreSQL/WAL. Ele retorna código 2 quando as
+provas técnicas passam e os gates operacionais continuam abertos. Sem acesso
+ao WhatsApp, usam-se desafios sintéticos. Pareamento no mesmo telefone e
+retenção operacional de WAP-E01/E12 têm evidências próprias.
+
+Para reverter esta troca, restaure a última imagem **patchada** do n8n pelo
+digest registrado antes da atualização e mantenha o banco, o volume, a chave
+de criptografia e as flags. Confirme a linha geral, a rota pessoal e a recusa
+da geração revogada. Use imagem sem as proteções somente depois de desligar o
+ingresso pessoal, conforme a ADR 092. A receita Evolution preserva 2.3.7 e
+seus patches de runtime.
+
+### Patches entregues em novembro de 2026
 
 - n8n 2.43.7 (portado da 2.38.7, ver [porte](#porte-para-o-n8n-2437)):
   [Dockerfile](../../ops/n8n/wap-ingress-Dockerfile),
@@ -88,7 +147,8 @@ O EasyPanel recebe o [Dockerfile inline](../../ops/n8n/wap-ingress-Dockerfile.in
 gerado por `node ops/n8n/render-wap-ingress-dockerfile.mjs` a partir do
 Dockerfile, do runtime e do patcher. Ele está em produção desde 18/11/2026
 (fonte Dockerfile do serviço `schedule/n8n`), e o teste do patch falha se o
-inline divergir das fontes. Rollback: voltar a fonte para `n8nio/n8n:2.43.7`.
+inline divergir das fontes. Para reverter a revisão atual com ingresso pessoal
+habilitado, use a imagem patchada conforme o procedimento acima.
 
 O gate continua `blocked` pelos mesmos motivos: código no mesmo celular e
 retenção operacional de múltiplas instâncias.

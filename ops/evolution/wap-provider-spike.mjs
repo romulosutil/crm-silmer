@@ -29,6 +29,7 @@ async function command(args, input = '', timeout = 180000) {
     const child = spawn('docker', args, { stdio: ['pipe', 'pipe', 'pipe'] });
     const out = [];
     let length = 0;
+    let rehearsalFailure;
     const timer = setTimeout(() => child.kill('SIGKILL'), timeout);
     const capture = (chunk) => {
       length += chunk.length;
@@ -39,6 +40,12 @@ async function command(args, input = '', timeout = 180000) {
     // Docker stderr can include upstream/private errors; never forward it.
     // docker logs multiplexes container stderr onto the CLI stderr stream.
     if (args[0] === 'logs') child.stderr.on('data', capture);
+    else if (args.includes('/probe/ops/evolution/wap-generation-rehearsal.mjs'))
+      child.stderr.on('data', (chunk) => {
+        const marker = chunk.toString().trim();
+        if (/^WAP_GENERATION_REHEARSAL_FAILED_[A-Z_]{1,60}$/u.test(marker))
+          rehearsalFailure = marker;
+      });
     else child.stderr.resume();
     child.on('error', () => {
       clearTimeout(timer);
@@ -46,7 +53,8 @@ async function command(args, input = '', timeout = 180000) {
     });
     child.on('close', (code) => {
       clearTimeout(timer);
-      if (code !== 0) reject(new Error('WAP_DOCKER_COMMAND_FAILED'));
+      if (code !== 0)
+        reject(new Error(rehearsalFailure ?? 'WAP_DOCKER_COMMAND_FAILED'));
       else done(Buffer.concat(out));
     });
     child.stdin.on('error', () => {});
@@ -61,7 +69,14 @@ process.stdout.write(JSON.stringify({status:r.status,cookie:r.headers.get('set-c
 catch { process.stdout.write(JSON.stringify({status:0,body:''})); }`;
 
 export async function runProviderSpike() {
-  if (process.argv[2] !== '--isolated-synthetic')
+  const [, , isolation, baselineOption, baselineContext, ...extra] =
+    process.argv;
+  if (
+    isolation !== '--isolated-synthetic' ||
+    extra.length ||
+    (baselineOption !== undefined &&
+      (baselineOption !== '--offline-baseline-n8n' || !baselineContext))
+  )
     throw new Error('WAP_SPIKE_EXPLICIT_ISOLATION_REQUIRED');
   const suffix = randomBytes(6).toString('hex');
   const prefix = `wap-e01-${suffix}`;
@@ -133,6 +148,7 @@ export async function runProviderSpike() {
   ];
   const report = {
     scope: 'WAP-E01/WAP-T01-01; synthetic, no pairing, no messages',
+    ...(baselineContext ? { offlineBaselineN8n: true } : {}),
     n8nImage: N8N,
     providerSource: 'cd800f2976e1e5b682fbf86a01ee4d85ae61f370',
     checks: {},
@@ -147,8 +163,9 @@ export async function runProviderSpike() {
   let networkCreated = false;
   let imageCreated = false;
   const image = `${prefix}:probe`;
-  let n8nImageCreated = false;
+  const n8nImages = [];
   const n8nImage = `${prefix}:n8n`;
+  const baselineImage = `${prefix}:n8n-baseline`;
   let stage = 'initialization';
   const step = (value) => {
     stage = value;
@@ -201,7 +218,7 @@ export async function runProviderSpike() {
     throw new Error(code);
   };
   const db = `${prefix}-db`;
-  const n8n = `${prefix}-n8n`;
+  let n8n = `${prefix}-n8n`;
   const fixture = `${prefix}-fixture`;
   const provider = `${prefix}-provider`;
   try {
@@ -210,6 +227,7 @@ export async function runProviderSpike() {
     await command([
       'network',
       'create',
+      ...(baselineContext ? ['--internal'] : []),
       '--label',
       `silmer.wap-spike=${suffix}`,
       '--subnet',
@@ -340,6 +358,7 @@ walk('/home/node/.n8n'); process.stdout.write(JSON.stringify(found));`;
       SERVER_URL: `http://${provider}:8080`,
       SILMER_EVOLUTION_INSTANCE: 'wap-synthetic-qr',
     });
+    step('provider-start');
     await run(provider, [
       '--memory=1g',
       '--cpus=1',
@@ -361,8 +380,16 @@ walk('/home/node/.n8n'); process.stdout.write(JSON.stringify(found));`;
         body,
       });
     await wait(
-      async () =>
-        (await providerHttp('/instance/fetchInstances')).status === 200,
+      async () => {
+        try {
+          return (await providerHttp('/instance/fetchInstances')).status === 200;
+        } catch (error) {
+          const logs = (await command(['logs', provider])).toString();
+          if (logs.includes('EVOLUTION_DATABASE_FAILED'))
+            throw new Error('WAP_PROVIDER_DATABASE_START_FAILED');
+          throw error;
+        }
+      },
       'WAP_PROVIDER_NOT_READY',
     );
     step('provider-control');
@@ -438,27 +465,33 @@ walk('/home/node/.n8n'); process.stdout.write(JSON.stringify(found));`;
     ]);
     const n8nVolume = await volume(`${prefix}-n8n-state`);
     step('n8n-patch-build');
-    n8nImageCreated = true;
-    await command(
-      [
-        'build',
-        '--quiet',
-        '--label',
-        `silmer.wap-spike=${suffix}`,
-        '-t',
-        n8nImage,
-        '-f',
-        resolve(root, 'ops/n8n/wap-ingress-Dockerfile'),
-        resolve(root, 'ops/n8n'),
-      ],
-      '',
-      600000,
-    );
-    report.n8nPatchedImage = (
-      await command(['image', 'inspect', n8nImage, '--format', '{{.Id}}'])
-    )
-      .toString()
-      .trim();
+    const buildN8n = async (tag, context) => {
+      n8nImages.push(tag);
+      await command(
+        [
+          'build',
+          '--quiet',
+          '--label',
+          `silmer.wap-spike=${suffix}`,
+          '-t',
+          tag,
+          '-f',
+          resolve(context, 'wap-ingress-Dockerfile'),
+          context,
+        ],
+        '',
+        600000,
+      );
+      return (await command(['image', 'inspect', tag, '--format', '{{.Id}}']))
+        .toString()
+        .trim();
+    };
+    if (baselineContext)
+      report.n8nBaselineImage = await buildN8n(
+        baselineImage,
+        resolve(baselineContext),
+      );
+    report.n8nPatchedImage = await buildN8n(n8nImage, resolve(root, 'ops/n8n'));
     const n8nBaseArgs = [
       '--memory=2g',
       '--cpus=1',
@@ -495,7 +528,7 @@ walk('/home/node/.n8n'); process.stdout.write(JSON.stringify(found));`;
       '-e',
       'N8N_LOG_LEVEL=warn',
     ];
-    await run(n8n, [
+    const n8nEnabledArgs = [
       '--network-alias',
       'wap-n8n',
       ...n8nBaseArgs,
@@ -507,12 +540,15 @@ walk('/home/node/.n8n'); process.stdout.write(JSON.stringify(found));`;
       'SILMER_WAP_INGRESS_VERIFY_URL=http://wap-provider-fixture:8080/ingress/verify',
       '-e',
       `SILMER_WAP_INGRESS_VERIFY_BASIC=${verifierBasic}`,
-      n8nImage,
-    ]);
-    await wait(
-      async () => (await http(n8n, '/healthz/readiness')).status === 200,
-      'WAP_N8N_NOT_READY',
-    );
+    ];
+    const runEnabledN8n = async (tag) => {
+      await run(n8n, [...n8nEnabledArgs, tag]);
+      await wait(
+        async () => (await http(n8n, '/healthz/readiness')).status === 200,
+        'WAP_N8N_NOT_READY',
+      );
+    };
+    await runEnabledN8n(baselineContext ? baselineImage : n8nImage);
     let cookie = '';
     const api = async (path, method = 'GET', body) => {
       const result = await http(n8n, `/rest${path}`, {
@@ -760,15 +796,75 @@ walk('/home/node/.n8n'); process.stdout.write(JSON.stringify(found));`;
         },
         body: { mode, actor, generation },
       });
+    const generalProbe = { message: 'synthetic-general-passthrough' };
+    const checkPreviousWorkflows = async (label) => {
+      const general = await http(n8n, '/webhook/synthetic-general', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: generalProbe,
+      });
+      assert.equal(general.status, 200);
+      assert.deepEqual(JSON.parse(general.body).body, generalProbe);
+      const personal = await post('qr');
+      assert.equal(personal.status, 200);
+      assert.equal(personal.cache, 'no-store');
+      assert.deepEqual(
+        JSON.parse(personal.body),
+        (await fixtureAudit()).canaries.qr,
+      );
+      report.checks[label] = {
+        generalStatus: general.status,
+        personalStatus: personal.status,
+      };
+      await audit(`${label}Privacy`);
+    };
+    if (baselineContext) {
+      step('n8n-baseline-to-candidate');
+      const general = await api('/workflows', 'POST', {
+        name: 'Synthetic general webhook',
+        nodes: [
+          {
+            id: 'general',
+            name: 'General',
+            type: 'n8n-nodes-base.webhook',
+            typeVersion: 2,
+            position: [0, 0],
+            webhookId: 'synthetic-general',
+            parameters: {
+              httpMethod: 'POST',
+              path: 'synthetic-general',
+              responseMode: 'lastNode',
+              options: {},
+            },
+          },
+        ],
+        connections: {},
+        settings: { executionOrder: 'v1' },
+      });
+      await api(`/workflows/${general.id}/activate`, 'POST', {
+        versionId: general.versionId,
+      });
+      await checkPreviousWorkflows('baselineWorkflows');
+      await command(['stop', n8n]);
+      n8n = `${prefix}-n8n-upgraded`;
+      await runEnabledN8n(n8nImage);
+      await checkPreviousWorkflows('upgradedWorkflows');
+      // Exercise creation on the new image as well as reading existing workflows.
+      await api('/workflows', 'POST', {
+        ...model,
+        name: 'WAP-E01 isolated candidate create',
+      });
+    }
     step('n8n-negative-guards');
+    const qrCalls = (await fixtureAudit()).calls.qr;
     assert.equal((await post('qr', false)).status, 403);
     for (const [actor, generation] of [
       ['synthetic-other', 1],
       ['synthetic-a', 0],
     ]) {
-      await post('qr', true, actor, generation);
-      assert.equal((await fixtureAudit()).calls.qr, undefined);
+      assert.equal((await post('qr', true, actor, generation)).status, 403);
     }
+    assert.equal((await fixtureAudit()).calls.qr, qrCalls);
     report.checks.n8nGuard =
       'unauthenticated, non-allowlisted and stale synthetic generation denied before fixture';
     const numericCount = await executionCount();
@@ -838,7 +934,10 @@ walk('/home/node/.n8n'); process.stdout.write(JSON.stringify(found));`;
     report.checks.pinDataWriteRejectedBeforePersistence = true;
     await audit('pinDataDenied');
     step('n8n-success-error');
-    for (const mode of ['qr', 'code', 'provider-qr', 'provider-code']) {
+    const providerModes = baselineContext
+      ? []
+      : ['provider-qr', 'provider-code'];
+    for (const mode of ['qr', 'code', ...providerModes]) {
       const response = await post(mode);
       report.checks.roundTrip ??= {};
       report.checks.roundTrip[mode] = {
@@ -858,6 +957,7 @@ walk('/home/node/.n8n'); process.stdout.write(JSON.stringify(found));`;
       ['provider-qr', 'wap-synthetic-qr'],
       ['provider-code', 'wap-synthetic-code'],
     ]) {
+      if (baselineContext) break;
       const body = (await fixtureAudit()).canaries[mode];
       const observed = report.checks.provider[name];
       observed.connect = 200;
@@ -925,6 +1025,7 @@ walk('/home/node/.n8n'); process.stdout.write(JSON.stringify(found));`;
       'replacementGenerationAccepted',
       'lifecycleEventsRejectedWithoutUnhandledRejection',
       'pairingCodeExcludedBeforeCredentialSerialization',
+      'staleSocketLifecycleSuppressed',
     ])
       assert.equal(generationProof[check], true);
     assert.equal(await executionCount(), countBeforeGeneration + 4);
@@ -1086,6 +1187,33 @@ walk('/home/node/.n8n'); process.stdout.write(JSON.stringify(found));`;
     report.checks.defaultOffLogsLeak = offLogsLeak;
     assert.equal(offLogsLeak, false);
     await command(['stop', n8nOff]);
+    if (baselineContext) {
+      step('n8n-candidate-to-baseline');
+      n8n = `${prefix}-n8n-rollback`;
+      await runEnabledN8n(baselineImage);
+      await checkPreviousWorkflows('rollbackWorkflows');
+      assert.equal((await api(`/workflows/${workflow.id}`)).id, workflow.id);
+      const a1 = generationBindings[0];
+      const before = await executionCount();
+      const stale = await http(n8n, '/webhook/wap-e01-generation', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Silmer-Evolution-Token': generationTransportToken,
+          'X-Silmer-Wap-Generation-Token': a1.token,
+        },
+        body: {
+          event: 'connection.update',
+          instance: a1.instance,
+          source: a1.source,
+          data: { state: 'connecting' },
+        },
+      });
+      assert.equal(stale.status, 403);
+      assert.equal(await executionCount(), before);
+      report.checks.rollbackRejectsStaleGeneration = true;
+      await command(['stop', n8n]);
+    }
     const stateReader = `${prefix}-state-reader`;
     containers.push(stateReader);
     const snapshot = await command([
@@ -1230,10 +1358,9 @@ walk('/home/node/.n8n'); process.stdout.write(JSON.stringify(found));`;
         cleanupErrors.push('image');
       }
     }
-    if (n8nImageCreated) {
+    for (const tag of n8nImages) {
       try {
-        if (await owned('image', n8nImage))
-          await command(['image', 'rm', n8nImage]);
+        if (await owned('image', tag)) await command(['image', 'rm', tag]);
       } catch {
         cleanupErrors.push('n8n-image');
       }

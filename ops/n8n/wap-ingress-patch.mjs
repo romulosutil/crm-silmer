@@ -23,6 +23,7 @@ function inject(source, expected, anchor, insertion) {
 /** expected is overridable only by unit fixtures; installed image always uses pinned hashes.
  * @param {string} source @param {string} [expected] */
 export function patchWebhookSource(source, expected = WEBHOOK_SHA256) {
+  // Preserve native authentication and intervene before the node returns input.
   const anchor =
     '        const node = context.getNode();\n        const rawOptions = node.parameters?.options;';
   const auth = 'validationData = await this.validateAuth(context);';
@@ -37,6 +38,8 @@ export function patchWebhookSource(source, expected = WEBHOOK_SHA256) {
 }
 /** @param {string} source @param {string} [expected] */
 export function patchExecutionsSource(source, expected = EXECUTIONS_SHA256) {
+  // Inspect the initial run data and hold the personal capacity slot until the
+  // native reservation is released on either a write failure or completion.
   const anchor =
     "        let executionStatus = existingExecution ? 'running' : 'new';";
   const releases = [
@@ -60,6 +63,8 @@ export function patchExecutionsSource(source, expected = EXECUTIONS_SHA256) {
 }
 /** @param {string} source @param {string} [expected] */
 export function patchControllerSource(source, expected = CONTROLLER_SHA256) {
+  // Manual execution needs the original HTTP body. Update needs both the stored
+  // workflow and the unmerged incoming changes. workflow.create is an official hook.
   const anchor =
     '        const n8nAuthCookie = this.authService.getCookieToken(req);';
   const lookup =
@@ -69,33 +74,21 @@ export function patchControllerSource(source, expected = CONTROLLER_SHA256) {
     source.indexOf(lookup) > source.indexOf(anchor)
   )
     throw new Error('WAP_N8N_MANUAL_ORDER_MISMATCH');
-  const createAnchor =
-    '        const newWorkflow = (0, workflow_entity_mapper_1.createWorkflowEntityFromPayload)(body);';
   const updateAnchor =
     '        const { tags, parentFolderId, aiBuilderAssisted, expectedChecksum, autosaved, ...rest } = body;';
-  if (
-    [createAnchor, updateAnchor].some(
-      (value) => source.split(value).length !== 2,
-    )
-  )
+  if (source.split(updateAnchor).length !== 2)
     throw new Error('WAP_N8N_SOURCE_MISMATCH');
-  let patched = inject(
+  const patched = inject(
     source,
     expected,
     anchor,
     `        try {\n            require('${helper}').guardManualRequest(dbWorkflow, req.body);\n        } catch {\n            throw new errors_1.BadRequestError('WAP_MANUAL_REQUEST_DENIED');\n        }\n`,
   );
-  patched = patched.replace(
-    createAnchor,
-    `        try {\n            require('${helper}').guardWorkflowMutation(null, body);\n        } catch {\n            throw new errors_1.BadRequestError('WAP_WORKFLOW_WRITE_DENIED');\n        }\n` +
-      createAnchor,
-  );
-  patched = patched.replace(
+  return patched.replace(
     updateAnchor,
     `        const wapCurrentWorkflow = await this.workflowRepository.get({ id: workflowId });\n        try {\n            require('${helper}').guardWorkflowMutation(wapCurrentWorkflow, body);\n        } catch {\n            throw new errors_1.BadRequestError('WAP_WORKFLOW_WRITE_DENIED');\n        }\n` +
       updateAnchor,
   );
-  return patched;
 }
 /** @param {string} root */
 export async function patchInstalledN8n(root) {

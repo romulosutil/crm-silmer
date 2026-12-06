@@ -154,10 +154,10 @@ jobs:
           fi
 
           if has_changes "$PR_BASE_SHA" "$PR_HEAD_SHA" \
-            ops/n8n/wap-ingress-Dockerfile \
-            ops/n8n/wap-ingress-Dockerfile.inline \
-            ops/n8n/wap-ingress-patch.mjs \
-            ops/n8n/wap-ingress-runtime.cjs; then
+            ops/evolution \
+            'ops/n8n/wap-ingress-*' \
+            ops/n8n/wap-workflow-hooks.cjs \
+            ops/n8n/wap-pairing-privacy-probe.mjs; then
             echo 'wap_ingress_image_required=true' >> "$GITHUB_OUTPUT"
           fi
 
@@ -211,6 +211,25 @@ jobs:
           docker build -t crm-wap-ingress-test -f ops/n8n/wap-ingress-Dockerfile.inline ops/n8n
           docker run --rm --network none --entrypoint node crm-wap-ingress-test \
             --check /usr/local/lib/node_modules/n8n/dist/active-executions.js
+      - name: Rehearse personal WhatsApp image update and rollback on isolated state
+        if: steps.image_scope.outputs.wap_ingress_image_required == 'true'
+        timeout-minutes: 12
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          baseline=$(mktemp -d)
+          trap 'rm -rf -- "$baseline"' EXIT
+          git archive "${BASE_SHA:-HEAD^}" ops/n8n | tar -x -C "$baseline"
+          status=0
+          node ops/evolution/wap-provider-spike.mjs --isolated-synthetic \
+            --offline-baseline-n8n "$baseline/ops/n8n" > "$baseline/evidence.json" || status=$?
+          cat "$baseline/evidence.json"
+          test "$status" -eq 2
+          jq -e '.technicalGate == "passed" and .failure == null and .privacyFailures == []
+            and .checks.upgradedWorkflows.generalStatus == 200
+            and .checks.rollbackWorkflows.personalStatus == 200
+            and .checks.rollbackRejectsStaleGeneration == true' "$baseline/evidence.json"
       - name: Restore Playwright browsers
         if: steps.image_scope.outputs.e2e_required == 'true'
         uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3

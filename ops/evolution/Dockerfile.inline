@@ -1436,44 +1436,56 @@ export function patchEvolutionGeneration(bundle) {
     throw new Error('WAP_EVOLUTION_BUNDLE_MISMATCH');
   const runtime = `require(${JSON.stringify(WAP_GENERATION_RUNTIME_PATH)})`;
   const replacements = [
-    [PRISMA_CREDENTIAL_WRITER, patchedPrismaCredentialWriter()],
     [
+      'prisma-credentials',
+      PRISMA_CREDENTIAL_WRITER,
+      patchedPrismaCredentialWriter(),
+    ],
+    [
+      'current-socket-lifecycle',
       'async connectionUpdate({qr:e,connection:t,lastDisconnect:o}){',
       `async connectionUpdate({qr:e,connection:t,lastDisconnect:o}){if(!${runtime}.observeConnection(this.instanceName,this.client,t,Boolean(e)))return;`,
     ],
     [
+      'pairing-and-recovery',
       'await this.connectToWhatsapp(this.phoneNumber)',
       `await ${runtime}.continueAfterPairing(this.instanceName,this.client,i,async save=>{if(save)await this.instance.authState.saveCreds();return this.connectToWhatsapp(this.phoneNumber)},this.instance?.authState?.state?.creds?.registered===true,socket=>{if(this.client===socket)socket.end(new Error('WAP_RECOVERY_TIMEOUT'))})`,
     ],
     [
+      'defer-personal-startup',
       's.connectionStatus==="open"||s.connectionStatus==="connecting"?(this.logger.info(`Auto-connecting instance',
       `(s.connectionStatus==="open"||s.connectionStatus==="connecting")&&!${runtime}.deferPairingStartup(s.instanceName,s.connectionStatus)?(this.logger.info(\`Auto-connecting instance`,
     ],
     [
+      'capture-before-native-queue',
       'eventHandler(){this.client.ev.process(async e=>{',
       `eventHandler(){const silmerWapRuntime=${runtime},silmerWapSource=silmerWapRuntime.captureSocket(this.instanceName,this.client);const silmerWapProcess=cb=>this.client.ev.process(silmerWapRuntime.wrap(silmerWapSource,cb));silmerWapProcess(async e=>{`,
     ],
     [
+      'scope-status-ack-to-personal-sockets',
       'emitOwnEvents:!1,shouldIgnoreJid:',
       `emitOwnEvents:!1,silmerAckTopLevelStatus:${runtime}.shouldAckTopLevelStatus(this.instanceName),shouldIgnoreJid:`,
     ],
     [
+      'require-socket-source-for-personal-webhook',
       `${METHOD_START}if(u&&!u.includes("webhook"))return;`,
       `${METHOD_START}const silmerWapRuntime=${runtime};let silmerWapSource;try{silmerWapSource=silmerWapRuntime.current(e,o)}catch{this.logger.warn("WAP_GENERATION_EVENT_REJECTED");return;}if(u&&!u.includes("webhook"))return;`,
     ],
     [
+      'carry-original-generation-token',
       'g=d?.events,f={...d?.headers||{}};',
       'g=d?.events,f=silmerWapRuntime.headers(silmerWapSource,{...d?.headers||{}});',
     ],
     [
+      'project-personal-webhook-envelope',
       BODY,
       `C;try{C=silmerWapRuntime.envelope(silmerWapSource,${BODY.slice(2, -1)});}catch{this.logger.warn("WAP_GENERATION_EVENT_REJECTED");return;}`,
     ],
   ];
   let patched = bundle;
-  for (const [before, after] of replacements) {
+  for (const [purpose, before, after] of replacements) {
     if (patched.split(before).length !== 2)
-      throw new Error('WAP_EVOLUTION_ANCHOR_MISMATCH');
+      throw new Error(`WAP_EVOLUTION_ANCHOR_MISMATCH: ${purpose}`);
     patched = patched.replace(before, after);
   }
   return patched;
@@ -1487,9 +1499,13 @@ export function patchBaileysStatusReceiver(source) {
   const offlineFactory = '    const makeOfflineNodeProcessor = () => {';
   const offlineQueue = '        const nodes = [];';
   const ackListener = "    ws.on('CB:ack,class:message', (node) => {";
-  for (const anchor of [offlineFactory, offlineQueue, ackListener])
+  for (const [purpose, anchor] of [
+    ['ack-without-decoding', offlineFactory],
+    ['preserve-offline-order', offlineQueue],
+    ['register-status-listener', ackListener],
+  ])
     if (source.split(anchor).length !== 2)
-      throw new Error('WAP_BAILEYS_RECEIVER_ANCHOR_MISMATCH');
+      throw new Error(`WAP_BAILEYS_RECEIVER_ANCHOR_MISMATCH: ${purpose}`);
   return source
     .replace(
       offlineFactory,
@@ -1596,6 +1612,7 @@ if (
 
 SILMER_WAP_GENERATION_PATCH_EOF
 RUN node /evolution/silmer-wap-generation-patch.mjs /evolution/dist/main.js /evolution/node_modules/baileys/lib/Socket/messages-recv.js \
+  && node --check /evolution/dist/main.js \
   && node --check /evolution/node_modules/baileys/lib/Socket/messages-recv.js
 RUN mkdir -p /evolution/instances /evolution/store && chown -R node:node /evolution/instances /evolution/store /evolution/prisma /evolution/node_modules/.prisma
 USER node

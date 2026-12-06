@@ -21,6 +21,7 @@ export {
   PostgresInboxRepository,
 } from './adapters/postgres-inbox-repository.js';
 export { PostgresInboxReadRepository } from './adapters/postgres-inbox-read-repository.js';
+export { CONCLUDED_SENDS_SQL } from './adapters/postgres-outbound-delivery-evidence.js';
 export {
   INBOX_BUCKETS,
   SILENT_AFTER_HOURS,

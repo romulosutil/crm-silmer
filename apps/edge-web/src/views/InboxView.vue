@@ -1791,13 +1791,13 @@ async function checkMessageDelivery(messageId) {
     // Only delivery fields change; drafts, subjects and the thread stay intact.
     current.deliveryStatus = updated.deliveryStatus;
     current.deliveryErrorCode = updated.deliveryErrorCode;
+    current.deliveryEvidence = updated.deliveryEvidence;
     current.status = updated.status;
     const notices = {
       sent: 'Envio confirmado pelo serviço de mensagens.',
       delivered: 'Mensagem entregue.',
       read: 'Mensagem lida.',
-      failed:
-        'O envio continua com problema. Consulte os detalhes para suporte.',
+      failed: 'Falha confirmada. Consulte a evidência do envio original.',
     };
     deliveryCheckNotice.value =
       notices[updated.deliveryStatus] ??
@@ -1836,6 +1836,8 @@ function describeError(cause, path = '') {
     return 'Esta conversa é de teste e não envia mensagens pelo WhatsApp.';
   if (code === 'WHATSAPP_SEND_UNAVAILABLE')
     return 'Não foi possível enviar pelo WhatsApp desta linha. Seu rascunho foi mantido.';
+  if (code === 'INBOX_SEND_UNCONFIRMED')
+    return 'Esta mensagem já tem um envio sem confirmação. Confira a evidência do envio original no histórico. Seu rascunho foi mantido.';
   // RFC 052: the loss and reminder commands refuse with a code of their own.
   const known = turnCommandError(code);
   if (known) return `${known}${suffix}`;

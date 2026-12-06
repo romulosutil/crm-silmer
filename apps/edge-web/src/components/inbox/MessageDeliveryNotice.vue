@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { assistantOf } from '../../lib/assistant-performance.js';
+import { dateTimeBR } from '../../lib/format.js';
 import {
   deliveryFailureCode,
   deliveryFailureHint,
@@ -15,6 +16,7 @@ const props = defineProps({
 });
 const emit = defineEmits(['check']);
 
+const evidence = computed(() => props.message.deliveryEvidence);
 const visible = computed(() =>
   ['failed', 'outcome_unknown'].includes(props.message.deliveryStatus),
 );
@@ -42,20 +44,30 @@ const title = computed(() => {
       ? 'Entrega ainda sem confirmação'
       : 'Falha de entrega no WhatsApp';
   if (uncertain.value) return 'Ainda não conseguimos confirmar o envio';
+  if (evidence.value?.outcome === 'delivery_failed')
+    return 'Falha de entrega confirmada pelo WhatsApp';
   if (recipientFailure.value === 'EVOLUTION_RECIPIENT_NOT_FOUND')
     return 'WhatsApp não reconheceu este número';
   if (recipientFailure.value === 'EVOLUTION_RECIPIENT_CHECK_UNAVAILABLE')
     return 'Não foi possível verificar o número no WhatsApp';
+  if (evidence.value?.outcome === 'failed_before_transport')
+    return 'Falha comprovada antes do envio';
   return fromAssistant.value
     ? `A resposta ${assistantOf()} não foi enviada`
     : 'O envio encontrou um problema';
 });
 const description = computed(() => {
   if (fromDevice.value) return '';
+  if (evidence.value?.outcome === 'unconfirmed')
+    return 'A repetição desta mensagem está bloqueada até a confirmação do envio original. Use Verificar envio para atualizar o status.';
+  if (evidence.value?.outcome === 'delivery_failed')
+    return 'O WhatsApp registrou falha na entrega desta mensagem.';
   if (recipientFailure.value === 'EVOLUTION_RECIPIENT_NOT_FOUND')
     return 'A mensagem não foi enviada. Confira o telefone do cliente antes de enviar outra mensagem.';
   if (recipientFailure.value === 'EVOLUTION_RECIPIENT_CHECK_UNAVAILABLE')
     return 'A mensagem não foi enviada porque a verificação do número não pôde ser concluída. Verifique o status atualizado antes de tentar outra mensagem.';
+  if (evidence.value?.outcome === 'failed_before_transport')
+    return 'Os registros confirmam que a mensagem parou antes do envio ao WhatsApp.';
   if (fromAssistant.value) {
     return uncertain.value
       ? `A confirmação desta resposta ${assistantOf()} está demorando. Verifique o envio antes de repetir a informação ao cliente.`
@@ -72,15 +84,15 @@ function check() {
 </script>
 
 <template>
-  <div v-if="visible" class="message-delivery-notice">
-    <p class="message-delivery-notice__title">
+  <div v-if="visible || evidence" class="message-delivery-notice">
+    <p v-if="visible" class="message-delivery-notice__title">
       <strong>{{ title }}</strong>
     </p>
-    <p v-if="description" :id="descriptionId">{{ description }}</p>
+    <p v-if="visible && description" :id="descriptionId">{{ description }}</p>
     <button
-      v-if="!fromDevice"
+      v-if="visible && !fromDevice"
       type="button"
-      :aria-describedby="descriptionId"
+      :aria-describedby="description ? descriptionId : undefined"
       :aria-disabled="checking || undefined"
       :aria-busy="checking || undefined"
       @click="check"
@@ -94,7 +106,9 @@ function check() {
       }}
     </button>
     <details>
-      <summary>Detalhes para suporte</summary>
+      <summary>
+        {{ evidence ? 'Evidência do envio original' : 'Detalhes para suporte' }}
+      </summary>
       <p>
         Referência: <code>{{ message.id }}</code>
       </p>
@@ -102,6 +116,44 @@ function check() {
         Código técnico: <code>{{ technicalCode }}</code>
       </p>
       <p v-if="technicalHint">{{ technicalHint }}</p>
+      <p v-if="evidence">
+        Registrado na conversa em
+        <time :datetime="message.occurredAt">{{
+          dateTimeBR(message.occurredAt)
+        }}</time
+        >.
+      </p>
+      <p v-if="evidence?.attemptedAt">
+        Tentativa registrada em
+        <time :datetime="evidence.attemptedAt">{{
+          dateTimeBR(evidence.attemptedAt)
+        }}</time
+        >.
+      </p>
+      <p v-if="evidence?.reservedAt">
+        Reserva registrada em
+        <time :datetime="evidence.reservedAt">{{
+          dateTimeBR(evidence.reservedAt)
+        }}</time
+        >.
+      </p>
+      <p v-if="evidence?.updatedAt">
+        Último status registrado em
+        <time :datetime="evidence.updatedAt">{{
+          dateTimeBR(evidence.updatedAt)
+        }}</time
+        >.
+      </p>
+      <p v-if="evidence?.confirmedAt">
+        Confirmação do envio registrada em
+        <time :datetime="evidence.confirmedAt">{{
+          dateTimeBR(evidence.confirmedAt)
+        }}</time
+        >.
+      </p>
+      <p v-else-if="evidence?.outcome === 'unconfirmed'">
+        Aguardando confirmação do envio.
+      </p>
     </details>
   </div>
 </template>

@@ -666,6 +666,19 @@ if (connectionString) {
         'human',
         '2026-09-08T13:15:00.000Z',
       );
+      const stillUnconfirmed = await reads.getConversation({
+        conversationId: primary,
+      });
+      assert.equal(
+        stillUnconfirmed.conversation.deliveryIssue.status,
+        'outcome_unknown',
+      );
+      await pool.query(
+        `UPDATE crm.messages
+         SET status='sent', delivery_status='sent', delivery_status_at=$2
+         WHERE conversation_id=$1 AND status='outcome_unknown'`,
+        [primary, '2026-09-08T13:16:00.000Z'],
+      );
       const answered = await reads.getConversation({ conversationId: primary });
       assert.equal(answered.conversation.waitingSince, null);
       assert.equal(answered.conversation.deliveryIssue, null);

@@ -481,6 +481,15 @@ async function send() {
     if (
       cause instanceof ApiError &&
       cause.problem.accepted === false &&
+      cause.code === 'INBOX_SEND_UNCONFIRMED'
+    ) {
+      error.value =
+        'Este anexo já tem um envio sem confirmação. Confira a evidência do envio original no histórico.';
+      return;
+    }
+    if (
+      cause instanceof ApiError &&
+      cause.problem.accepted === false &&
       cause.code === 'NON_PRODUCTION_CONVERSATION'
     ) {
       error.value =

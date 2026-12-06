@@ -1134,6 +1134,7 @@ efeito da VND-L08 sobre conversas reais.
       do envio incerto. Nos casos históricos, reconciliar apenas com prova
       individual e preservar o histórico de tentativas.
       [Envios observados](../../../docs/integrations/n8n/revisao-2026-11-20.md#envios-sem-confirmação) ·
+      [Correção e cenários sintéticos](../../../docs/runbooks/inbox-delivery-feedback.md#vnd-l08--envios-humanos-sem-confirmação) ·
       [Rastreamento existente](#ops-inbox-send-13--evidência-por-envio-incerto) ·
       [Reconciliação tardia](../../../docs/runbooks/inbox-delivery-feedback.md#reconciliação-da-fila-após-confirmação-tardia--03112026)
 

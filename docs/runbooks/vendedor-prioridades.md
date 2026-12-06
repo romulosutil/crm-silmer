@@ -225,6 +225,25 @@ uma marcação repetida e uma tentativa de outro vendedor. Também exercitam
 transferências anteriores ao novo campo de acompanhamento e a
 persistência após recarregar a Inbox.
 
+##### Evidência em produção do PR #516 — 06/12/2026
+
+O teste usou a linha geral do WhatsApp e a Inbox de produção na revisão
+`7ac5fe01`, após a aplicação da migração `0094` e o rollout da API e do
+worker. A mensagem sintética pediu preço e prazo para 18 peças no mesmo
+turno. [PR #516](https://github.com/romulosutil/crm-silmer/pull/516) ·
+[Ciclo QA-516-NOVO na Inbox](https://crm.silmer.com.br/inbox/conversation-c292db59-d137-4863-b4fb-54bf7e7806f5)
+
+- Antes de assumir, **A responder** mostrou “Qual o valor para 18 peças?” e
+  “Qual o prazo para 18 peças?” como dois itens. O aceite preservou os dois
+  em **Na transferência**.
+- A saudação “Olá, tudo bem?” foi entregue e manteve as duas pendências
+  abertas, com a conversa em **Responder**.
+- Após o envio confirmado da resposta só de preço, o vendedor marcou apenas
+  o item de valor como respondido. “Qual o prazo para 18 peças?” ficou como
+  única pendência em **Na transferência**. A conversa permaneceu em
+  **Responder → Minhas**, com o selo **Pendências comerciais**, inclusive
+  após recarregar a Inbox.
+
 ## VND-L06 — Contexto e interpretação (11/11/2026)
 
 A [revisão VND-L06](../integrations/n8n/revisao-2026-11-11.md) prepara

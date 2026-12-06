@@ -1108,19 +1108,23 @@ efeito da VND-L08 sobre conversas reais.
       [Revisão publicada `4ec7e63e`](https://schedule-n8n.jicnzg.easypanel.host/workflow/k7tI6T4RhQPyJkn9/history/4ec7e63e-39ae-4065-ba17-0cb34a0cb1a3) ·
       [Conferência do export](../../../docs/runbooks/n8n-main-release.md#evidência-da-publicação-da-correção-de-transferência) ·
       [Evidência dos três testes no runbook](../../../docs/runbooks/vendedor-prioridades.md#evidência-dos-três-testes-sintéticos-em-4ec7e63e--05122026).
-- [ ] **Retorno após o aceite** (AGT-03/05, PCX-15a–b, MET-01–05). Dar
+- [x] **Correção do retorno após o aceite** (AGT-03/05, PCX-15a–b). Dar
       visibilidade na fila do responsável às pendências comerciais após assumir,
       com espera em `expediente-v1`. Distinguir aceite, primeira mensagem humana
       confirmada e primeiro retorno útil. Validar que saudação ou confirmação
       genérica mantém as dúvidas abertas e que resposta parcial mantém visíveis
-      os pontos ainda pendentes. Medir em produção a cobertura, a mediana, o
-      p90 e as repetições após a correção, no mesmo expediente e com casos sem
-      resposta à parte.
-      A fila mantém os itens abertos após saudação ou resposta parcial. O
-      vendedor registra os itens respondidos com evidência de envio
-      confirmado. A medição em produção segue pendente.
+      os pontos ainda pendentes. Concluída em 06/12/2026, após a validação
+      sintética em produção. A saudação manteve preço e prazo pendentes.
+      Depois de marcar só o preço, o prazo seguiu em “Na transferência”
+      e a conversa permaneceu em **Responder → Minhas** após recarregar.
+      [PR #516](https://github.com/romulosutil/crm-silmer/pull/516) ·
+      [Evidência do QA-516-NOVO no runbook](../../../docs/runbooks/vendedor-prioridades.md#evidência-em-produção-do-pr-516--06122026) ·
       [Comportamento e cenários sintéticos](../../../docs/runbooks/vendedor-prioridades.md#retorno-após-o-aceite) ·
       [Diagnóstico após o aceite](../../../docs/integrations/n8n/revisao-2026-11-20.md#casos-sem-avanço-após-o-aceite)
+- [ ] **Medição em produção do retorno após o aceite** (MET-01–05). Medir a
+      cobertura, a mediana e o p90 do tempo até a primeira resposta humana
+      útil, além das perguntas repetidas após a correção. Comparar o mesmo
+      horário de expediente e apresentar à parte os casos sem resposta útil.
 - [ ] **Envio sem confirmação** (MSG-02/03, ORC-08, PCX-15f). Na conversa,
       distinguir resultado desconhecido de falha comprovada e dar acesso à
       evidência do envio original. Reaproveitar rastreamento, reserva e

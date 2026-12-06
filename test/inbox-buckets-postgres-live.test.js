@@ -430,15 +430,15 @@ test(
         expect: { bucket: 'respond', rank: 0, since: 2700, lost: true },
       },
       {
-        // A later effective send clears the failure.
-        label: 'failure_cleared_by_send',
+        // A later effective send cannot settle an earlier unconfirmed send.
+        label: 'unconfirmed_after_another_send',
         owner: 'A',
         inboundMinutesAgo: 800,
         build: async (id) => {
           await outbound(id, { minutesAgo: 790, status: 'failed' });
           await outbound(id, { minutesAgo: 780 });
         },
-        expect: { bucket: 'awaiting', rank: 0, since: 780 },
+        expect: { bucket: 'respond', rank: 0, since: 790 },
       },
       // --- The agent
       {

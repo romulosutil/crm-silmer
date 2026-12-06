@@ -123,7 +123,7 @@ if (connectionString) {
       declaredMimeType: mimeType,
       sizeBytes: 100,
       reservationBytes: 200,
-      sha256: 'b'.repeat(64),
+      sha256: overrides.sha256 ?? 'b'.repeat(64),
       fingerprint: 'c'.repeat(64),
       filenameEnvelope: encryptJson(
         { filename: 'synthetic.png' },
@@ -133,7 +133,7 @@ if (connectionString) {
     });
     await pool.query(
       `UPDATE crm.chat_media SET state='ready',validation_status='clean',content_sha256=$2,size_bytes=100,detected_mime_type=$3,processed_at=now(),reservation_bytes=100 WHERE id=$1`,
-      [id, 'b'.repeat(64), mimeType],
+      [id, overrides.sha256 ?? 'b'.repeat(64), mimeType],
     );
     await pool.query(
       `UPDATE crm.chat_media_quotas SET reserved_bytes=100 WHERE bucket_alias='chat-dev'`,
@@ -943,7 +943,7 @@ if (connectionString) {
     );
     assert.equal((await snapshot()).used, '100');
   });
-  /** @param {string} [type] @param {Date} [reservationTime] */
+  /** @param {string} [type] @param {Date} [reservationTime] @param {boolean} [reserve] */
   async function sendForReconciliation(
     type = 'image',
     reservationTime,
@@ -974,11 +974,11 @@ if (connectionString) {
         (await fixture.integration.recordEvent(reservation)).send_authorized,
         true,
       );
-    const timeout = () =>
+    const timeout = (errorCode = 'N8N_COMMAND_TIMEOUT') =>
       queue.settle({
         ...attempt,
         outcome: 'outcome_unknown',
-        errorCode: 'N8N_COMMAND_TIMEOUT',
+        errorCode,
       });
     const confirm = async () => {
       const event = fixture.event('reconcile-sent', {
@@ -1023,6 +1023,91 @@ if (connectionString) {
       reservation,
     };
   }
+
+  for (const errorCode of [
+    'N8N_COMMAND_TIMEOUT',
+    'N8N_COMMAND_REMOTE_UNAVAILABLE',
+  ]) {
+    test(`VND-L08: ${errorCode} blocks duplicate text until the original is confirmed`, async () => {
+      const f = await sendForReconciliation('text');
+      const store = new PostgresN8nCommandStore({ database, envelopeKey: KEY });
+      await pool.query(
+        'UPDATE crm.n8n_commands SET locked_by=$2 WHERE command_id=$1',
+        [f.row.command_id, f.attempt.attemptId],
+      );
+      assert.equal(
+        await store.markOutcomeUnknown(f.row.command_id, {
+          ...f.attempt,
+          errorCode,
+        }),
+        true,
+      );
+      assert.equal(await f.timeout(errorCode), true);
+      const reads = new PostgresInboxReadRepository({
+        database,
+        contactEnvelopeKey: KEY,
+        messageEnvelopeKey: KEY,
+      });
+      const get = () => reads.get('bind-conversation');
+      const inbox = service();
+      const [original] = (await get()).messages;
+      assert.equal(original.id, f.sent.id);
+      assert.equal(original?.deliveryErrorCode, errorCode);
+      assert.equal(original?.deliveryStatus, 'outcome_unknown');
+      assert.equal(original?.deliveryEvidence?.outcome, 'unconfirmed');
+      assert.ok(original?.deliveryEvidence?.attemptedAt);
+      assert.ok(original?.deliveryEvidence?.reservedAt);
+      assert.equal(original?.deliveryEvidence?.confirmedAt, null);
+      const duplicate = command(f.id, {
+        expectedVersion: 2,
+        messageType: 'text',
+        content: { text: ' Synthetic text ' },
+      });
+      const before = await f.evidence();
+      await assert.rejects(inbox.sendHumanMessage(duplicate), {
+        code: 'INBOX_SEND_UNCONFIRMED',
+        statusCode: 409,
+      });
+      assert.deepEqual(await f.evidence(), before);
+      await f.confirm();
+      assert.deepEqual(await f.poll(), []);
+      const [confirmed] = (await get()).messages;
+      assert.equal(confirmed.id, f.sent.id);
+      assert.equal(confirmed?.deliveryStatus, 'sent');
+      assert.equal(confirmed?.deliveryEvidence?.outcome, 'confirmed');
+      assert.ok(confirmed?.deliveryEvidence?.confirmedAt);
+      assert.deepEqual((await f.evidence()).attempts, before.attempts);
+      assert.notEqual((await inbox.sendHumanMessage(duplicate)).id, f.sent.id);
+    });
+  }
+
+  test('VND-L08: a second upload of the same bytes is blocked without binding or charging it', async () => {
+    const f = await sendForReconciliation();
+    await pool.query(
+      "UPDATE crm.messages SET status='outcome_unknown',delivery_status='outcome_unknown',delivery_status_at=now() WHERE id=$1",
+      [f.sent.id],
+    );
+    await pool.query(
+      "UPDATE crm.conversations SET version=1 WHERE id='bind-conversation'",
+    );
+    const duplicateId = await ready();
+    const differentId = await ready({ sha256: 'e'.repeat(64) });
+    const inbox = service();
+    const before = await f.evidence();
+    await assert.rejects(
+      inbox.sendHumanMessage(
+        command(duplicateId, {
+          content: { mediaId: duplicateId, caption: 'Legenda diferente' },
+        }),
+      ),
+      { code: 'INBOX_SEND_UNCONFIRMED', statusCode: 409 },
+    );
+    assert.deepEqual(await f.evidence(), before);
+    assert.notEqual(
+      (await inbox.sendHumanMessage(command(differentId))).id,
+      f.sent.id,
+    );
+  });
 
   test('OPS-INBOX-SEND-16: a retry preserves the message and reserves it once', async () => {
     const f = await sendForReconciliation('text', undefined, false);
@@ -1160,6 +1245,20 @@ if (connectionString) {
       await store.failBeforeReservation(f.row.command_id, context),
       true,
     );
+    const reads = new PostgresInboxReadRepository({
+      database,
+      contactEnvelopeKey: KEY,
+      messageEnvelopeKey: KEY,
+    });
+    const duplicate = command(f.id, {
+      expectedVersion: 2,
+      messageType: 'text',
+      content: { text: 'Synthetic text' },
+    });
+    const inbox = service();
+    await assert.rejects(inbox.sendHumanMessage(duplicate), {
+      code: 'INBOX_SEND_UNCONFIRMED',
+    });
     await assert.rejects(f.integration.recordEvent(f.reservation), {
       statusCode: 409,
     });
@@ -1209,6 +1308,16 @@ if (connectionString) {
         n8n_execution_id: null,
       },
     );
+    const [original] = (await reads.get('bind-conversation')).messages;
+    assert.equal(original.id, f.sent.id);
+    assert.equal(original?.deliveryStatus, 'failed');
+    assert.equal(
+      original?.deliveryEvidence?.outcome,
+      'failed_before_transport',
+    );
+    assert.ok(original?.deliveryEvidence?.attemptedAt);
+    assert.equal(original?.deliveryEvidence?.reservedAt, null);
+    assert.notEqual((await inbox.sendHumanMessage(duplicate)).id, f.sent.id);
   });
 
   test('OPS-INBOX-SEND-14: an existing reservation keeps the original execution valid', async () => {

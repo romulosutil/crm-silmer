@@ -9,6 +9,10 @@ import {
   activeLeadLossSql,
 } from '../turn-policy.js';
 import { decryptInboxMessageEnvelope } from './postgres-inbox-repository.js';
+import {
+  ORIGINAL_DELIVERY_ATTEMPT_JOIN,
+  ORIGINAL_DELIVERY_JOIN,
+} from './postgres-outbound-delivery-evidence.js';
 
 // PNL-06: sellers with the same count read in alphabetical order, the same
 // on every server whatever the database collation.
@@ -247,8 +251,7 @@ const HUMAN_WAIT_JOIN = `LEFT JOIN LATERAL (
              ORDER BY event.occurred_at DESC,event.id DESC LIMIT 1
            ) takeover ON true`;
 // The send outcome of a conversation: its last effective send and a failure
-// or uncertain result after it. Shared with the INBOX-VEZ-01 tabs, where a
-// failure keeps the turn with the Silmer.
+// or uncertain result. Another message cannot settle an uncertain human send.
 const DELIVERY_JOIN = `LEFT JOIN LATERAL (
              SELECT sent.id,sent.occurred_at
              FROM crm.messages sent
@@ -257,13 +260,20 @@ const DELIVERY_JOIN = `LEFT JOIN LATERAL (
              ORDER BY sent.occurred_at DESC, sent.id DESC LIMIT 1
            ) successful_outbound ON true
            LEFT JOIN LATERAL (
-             SELECT failed.status,failed.delivery_status,failed.occurred_at
-             FROM crm.messages failed
-             WHERE failed.conversation_id=conversation.id AND failed.direction='outbound'
-               AND COALESCE(failed.delivery_status,failed.status) IN ('failed','outcome_unknown')
-               AND (successful_outbound.id IS NULL
-                 OR (failed.occurred_at,failed.id)>(successful_outbound.occurred_at,successful_outbound.id))
-             ORDER BY failed.occurred_at DESC,failed.id DESC LIMIT 1
+             SELECT message.status,
+               CASE WHEN message.author_kind='human' AND delivery_evidence.outcome='unconfirmed'
+                    THEN 'outcome_unknown' ELSE message.delivery_status END AS delivery_status,
+               message.occurred_at
+             FROM crm.messages message
+             LEFT JOIN crm.n8n_commands command ON command.command_id=message.command_id
+               AND command.message_id=message.id AND command.conversation_id=message.conversation_id
+             ${ORIGINAL_DELIVERY_JOIN}
+             WHERE message.conversation_id=conversation.id AND message.direction='outbound'
+               AND COALESCE(message.delivery_status,message.status) IN ('failed','outcome_unknown')
+               AND ((message.author_kind='human' AND delivery_evidence.outcome='unconfirmed')
+                 OR successful_outbound.id IS NULL
+                 OR (message.occurred_at,message.id)>(successful_outbound.occurred_at,successful_outbound.id))
+             ORDER BY message.occurred_at DESC,message.id DESC LIMIT 1
            ) last_outbound ON true`;
 const WAITING_JOIN = `${HUMAN_WAIT_JOIN}
            ${DELIVERY_JOIN}`;
@@ -872,8 +882,13 @@ export class PostgresInboxReadRepository {
                     message.n8n_execution_id IS NOT NULL AS via_n8n,
                     (message.author_kind='system' AND coalesce(message.command_id,'') LIKE 'external:%') AS external_send,
                     message.content_envelope, message.status, message.delivery_status,
-                    CASE WHEN message.delivery_status NOT IN ('failed', 'outcome_unknown')
-                           OR message.delivery_status IS NULL THEN NULL
+                    message.delivery_status_at, message.sent_at,
+                    delivery_evidence.outcome AS original_delivery_outcome,
+                    receipt.reserved_at, receipt.confirmed_at,
+                    original_attempt.attempted_at,
+                    greatest(receipt.uncertain_at, original_attempt.uncertain_at) AS uncertain_at,
+                    CASE WHEN COALESCE(message.delivery_status,message.status)
+                              NOT IN ('failed', 'outcome_unknown') THEN NULL
                          -- INBOX-DELIVERY-02: the assistant's own code.
                          WHEN message.author_kind = 'assistant'
                            THEN message.delivery_failure_code
@@ -883,7 +898,10 @@ export class PostgresInboxReadRepository {
                     message.transcript_status, message.transcript_envelope,
                     message.occurred_at, message.created_at, ${MEDIA_PROJECTION}
              FROM crm.messages message ${MEDIA_JOIN}
-             LEFT JOIN crm.n8n_commands command ON command.message_id=message.id
+             LEFT JOIN crm.n8n_commands command ON command.command_id=message.command_id
+               AND command.message_id=message.id AND command.conversation_id=message.conversation_id
+             ${ORIGINAL_DELIVERY_JOIN}
+             ${ORIGINAL_DELIVERY_ATTEMPT_JOIN}
              WHERE message.conversation_id=$1
              ORDER BY message.occurred_at, message.id`,
               [conversationId],
@@ -1858,6 +1876,26 @@ function mapMessage(row, repository) {
           contentUrl: null,
         })
       : null;
+  const deliveryEvidence =
+    row.direction === 'outbound' &&
+    row.author_kind === 'human' &&
+    (['failed', 'outcome_unknown'].includes(
+      row.delivery_status ?? row.status,
+    ) ||
+      row.uncertain_at)
+      ? Object.freeze({
+          outcome: row.original_delivery_outcome,
+          attemptedAt: row.attempted_at ? iso(row.attempted_at) : null,
+          reservedAt: row.reserved_at ? iso(row.reserved_at) : null,
+          updatedAt: row.delivery_status_at
+            ? iso(row.delivery_status_at)
+            : null,
+          confirmedAt:
+            row.confirmed_at || row.sent_at
+              ? iso(row.confirmed_at ?? row.sent_at)
+              : null,
+        })
+      : null;
   return Object.freeze({
     authorId: row.author_id,
     authorKind: row.author_kind,
@@ -1866,7 +1904,11 @@ function mapMessage(row, repository) {
     deliveryErrorCode: DELIVERY_ERROR_CODES.has(row.delivery_error_code)
       ? row.delivery_error_code
       : null,
-    deliveryStatus: row.delivery_status ?? null,
+    ...(deliveryEvidence ? { deliveryEvidence } : {}),
+    deliveryStatus:
+      deliveryEvidence?.outcome === 'unconfirmed'
+        ? 'outcome_unknown'
+        : (row.delivery_status ?? null),
     direction: row.direction,
     id: row.id,
     media: row.media_id

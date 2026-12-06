@@ -266,7 +266,7 @@ test('INBOX-UX-02: actor, readiness and waiting predicates apply to page and glo
       assert.match(sql, /event\.action='conversation\.takeover'/u);
       assert.match(
         sql,
-        /failed\.occurred_at,failed\.id\)>\(successful_outbound\.occurred_at,successful_outbound\.id\)/u,
+        /message\.occurred_at,message\.id\)>\(successful_outbound\.occurred_at,successful_outbound\.id\)/u,
       );
       assert.match(
         sql,

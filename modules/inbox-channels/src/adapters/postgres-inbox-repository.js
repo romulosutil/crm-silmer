@@ -18,6 +18,7 @@ import {
   isTerminalInboxState,
 } from '../domain/inbox.js';
 import { lockConversationAccess } from './conversation-access.js';
+import { ORIGINAL_DELIVERY_JOIN } from './postgres-outbound-delivery-evidence.js';
 import { CHAT_DOCUMENT_EXTENSIONS } from '../../../shared/src/chat-document-types.js';
 
 const ADMIN_CAPABILITY = 'COMMERCIAL_ADMIN';
@@ -491,6 +492,12 @@ export class PostgresInboxRepository {
           if (!quota || Number(quota.reserved_bytes) < size)
             throw new InboxConflictError('Media reservation is inconsistent');
         }
+        await rejectUnconfirmedResend(
+          transaction,
+          input,
+          media,
+          this.#envelopeKey,
+        );
         const updated = await transaction.query(
           `UPDATE crm.conversations SET automation_state = 'human',
              automation_epoch = automation_epoch
@@ -961,6 +968,53 @@ export function decryptInboxMessageEnvelope(
   contextIsComplete = false,
 ) {
   return decryptJson(raw, contextIsComplete ? id : `message:${id}`, key);
+}
+
+/** @param {unknown} text */
+function comparableText(text) {
+  return typeof text === 'string' ? text.normalize('NFC').trim() : null;
+}
+
+// The conversation lock serializes new commands. An idempotent replay has
+// already returned its original result before this check.
+/** @param {Queryable} transaction @param {any} input @param {any} media @param {Buffer} key */
+async function rejectUnconfirmedResend(transaction, input, media, key) {
+  const originals = await transaction.query(
+    `SELECT message.id, message.content_envelope,
+            media.original_sha256, media.content_sha256
+     FROM crm.messages message
+     LEFT JOIN crm.n8n_commands command ON command.command_id=message.command_id
+       AND command.message_id=message.id AND command.conversation_id=message.conversation_id
+     LEFT JOIN crm.chat_media media ON media.message_id=message.id
+       AND media.conversation_id=message.conversation_id
+     ${ORIGINAL_DELIVERY_JOIN}
+     WHERE message.conversation_id=$1 AND message.message_type=$2
+       AND message.direction='outbound' AND message.author_kind='human'
+       AND COALESCE(message.delivery_status,message.status) IN ('queued','sending','outcome_unknown','failed')
+       AND delivery_evidence.outcome='unconfirmed'`,
+    [input.conversationId, input.messageType],
+  );
+  const matching = originals.rows.some((original) => {
+    if (media) {
+      return (
+        (!original.original_sha256 && !original.content_sha256) ||
+        original.original_sha256 === media.original_sha256 ||
+        original.content_sha256 === media.content_sha256
+      );
+    }
+    const content = decryptInboxMessageEnvelope(
+      original.content_envelope,
+      original.id,
+      key,
+    );
+    return comparableText(content.text) === comparableText(input.content.text);
+  });
+  if (matching)
+    throw new InboxError(
+      'The original message has no conclusive delivery evidence',
+      'INBOX_SEND_UNCONFIRMED',
+      409,
+    );
 }
 
 /** @param {Queryable} transaction @param {string} identity */

@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 
 import { PostgresAuditTrail } from '@crm-silmer/audit-privacy';
+import { CONCLUDED_SENDS_SQL } from '@crm-silmer/inbox-channels';
 import {
   fingerprintCommand,
   PostgresIdempotencyRecordStore,
@@ -265,125 +266,6 @@ const SOURCE_FAILURES_SQL = `
   SELECT * FROM candidates c WHERE NOT EXISTS (
     SELECT 1 FROM crm.operational_incident_receipts r WHERE r.event_key = c.event_key
   ) ORDER BY observed_at ASC, event_key ASC LIMIT 501`;
-
-// OPS-INBOX-SEND-08: a concluded failure remains in intake/history. Only its
-// active projection can omit it, with immutable evidence and a closed queue
-// reconciliation. Triage alone and an uncertain transport never satisfy this.
-const CONCLUDED_SENDS_SQL = `
-  SELECT c.command_id
-  FROM crm.n8n_commands c
-  JOIN crm.messages m ON m.id=c.message_id AND m.command_id=c.command_id
-    AND m.conversation_id=c.conversation_id
-  JOIN crm.outbox_jobs j ON j.n8n_command_id=c.command_id
-    AND j.message_id=m.id AND j.job_type='n8n.command.deliver'
-  JOIN crm.reconciliation_items r ON r.job_id=j.id
-  WHERE c.action='send_message' AND c.actor_kind='human'
-    AND m.author_kind='human' AND m.author_id=c.actor_id
-    AND c.status='failed' AND m.status='failed' AND m.delivery_status='failed'
-    AND c.retryable=false AND c.retry_safe=false
-    AND c.external_message_id IS NULL AND m.external_message_id IS NULL
-    AND j.status='dead_letter'
-    AND r.status='resolved' AND r.resolved_at IS NOT NULL
-    AND NOT EXISTS (
-      SELECT 1 FROM crm.n8n_events effect WHERE effect.message_id=m.id
-        AND effect.event_type IN ('message.sent','message.delivered','message.read','message.send.unknown')
-    )
-    AND NOT EXISTS (
-      SELECT 1 FROM crm.message_delivery_attempts effect WHERE effect.message_id=m.id
-        AND (effect.external_message_id IS NOT NULL
-          OR effect.status IN ('pending','sent','delivered','read','outcome_unknown'))
-    )
-    AND NOT EXISTS (
-      SELECT 1 FROM crm.outbox_jobs other_job
-      WHERE other_job.n8n_command_id=c.command_id
-        AND (other_job.status<>'dead_letter' OR NOT EXISTS (
-          SELECT 1 FROM crm.reconciliation_items closed
-          WHERE closed.job_id=other_job.id AND closed.status='resolved'
-            AND closed.resolved_at IS NOT NULL
-        ))
-    )
-    AND (
-      (c.last_error_code='N8N_COMMAND_NOT_RESERVED'
-        AND j.last_error_code=c.last_error_code AND m.delivery_failure_code=c.last_error_code
-        AND c.whatsapp_dispatched_at IS NULL AND m.n8n_execution_id IS NULL
-        AND (m.automation_epoch IS NULL OR m.automation_epoch=c.automation_epoch)
-        AND NOT EXISTS (SELECT 1 FROM crm.order_billing_send_intents b WHERE b.command_id=c.command_id)
-        AND NOT EXISTS (SELECT 1 FROM crm.n8n_events e WHERE e.message_id=m.id)
-        AND NOT EXISTS (SELECT 1 FROM crm.message_delivery_attempts a WHERE a.message_id=m.id)
-        AND EXISTS (
-          SELECT 1 FROM crm.processing_attempts attempt JOIN crm.audit_events audit
-            ON audit.correlation_id='n8n-attempt:' || attempt.id
-            AND audit.actor_id='system:n8n-worker'
-            AND audit.action='integration.n8n.command.reconciled'
-            AND audit.target_type='n8n_command' AND audit.target_id=c.command_id
-            AND audit.version='OPS-INBOX-SEND-14'
-            AND audit.reason='PROVEN_FAILURE_BEFORE_SEND_RESERVATION'
-          WHERE attempt.job_id=j.id AND attempt.attempt_no=j.attempt_count
-            AND attempt.state='failed' AND attempt.provider='n8n' AND NOT attempt.retry_safe
-            AND attempt.effect_started_at IS NOT NULL AND attempt.finished_at=j.completed_at
-            AND c.completed_at=j.completed_at
-        ))
-      OR
-      (c.last_error_code='N8N_COMMAND_RESERVATION_REJECTED'
-        AND j.last_error_code=c.last_error_code
-        AND m.n8n_execution_id IS NULL
-        AND NOT EXISTS (SELECT 1 FROM crm.n8n_events e WHERE e.message_id=m.id)
-        AND NOT EXISTS (SELECT 1 FROM crm.message_delivery_attempts a WHERE a.message_id=m.id)
-        AND EXISTS (
-          SELECT 1 FROM crm.audit_events audit
-          WHERE audit.action='integration.n8n.command.reconciled'
-            AND audit.target_type='n8n_command' AND audit.target_id=c.command_id
-            AND audit.version='OPS-INBOX-SEND-07'
-            AND audit.reason='PROVEN_FAILURE_BEFORE_SEND_RESERVATION'
-            AND audit.correlation_id ~ '^n8n-execution:[0-9]{1,12}$'
-        ))
-      OR
-      (c.last_error_code='MEDIA_PREFLIGHT_UNAVAILABLE'
-        AND m.message_type IN ('image','audio','video')
-        AND j.last_error_code=c.last_error_code AND m.delivery_failure_code=c.last_error_code
-        AND m.automation_epoch=c.automation_epoch
-        AND EXISTS (
-          SELECT 1 FROM crm.n8n_events reservation
-          JOIN crm.audit_events audit ON audit.target_id=c.command_id
-            AND audit.target_type='n8n_command'
-            AND audit.action='integration.n8n.command.reconciled'
-            AND audit.version='OPS-INBOX-SEND-09'
-            AND audit.reason='PROVEN_MEDIA_FAILURE_BEFORE_TRANSPORT'
-            AND audit.correlation_id='n8n-execution:' || reservation.execution_id
-          JOIN crm.users operator ON operator.id=audit.actor_id
-            AND operator.email='admin@crm-silmer.local'
-          WHERE reservation.message_id=m.id AND reservation.conversation_id=c.conversation_id
-            AND reservation.event_type='message.send.requested'
-            AND reservation.execution_id=m.n8n_execution_id
-            AND reservation.automation_epoch=c.automation_epoch
-        ))
-      OR
-      (c.last_error_code IN ('EVOLUTION_RECIPIENT_NOT_FOUND','EVOLUTION_RECIPIENT_CHECK_UNAVAILABLE',
-          'MEDIA_DOWNLOAD_FAILED','MEDIA_INTEGRITY_MISMATCH','MEDIA_UPLOAD_FAILED',
-          'MEDIA_PREFLIGHT_REJECTED','MEDIA_PREFLIGHT_UNAVAILABLE')
-        AND (j.last_error_code=c.last_error_code OR j.last_error_code='N8N_COMMAND_REJECTED')
-        AND m.delivery_failure_code=c.last_error_code
-        AND m.automation_epoch=c.automation_epoch
-        AND EXISTS (
-          SELECT 1 FROM crm.n8n_events failure
-          JOIN crm.n8n_events reservation ON reservation.message_id=failure.message_id
-            AND reservation.conversation_id=failure.conversation_id
-            AND reservation.event_type='message.send.requested'
-            AND reservation.execution_id=failure.execution_id
-            AND reservation.workflow_key=failure.workflow_key
-            AND reservation.workflow_version=failure.workflow_version
-            AND reservation.automation_epoch=failure.automation_epoch
-            AND reservation.source_revision=failure.source_revision
-          WHERE failure.message_id=m.id AND failure.conversation_id=c.conversation_id
-            AND failure.event_type='workflow.failed'
-            AND failure.execution_id=m.n8n_execution_id
-            AND failure.automation_epoch=c.automation_epoch
-            AND failure.outcome->>'failureCode'=c.last_error_code
-            AND ((c.last_error_code IN ('EVOLUTION_RECIPIENT_NOT_FOUND','EVOLUTION_RECIPIENT_CHECK_UNAVAILABLE')
-                  AND NOT failure.outcome ? 'deliveryStatus')
-                 OR failure.outcome->>'deliveryStatus'='failed')
-        ))
-    )`;
 
 // An operator disposition can end actionable work without inventing the old
 // transport result. Source state and history remain unknown. The private helper

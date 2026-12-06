@@ -491,6 +491,33 @@ provedor e o contrato autenticado. `failed` e o texto do código, isoladamente,
 não autorizam criar outro comando. Repetir o POST original apenas consulta o
 resultado idempotente; não é uma funcionalidade de retry humano.
 
+### VND-L08 — Envios humanos sem confirmação
+
+Abra **Evidência do envio original** na mensagem em questão. A Inbox mostra
+a referência da mensagem e os horários registrados para a tentativa, a
+reserva, a atualização de status e a confirmação, conforme existirem. Uma
+falha de entrega confirmada pelo WhatsApp tem aviso próprio. Uma interrupção
+antes do transporte só aparece como falha comprovada quando os registros
+vinculados e a reconciliação sustentam essa conclusão.
+
+Enquanto o original estiver em curso ou sem confirmação, a API recusa outro
+envio na mesma conversa com o mesmo texto ou os mesmos bytes do anexo
+(`409 INBOX_SEND_UNCONFIRMED`). A recusa preserva o rascunho e não cria
+mensagem, comando, job ou reserva de envio. Se faltarem hashes de uma mídia
+antiga ainda incerta, a API aplica o bloqueio a novos anexos daquele tipo
+na mesma conversa. Uma mensagem diferente que tenha sido entregue não
+resolve o envio original.
+
+**Verificar envio** consulta o original. Uma confirmação tardia atualiza a
+mesma mensagem e preserva o histórico das tentativas. Nos casos históricos,
+correlacione cada mensagem e sua tentativa com a evidência individual de
+transporte ou da falha antes da reserva. A revisão do histórico de produção
+permanece na tarefa do MVP.
+
+[Diagnóstico de produção da VND-L07](../integrations/n8n/revisao-2026-11-20.md#envios-sem-confirmação) ·
+[Cenários sintéticos com PostgreSQL](../../test/chat-media-bind-postgres-live.test.js) ·
+[Cenário sintético da Inbox](../../test/e2e/inbox-delivery-assistant.spec.js)
+
 Rollback da interface: reverter somente o commit desta entrega e publicar
 edge novamente. Sem migration, alteração de workflow, status de comandos ou
 configuração de transporte.

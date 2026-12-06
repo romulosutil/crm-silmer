@@ -233,8 +233,8 @@ test(
           [line.source.accountId, id],
         )
       ).rows;
-    /** @param {any} line */
-    async function queue(line) {
+    /** @param {any} line @param {string} [text] */
+    async function queue(line, text = 'Resposta sintética') {
       const c = await conversation(line);
       const commandId = `send-${randomUUID()}`;
       const message = await inbox.sendHumanMessage({
@@ -242,7 +242,7 @@ test(
         conversationId: c.id,
         expectedVersion: Number(c.version),
         messageType: 'text',
-        content: { text: 'Resposta sintética' },
+        content: { text },
         correlationId: commandId,
         idempotencyKey: commandId,
         reason: 'synthetic',
@@ -1174,10 +1174,24 @@ test(
           last_error_code: 'WHATSAPP_SEND_UNAVAILABLE',
           whatsapp_dispatched_at: null,
         });
+        const thread = await reader.get((await conversation(b)).id, {
+          actorId: sellerB,
+        });
+        const deniedMessage = thread.messages.find(
+          (/** @type {any} */ message) => message.id === deniedByFlag.messageId,
+        );
+        assert.equal(deniedMessage.id, deniedByFlag.messageId);
+        assert.equal(
+          deniedMessage.deliveryEvidence.outcome,
+          'failed_before_transport',
+        );
         const beforeReserve = await prepare(await queue(b), b);
         const beforeDispatch = await prepare(await queue(a), a);
         await service.recordEvent(beforeDispatch.reserve);
-        const started = await prepare(await queue(b), b);
+        const started = await prepare(
+          await queue(b, 'Outra resposta sintética'),
+          b,
+        );
         await service.recordEvent(started.reserve);
         await repository.readReservedSend(started.preflight);
         const disconnector = await pool.connect();

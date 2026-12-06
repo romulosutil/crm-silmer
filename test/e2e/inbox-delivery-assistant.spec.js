@@ -36,6 +36,7 @@ function assistantReply(id, deliveryStatus, code) {
 
 /** @param {import('@playwright/test').Page} page
  * @param {ReturnType<typeof assistantReply>[]} [messages]
+ * @param {{owned?: boolean, blockSend?: boolean}} [options]
  */
 async function setup(
   page,
@@ -43,15 +44,18 @@ async function setup(
     assistantReply('reply-failed', 'failed', 'SEND_FAILED'),
     assistantReply('reply-unknown', 'outcome_unknown', 'SEND_OUTCOME_UNKNOWN'),
   ],
+  options = {},
 ) {
   const conversation = {
     id: 'conversation-1',
     version: 3,
     channel: 'whatsapp',
     state: 'em_atendimento',
-    automationState: 'assistant',
+    automationState: options.owned ? 'human' : 'assistant',
     automationEpoch: 2,
-    assignedUser: null,
+    assignedUser: options.owned
+      ? { id: 'seller-1', name: 'Vendedor sintético' }
+      : null,
     handoff: null,
     contact: {
       id: 'contact-1',
@@ -107,10 +111,92 @@ async function setup(
       return route.fulfill({
         json: { conversation, messages, suggestion: null },
       });
+    if (
+      options.blockSend &&
+      path === '/api/v1/conversations/conversation-1/messages'
+    )
+      return route.fulfill({
+        status: 409,
+        json: { accepted: false, error: { code: 'INBOX_SEND_UNCONFIRMED' } },
+      });
     return route.fulfill({ status: 404, json: {} });
   });
   return { writes };
 }
+
+test('an unconfirmed seller send shows the original evidence and retains the refused draft', async ({
+  page,
+}) => {
+  const messages = [
+    {
+      ...assistantReply(
+        'seller-original',
+        'outcome_unknown',
+        'N8N_COMMAND_TIMEOUT',
+      ),
+      authorKind: 'human',
+      authorId: 'seller-1',
+      preview: 'Prazo de dez dias.',
+      deliveryEvidence: {
+        outcome: 'unconfirmed',
+        attemptedAt: '2026-10-30T12:01:00.000Z',
+        reservedAt: '2026-10-30T12:02:00.000Z',
+        updatedAt: '2026-10-30T12:03:00.000Z',
+        confirmedAt: /** @type {string|null} */ (null),
+      },
+    },
+  ];
+  const { writes } = await setup(page, messages, {
+    owned: true,
+    blockSend: true,
+  });
+  await page.goto('/inbox/conversation-1');
+  const thread = page.getByRole('list', { name: 'Histórico da conversa' });
+  await expect(thread).toContainText(
+    'A repetição desta mensagem está bloqueada',
+  );
+  await thread.getByText('Evidência do envio original').press('Enter');
+  await expect(
+    thread.getByText('seller-original', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    thread.getByText('N8N_COMMAND_TIMEOUT', { exact: true }),
+  ).toBeVisible();
+  await expect(thread.getByText(/Reserva registrada em/)).toBeVisible();
+  const draft = page.locator('textarea').first();
+  await draft.fill('Prazo de dez dias.');
+  await page.getByRole('button', { name: /Enviar resposta/ }).click();
+  await expect(
+    page.getByText(/Esta mensagem já tem um envio sem confirmação/),
+  ).toBeVisible();
+  await expect(draft).toHaveValue('Prazo de dez dias.');
+  expect(writes).toHaveLength(1);
+
+  Object.assign(messages[0], {
+    deliveryStatus: 'sent',
+    status: 'sent',
+    deliveryErrorCode: null,
+  });
+  Object.assign(messages[0].deliveryEvidence, {
+    outcome: 'confirmed',
+    confirmedAt: '2026-10-30T12:05:00.000Z',
+  });
+  await thread.getByRole('button', { name: 'Verificar envio' }).click();
+  await expect(
+    page.getByText('Envio confirmado pelo serviço de mensagens.'),
+  ).toBeVisible();
+  await expect(
+    thread.getByRole('button', { name: 'Verificar envio' }),
+  ).toHaveCount(0);
+  const evidence = thread.getByText('Evidência do envio original');
+  if (!(await thread.getByText('seller-original', { exact: true }).isVisible()))
+    await evidence.press('Enter');
+  await expect(
+    thread.getByText(/Confirmação do envio registrada em/),
+  ).toBeVisible();
+  await expect(draft).toHaveValue('Prazo de dez dias.');
+  expect(writes).toHaveLength(1);
+});
 
 test('the agent reply that failed shows its code and what it means', async ({
   page,

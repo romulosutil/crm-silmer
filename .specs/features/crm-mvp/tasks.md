@@ -1125,16 +1125,22 @@ efeito da VND-L08 sobre conversas reais.
       cobertura, a mediana e o p90 do tempo até a primeira resposta humana
       útil, além das perguntas repetidas após a correção. Comparar o mesmo
       horário de expediente e apresentar à parte os casos sem resposta útil.
-- [ ] **Envio sem confirmação** (MSG-02/03, ORC-08, PCX-15f). Na conversa,
-      distinguir resultado desconhecido de falha comprovada e dar acesso à
-      evidência do envio original. Reaproveitar rastreamento, reserva e
-      reconciliação existentes. Validar timeout e indisponibilidade do n8n,
-      confirmação tardia vinculada ao original e falha comprovada antes da
-      reserva. Enquanto faltar prova, manter a pendência e impedir a repetição
-      do envio incerto. Nos casos históricos, reconciliar apenas com prova
-      individual e preservar o histórico de tentativas.
+- [x] **Correção do envio sem confirmação** (MSG-02/03, ORC-08, PCX-15f).
+      Distinguir resultado desconhecido de falha comprovada, exibir a evidência
+      do envio original e impedir a repetição enquanto faltar confirmação.
+      Implantada em 06/12/2026 na revisão `bb2d4e27`. Os cenários isolados
+      validaram timeout, indisponibilidade do n8n, confirmação tardia na mesma
+      mensagem e falha comprovada antes da reserva.
+      [PR #519](https://github.com/romulosutil/crm-silmer/pull/519) ·
+      [Evidência de implantação e teste isolado](../../../docs/runbooks/inbox-delivery-feedback.md#evidência-de-implantação-e-teste-isolado-do-pr-519)
+- [ ] **Validação do envio incerto na Inbox de produção** (MSG-02/03, PCX-15f).
+      Usar uma conversa sintética com controle do recibo de um único envio.
+      Conferir a referência do original, a recusa da repetição enquanto estiver
+      incerto e a confirmação tardia no mesmo ID, sem outra mensagem.
+- [ ] **Revisão dos envios históricos sem confirmação** (MSG-02/03, ORC-08).
+      Reconciliar apenas com prova individual e preservar o histórico de
+      tentativas.
       [Envios observados](../../../docs/integrations/n8n/revisao-2026-11-20.md#envios-sem-confirmação) ·
-      [Correção e cenários sintéticos](../../../docs/runbooks/inbox-delivery-feedback.md#vnd-l08--envios-humanos-sem-confirmação) ·
       [Rastreamento existente](#ops-inbox-send-13--evidência-por-envio-incerto) ·
       [Reconciliação tardia](../../../docs/runbooks/inbox-delivery-feedback.md#reconciliação-da-fila-após-confirmação-tardia--03112026)
 

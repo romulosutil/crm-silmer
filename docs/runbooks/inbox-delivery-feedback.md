@@ -518,6 +518,32 @@ permanece na tarefa do MVP.
 [Cenários sintéticos com PostgreSQL](../../test/chat-media-bind-postgres-live.test.js) ·
 [Cenário sintético da Inbox](../../test/e2e/inbox-delivery-assistant.spec.js)
 
+#### Evidência de implantação e teste isolado do PR #519
+
+Em 06/12/2026, o EasyPanel registrou a revisão `bb2d4e27` na API, no worker
+e na interface, com os três serviços saudáveis. O bundle da Inbox servido
+em produção tinha o mesmo SHA-256 do artefato usado no teste isolado.
+Na Inbox de produção, o ciclo sintético QA-516-NOVO exibia envios já
+confirmados. A transição de incerto para confirmado segue pendente de
+validação em produção com uma conversa de teste e controle do recibo de
+um único envio.
+
+No Chrome, a conversa sintética com timeout exibiu **Evidência do envio
+original**, com a referência, o código técnico e o horário da reserva.
+A recusa de uma nova tentativa preservou o rascunho. Após a confirmação
+tardia, **Verificar envio** exibiu a confirmação na mensagem com a mesma
+referência, sem novo POST.
+
+Quatro cenários passaram no PostgreSQL isolado. Timeout e indisponibilidade
+do n8n bloquearam a repetição do texto sem criar outro envio. A confirmação
+tardia atualizou o original e preservou o histórico de tentativas. Os
+outros cenários verificaram o bloqueio de um segundo upload com os mesmos
+bytes e a falha comprovada antes da reserva.
+
+[PR #519](https://github.com/romulosutil/crm-silmer/pull/519) ·
+[Revisão implantada](https://github.com/romulosutil/crm-silmer/commit/bb2d4e27fa06acfa37d9c955291ae61137aa0f22) ·
+[CI da revisão](https://github.com/romulosutil/crm-silmer/actions/runs/47674120791)
+
 Rollback da interface: reverter somente o commit desta entrega e publicar
 edge novamente. Sem migration, alteração de workflow, status de comandos ou
 configuração de transporte.

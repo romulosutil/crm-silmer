@@ -910,7 +910,12 @@ confere epoch/revisão antes do efeito.
 ponto de não retorno vira `message.send.unknown`, sem retry cego.
 Status confirmados não regridem; entrega publica SSE na mesma transação.
 
-Handoff é reivindicado por CAS, com um vencedor. Takeover invalida decisões
+Handoff pendente é reivindicado por CAS, com um vencedor. Com rodízio,
+API e worker atribuem transferências do agente sob lock da conversa e do
+cursor de distribuição, na mesma transação da auditoria e da Inbox. A migração
+0095 indexa transferências pendentes por horário de atribuição. [ADR 106](docs/adr/106-rodizio-na-transferencia-do-agente.md)
+
+Takeover invalida decisões
 antigas. Conversa transferida não volta ao bot (ADR 015).
 
 ADR 052 / RFC 041 (implementado, aguardando implantação):

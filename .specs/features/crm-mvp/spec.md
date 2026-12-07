@@ -477,7 +477,12 @@ Para INB-01–04, Cliente é Contact + ContactIdentity; Pedido é rascunho até 
 
 1. **AGT-01:** WHEN existe conversa ativa THEN o agente SHALL consultar histórico e campos já respondidos antes de perguntar.
 2. **AGT-02:** WHEN o cliente informa dados em qualquer ordem THEN o agente SHALL validar e persistir respostas inequívocas e perguntar pelo próximo dado faltante, sem exigir avanço linear.
-3. **AGT-03:** WHEN o cliente pede uma pessoa da Silmer THEN o agente SHALL interromper sua atuação e criar handoff com resumo, motivo e papel-alvo, inicialmente sem responsável.
+3. **AGT-03:** WHEN o cliente pede uma pessoa da Silmer THEN o agente SHALL interromper sua atuação e criar handoff com resumo, motivo e papel-alvo.
+   **AGT-RR-01:** WHEN o agente solicita uma transferência com rodízio
+   configurado THEN o CRM SHALL atribuir ao próximo vendedor ativo na ordem
+   configurada durante o expediente comercial. Fora do horário, SHALL aguardar
+   a próxima abertura e distribuir sem exigir outra mensagem do cliente.
+   Reentregas e intervenções humanas SHALL preservar a vez do rodízio.
 4. **AGT-04:** WHEN o cliente insiste em valor antes de existir orçamento humano aprovado THEN o agente SHALL transferir sem calcular, negociar ou inventar valor.
 5. **AGT-05:** WHEN o agente encontra bloqueio não resolvível THEN ele SHALL registrar o motivo e transferir sem descartar o contexto.
 6. **AGT-06:** WHEN o agente envia mensagem, decide, altera estado ou transfere atendimento THEN um usuário autorizado SHALL conseguir auditar o evento e sua correlação com a execução do n8n.

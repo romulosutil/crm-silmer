@@ -41,3 +41,5 @@ export {
   readAssistantStallMinutes,
   STALL_HANDOFF_SUMMARY,
 } from './postgres-automation-stall-sweeper.js';
+
+export { sellerHandoffRotation } from './seller-handoff-rotation.js';

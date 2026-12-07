@@ -201,7 +201,9 @@ Vendedor observa somente conversas próprias e sem responsável (incluindo IA);
 apenas administradores observam conversas de outros vendedores (ADR 088, CONV-ACL-01).
 Dentro desse escopo, responde, assume atendimento, reivindica handoff,
 repassa para outro vendedor e encerra. Handoff automático tem papel-alvo
-Vendedor e nasce sem responsável; somente um claim elegível vence (ADR 009).
+Vendedor. Com o rodízio configurado, a conversa vai para o próximo vendedor
+no expediente ou aguarda até a próxima abertura. Um vendedor elegível pode
+assumir manualmente uma transferência pendente (ADR 106).
 Depois de handoff ou takeover, a conversa segue com pessoa até encerrar e não
 volta ao bot (ADR 015). Esses eventos invalidam execuções antigas.
 

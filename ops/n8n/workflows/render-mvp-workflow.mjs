@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { SELLER_BUSINESS_HOURS as BUSINESS_HOURS } from '../../../modules/n8n-integration/src/seller-business-hours.js';
 
 const sourcePath = new URL(
   './k7tI6T4RhQPyJkn9-mvp-simple.sdk.js',
@@ -93,7 +94,13 @@ function workflow(id, name) {
   };
 }
 
+source = source.replace(
+  /^import \{ SELLER_BUSINESS_HOURS as BUSINESS_HOURS \} from .*;$/mu,
+  '',
+);
+
 const context = {
+  BUSINESS_HOURS,
   Object,
   JSON,
   console,

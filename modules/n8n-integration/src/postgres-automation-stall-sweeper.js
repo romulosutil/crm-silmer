@@ -2,6 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { contactConversationVisible } from '@crm-silmer/contacts';
 
 import { encryptJson } from './crypto.js';
+import {
+  assignSellerHandoff,
+  nextSellerHandoffAt,
+  sellerHandoffRotation,
+} from './seller-handoff-rotation.js';
 
 /**
  * AGENTE-FAIL-01: how long a customer message may wait for the assistant
@@ -117,6 +122,7 @@ export class PostgresAutomationStallSweeper {
    *   database: {query: Function, transaction: <T>(work: (client: any) => Promise<T>) => Promise<T>},
    *   envelopeKey: Buffer,
    *   stallMinutes?: number,
+   *   handoffSellerIds?: string[],
    *   clock?: () => Date,
    *   idFactory?: (kind: string) => string,
    *   batchSize?: number,
@@ -126,6 +132,7 @@ export class PostgresAutomationStallSweeper {
     database,
     envelopeKey,
     stallMinutes = ASSISTANT_STALL_MINUTES.default,
+    handoffSellerIds = [],
     clock = () => new Date(),
     idFactory = (kind) => `${kind}-${randomUUID()}`,
     batchSize = 50,
@@ -153,6 +160,7 @@ export class PostgresAutomationStallSweeper {
     this.database = database;
     this.envelopeKey = Buffer.from(envelopeKey);
     this.stallMinutes = stallMinutes;
+    this.handoffSellerIds = [...handoffSellerIds];
     this.clock = clock;
     this.idFactory = idFactory;
     this.batchSize = batchSize;
@@ -162,7 +170,7 @@ export class PostgresAutomationStallSweeper {
    * One failing conversation (a lock timeout, say) never aborts the batch:
    * its bounded error code is kept and the sweep goes on.
    *
-   * @returns {Promise<{candidates: number, handedOff: number, failed: number, errorCodes: readonly string[]}>}
+   * @returns {Promise<{candidates: number, handedOff: number, failed: number, errorCodes: readonly string[], rotationAssigned?: number}>}
    */
   async sweep() {
     const now = validNow(this.clock);
@@ -187,12 +195,70 @@ export class PostgresAutomationStallSweeper {
         errorCodes.push(boundedErrorCode(error));
       }
     }
+    let rotationAssigned;
+    if (this.handoffSellerIds.length) {
+      try {
+        rotationAssigned = await this.#assignDueHandoffs(now, errorCodes);
+      } catch (error) {
+        errorCodes.push(boundedErrorCode(error));
+      }
+    }
     return Object.freeze({
+      ...(rotationAssigned === undefined ? {} : { rotationAssigned }),
       candidates: candidates.length,
       errorCodes: Object.freeze(errorCodes),
       failed: errorCodes.length,
       handedOff,
     });
+  }
+
+  /**
+   * While the commercial team is open, assign due agent handoffs in queue order.
+   * @param {Date} now @param {string[]} errorCodes
+   */
+  async #assignDueHandoffs(now, errorCodes) {
+    if (nextSellerHandoffAt(now).getTime() > now.getTime()) return 0;
+    const at = now.toISOString();
+    const waiting =
+      "conversation.automation_state='human' AND conversation.state='requer_atencao' AND conversation.assigned_user_id IS NULL AND conversation.terminal_at IS NULL AND conversation.archived_at IS NULL";
+    const candidates = (
+      await this.database.query(
+        `SELECT handoff.id, handoff.conversation_id FROM crm.handoffs handoff
+         JOIN crm.conversations conversation ON conversation.id=handoff.conversation_id
+         WHERE handoff.status='pending' AND handoff.assigned_user_id IS NULL
+           AND handoff.round_robin_at <= $1 AND ${waiting}
+         ORDER BY handoff.round_robin_at, handoff.created_at, handoff.id LIMIT $2`,
+        [at, this.batchSize],
+      )
+    ).rows;
+    let assigned = 0;
+    for (const candidate of candidates) {
+      try {
+        // Lock the conversation before the handoff as in Inbox commands.
+        const changed = await this.database.transaction(async (client) => {
+          await client.query("SET LOCAL lock_timeout = '1500ms'");
+          const conversation = (
+            await client.query(
+              `SELECT conversation.id FROM crm.conversations conversation
+               WHERE conversation.id=$1 AND ${waiting} FOR UPDATE`,
+              [candidate.conversation_id],
+            )
+          ).rows[0];
+          if (!conversation) return false;
+          return assignSellerHandoff(client, {
+            id: candidate.id,
+            conversationId: conversation.id,
+            correlationId: 'seller-handoff-rotation:' + candidate.id,
+            at,
+            sellerIds: this.handoffSellerIds,
+          });
+        });
+        if (changed) assigned += 1;
+      } catch (error) {
+        errorCodes.push(boundedErrorCode(error));
+      }
+    }
+    return assigned;
   }
 
   /** @param {string} conversationId @param {StallWindow} window @param {Date} now */
@@ -333,6 +399,7 @@ export function createPostgresAutomationStallSweeper(options) {
     clock: options.clock,
     database: options.database,
     envelopeKey: Buffer.from(raw, 'base64url'),
+    handoffSellerIds: sellerHandoffRotation(environment),
     stallMinutes: readAssistantStallMinutes(
       environment.ASSISTANT_STALL_MINUTES,
     ),

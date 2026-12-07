@@ -474,6 +474,7 @@ CRM_AUTOMATION_CLIENT_SECRET
 CRM_AUTOMATION_PREVIOUS_CLIENT_SECRET
 N8N_INTEGRATION_ENABLED
 N8N_INTEGRATION_ENVELOPE_KEY
+N8N_HANDOFF_SELLER_IDS
 CONTACT_IDENTITY_ENVELOPE_KEY
 CONTACT_IDENTITY_LOOKUP_KEY
 INBOX_MESSAGE_ENVELOPE_KEY
@@ -511,6 +512,8 @@ Regras:
 - `N8N_COMMAND_REPLAY_SAFE=true` só é permitido depois que a reserva remota
   anterior à Meta foi comprovada em homologação; até lá, timeout produz
   `outcome_unknown` e reconciliação;
+- `N8N_HANDOFF_SELLER_IDS` vai na API e no worker, com três IDs internos
+  em ordem e separados por vírgula. Veja o [rodízio](docs/integrations/n8n/README.md#rodízio-na-transferência).
 - `ASSISTANT_STALL_MINUTES` não é segredo: minutos sem resposta do bot antes
   de a varredura `automation.stall.sweep` do `silmer-worker` transferir a
   conversa com `automation_failure` (ADR 052). Padrão 5; fora de 2..60 é

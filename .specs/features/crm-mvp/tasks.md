@@ -2205,3 +2205,13 @@ Coleta permanece manual; expurgo diário14dias autorizado pelo proprietário.
 A proposta original foi revisada pela OLIST-PLAN-02/ADR 057 e depois pela
 OLIST-PLAN-03/ADR 079. Produto decidido;
 contratos técnicos, implementação, conexão real e ativação continuam pendentes.
+
+## AGT-RR-T01 — Rodízio do agente
+
+AGT-RR-01, AGT-03, AGT-05 e ORC-03. Atribuir no evento de transferência
+ou na próxima abertura com a ordem configurada e a vez persistida. Verificar
+no PostgreSQL a volta do ciclo, vendedores inelegíveis, reentrega, eventos
+concorrentes e a espera até a reabertura.
+
+[ADR 106](../../../docs/adr/106-rodizio-na-transferencia-do-agente.md) ·
+[Operação](../../../docs/integrations/n8n/README.md#rodízio-na-transferência)

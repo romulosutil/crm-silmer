@@ -5,6 +5,7 @@ import {
   createN8nIntegrationService,
   PostgresN8nCommandOutbox,
   PostgresN8nIntegrationRepository,
+  sellerHandoffRotation,
   sellerWhatsAppSendConfiguration,
 } from '@crm-silmer/n8n-integration';
 import {
@@ -83,6 +84,7 @@ export function createN8nApiRuntime(database, options = {}) {
     messageEnvelopeKey,
     orders: options.orders,
     requireHumanOrderCreation: true,
+    handoffSellerIds: sellerHandoffRotation(environment),
     personalInboundEnabled: inboundFlag === 'true',
     personalInboundSellerIds: inboundSellers,
     personalSendSellers,

@@ -651,7 +651,8 @@ A [ADR 096](docs/adr/096-painel-comercial-do-administrador.md) define o Resultad
 - `message.send.requested` reserva um único efeito antes da Meta, usando
   `automation_epoch` e `source_revision`. Replay não autoriza novo envio;
   resultado incerto exige reconciliação, sem retry cego.
-- Handoff começa sem responsável. Claim por CAS tem um vencedor. Takeover,
+- O CRM atribui handoffs do agente por rodízio durante o expediente, com
+  retomada no worker e cursor transacional (AGT-RR-T01, [ADR 106](docs/adr/106-rodizio-na-transferencia-do-agente.md)). A reivindicação de um handoff pendente tem um vencedor. Takeover,
   handoff, fechamento e desligamento invalidam decisões obsoletas por epoch.
 - A função humana vigente é `Vendedor`; capacidades adicionais são
   ortogonais. Sessão opaca, cookie seguro e CSRF protegem as mutações.

@@ -100,8 +100,14 @@
       "node": "Inbox - Imagem recebida - Registrar falha",
       "version": "evolution-baileys-1"
     },
-    { "node": "CRM - Reler conversa (MVP)", "version": "evolution-baileys-1" },
-    { "node": "CRM - Reler para sugestão (OA)", "version": "mvp-simple-21" },
+    {
+      "node": "CRM - Reler conversa (MVP)",
+      "version": "evolution-baileys-1"
+    },
+    {
+      "node": "CRM - Reler para sugestão (OA)",
+      "version": "mvp-simple-21"
+    },
     {
       "node": "CRM - Registrar transcrição interna (OA)",
       "version": "mvp-simple-21"
@@ -162,10 +168,10 @@
     "ops/n8n/workflows/k7tI6T4RhQPyJkn9-0c41ee97-954b-4319-b822-fbb91f239b6e.sanitized.json": "5bd8a12f1cada1c0f6a18c321532571075db920cb790684111c0d6ce282e40bf",
     "ops/n8n/workflows/k7tI6T4RhQPyJkn9-98f96069-ede2-4900-aa5c-7fec0d3b80cb.sanitized.json": "b7bfe0a1b8a086ce9b14fdd7e87a6745aa93bb406815aeada3b0155480eeea3e",
     "ops/n8n/workflows/k7tI6T4RhQPyJkn9-mvp-simple.sanitized.json": "1adf3e61ba672c74847b1c7f21e7071a62060918e074d1a870fa08bb961db4ad",
-    "ops/n8n/workflows/k7tI6T4RhQPyJkn9-mvp-simple.sdk.js": "02606c9f120cea479afafa5574ea02b91f422864c1034ae5f1db4a024658176f",
+    "ops/n8n/workflows/k7tI6T4RhQPyJkn9-mvp-simple.sdk.js": "e5984a075246aa5712d568c674927b5bc628ddfab564c5847f051aab87c7f825",
     "ops/n8n/workflows/organize-vendedor-workflow.mjs": "ef3a5934b4f542b96c81520c448861b436c76b11105be8fa2d73b8b62de3d890",
     "ops/n8n/workflows/prepare-vendedor-update.mjs": "9547c9cbaeb17c7d1b1cdabfccb4b944469198b117fbcfbb935081d3ed35afa9",
-    "ops/n8n/workflows/render-mvp-workflow.mjs": "9df30ce6bbd14b3f5381f030045870e0cc9da5172104efb4cdf079c042dedbc9"
+    "ops/n8n/workflows/render-mvp-workflow.mjs": "c54d35432c6c29dd409a0b8d4ea4f4e427eda8829fd447abb7614ec8661f68a7"
   },
   "candidateEvolutions": [
     {
@@ -407,6 +413,27 @@
           "path": "ops/n8n/workflows/0S5ZS1xeDCSoWovs-local-test.sanitized.json",
           "beforeSha256": "12a7bd1c4fbd1f9da12ac4575d8daa5b8c88146fbc504093c69b20f6f5adf737",
           "afterSha256": "2126072d4c17b361ed43653ff637c00e569c9131aba64e15f3a138a740dc17f4"
+        }
+      ]
+    },
+    {
+      "task": "AGT-RR-T01",
+      "date": "2026-12-07",
+      "candidateVersion": "mvp-simple-26",
+      "status": "prepared",
+      "requirements": ["AGT-RR-01", "AGT-03", "AGT-05", "ORC-03"],
+      "runbook": "docs/integrations/n8n/README.md",
+      "operationalReferenceChanged": false,
+      "changedArtifacts": [
+        {
+          "path": "ops/n8n/workflows/k7tI6T4RhQPyJkn9-mvp-simple.sdk.js",
+          "beforeSha256": "02606c9f120cea479afafa5574ea02b91f422864c1034ae5f1db4a024658176f",
+          "afterSha256": "e5984a075246aa5712d568c674927b5bc628ddfab564c5847f051aab87c7f825"
+        },
+        {
+          "path": "ops/n8n/workflows/render-mvp-workflow.mjs",
+          "beforeSha256": "9df30ce6bbd14b3f5381f030045870e0cc9da5172104efb4cdf079c042dedbc9",
+          "afterSha256": "c54d35432c6c29dd409a0b8d4ea4f4e427eda8829fd447abb7614ec8661f68a7"
         }
       ]
     }

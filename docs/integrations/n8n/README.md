@@ -199,7 +199,7 @@ qualquer transporte.
 | Conversa            | `conversations`                         | Uma conversa aberta por identidade/canal; guarda modo, `automation_epoch` e revisão inbound.                                      |
 | Mensagem            | `messages`                              | Inbound e outbound cifrados; identidade externa ou `command_id` impede duplicidade. O estado de entrega fica na própria mensagem. |
 | Briefing            | `subject_briefings`                     | Um snapshot cifrado por Assunto; `briefing_patch` exige Assunto e Pedido explícitos no contrato novo. Não promove dado oficial.   |
-| Handoff             | `handoffs`                              | Criado sem responsável para a função humana vigente `Vendedor`; uma pessoa compatível o reivindica atomicamente.                  |
+| Handoff | `handoffs` | Vai ao próximo Vendedor do rodízio no expediente. Transferências pendentes podem ser reivindicadas atomicamente. |
 | Pedido              | `orders`                                | Criado `pendente` pelo `open_order` da reserva ou do handoff (ADR 014), nunca pela chegada de mensagem. Confirmar é ação humana.  |
 | Comando humano      | `n8n_commands` + `outbox_jobs`          | Estado oficial e outbox são gravados antes de o worker chamar o webhook do n8n.                                                   |
 | Evidência técnica   | `n8n_events`, auditoria e reconciliação | Registra correlação, workflow, versão, execução e resultado sem conteúdo pessoal ou segredo técnico.                              |
@@ -357,6 +357,29 @@ reconsultam a API autorizada. A recuperação de lease ou fila incerta aplica o
 mesmo sinal uma vez, sem rebaixar um envio já confirmado.
 
 ## Briefing, conversão e handoff
+
+### Rodízio na transferência
+
+Configure `N8N_HANDOFF_SELLER_IDS` na API e no worker com os três IDs
+internos separados por vírgulas e na ordem aprovada pelo proprietário.
+Confira que as contas são ativas, têm a função Vendedor e que a migração
+0095 foi aplicada antes de ativar a lista. A lista vazia mantém a
+reivindicação manual.
+
+A conversa entra diretamente na fila do próximo vendedor durante o
+expediente comercial. Fora do horário, o agente envia o aviso habitual e
+o worker atribui no primeiro ciclo de verificação após a próxima abertura
+(intervalo padrão de 60 segundos). O calendário vigente é de segunda a
+sexta, 9h–18h, e sábado, 9h–12h, no horário de São Paulo, com os feriados
+já anunciados pelo agente para 2026 e 2027. Atualize a fonte do calendário
+junto com a próxima revisão do expediente.
+
+Na homologação, use contatos sintéticos para conferir quatro
+transferências consecutivas, uma transferência fora do horário e uma
+reentrega do mesmo evento. Confira a fila pessoal e a auditoria
+`handoff.auto_assigned`. Para suspender a distribuição automática,
+remova a lista dos dois serviços. A equipe pode assumir as pendências
+pela Inbox e a posição persistida é retomada ao reativar a mesma lista.
 
 O agente recebe `recent_messages` e `briefing` na resposta inbound. Pode mandar
 um `briefing_patch` junto de `message.send.requested` ou `handoff.requested`;

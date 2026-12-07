@@ -18,6 +18,10 @@ import {
   N8nForbiddenError,
 } from './errors.js';
 import { retainedMediaReference } from './retained-media-reference.js';
+import {
+  assignSellerHandoff,
+  nextSellerHandoffAt,
+} from './seller-handoff-rotation.js';
 import { commercialQuestions } from '@crm-silmer/shared';
 import {
   commandWhatsAppTarget,
@@ -103,6 +107,7 @@ export class PostgresN8nIntegrationRepository {
    *     ensurePendingFromIntent?(input: {conversationId: string, correlationId: string}): Promise<{created: boolean, order: {id: string}}>,
    *     projectAgentBriefing(input: {conversationId: string, correlationId: string, briefing: Record<string, unknown>, automationState: string, orderId?: string|null, subjectId?: string|null, automationEpoch?: number|null, sourceRevision?: number|null, eventId?: string|null, eventType?: string|null, expectedSubjectVersion?: number|null, expectedOrderVersion?: number|null, recovery?: boolean}): Promise<any>,
    *   } | null,
+   *   handoffSellerIds?: string[],
    *   automationMessageCap?: number,
    *   requireHumanOrderCreation?: boolean,
    *   billingSendEnabled?: boolean,
@@ -118,6 +123,7 @@ export class PostgresN8nIntegrationRepository {
     contactLookupKey = envelopeKey,
     messageEnvelopeKey = envelopeKey,
     orders = null,
+    handoffSellerIds = [],
     automationMessageCap = AUTOMATION_MESSAGE_CAP,
     requireHumanOrderCreation = false,
     billingSendEnabled = false,
@@ -148,6 +154,7 @@ export class PostgresN8nIntegrationRepository {
     this.contactLookupKey = Buffer.from(contactLookupKey);
     this.messageEnvelopeKey = Buffer.from(messageEnvelopeKey);
     this.orders = orders;
+    this.handoffSellerIds = [...handoffSellerIds];
     this.requireHumanOrderCreation = requireHumanOrderCreation;
     this.billingSendEnabled = billingSendEnabled === true;
     if (
@@ -1718,13 +1725,14 @@ export class PostgresN8nIntegrationRepository {
             outcome.projectionOrderId = eventInput.orderId;
           }
         }
-        const handoff = await createUnassignedHandoff(
+        const handoff = await createAgentHandoff(
           client,
           eventInput,
           runtime,
           this.envelopeKey,
           conversation,
           processedAt,
+          this.handoffSellerIds,
         );
         outcome.handoffId = handoff.id;
         outcome.targetRole = handoff.target_role;
@@ -4029,15 +4037,19 @@ async function markSendUnknown(client, input, now) {
   return { messageId: message.id };
 }
 
-/** @param {Queryable} client @param {any} input @param {any} runtime @param {Buffer} key @param {any} conversation @param {string} now */
-async function createUnassignedHandoff(
+/** @param {Queryable} client @param {any} input @param {any} runtime @param {Buffer} key @param {any} conversation @param {string} now @param {readonly string[]} sellerIds */
+async function createAgentHandoff(
   client,
   input,
   runtime,
   key,
   conversation,
   now,
+  sellerIds,
 ) {
+  const roundRobinAt = sellerIds.length
+    ? nextSellerHandoffAt(new Date(now)).toISOString()
+    : null;
   const reason = input.handoff?.reason;
   const reasonMap = /** @type {Record<string, string>} */ ({
     human_requested: 'customer_requested_human',
@@ -4100,9 +4112,9 @@ async function createUnassignedHandoff(
           version, reason_code, summary_envelope, due_at, sla_minutes,
           sla_policy_version, automation_workflow_key,
           automation_workflow_version, automation_execution_id, created_at,
-          updated_at, preferred_user_id, commercial_question_count)
+          updated_at, preferred_user_id, commercial_question_count, round_robin_at)
        VALUES ($1, NULL, $2, NULL, $3, 'pending', 1, $4, $5::jsonb, $6, $7,
-               'n8n-mvp-1', $8, $9, $10, $11, $11, $12, $13)
+               'n8n-mvp-1', $8, $9, $10, $11, $11, $12, $13, $14)
        RETURNING *`,
       [
         id,
@@ -4120,6 +4132,7 @@ async function createUnassignedHandoff(
         now,
         preferredUserId,
         commercialQuestions(summary).length,
+        roundRobinAt,
       ],
     )
   ).rows[0];
@@ -4138,6 +4151,15 @@ async function createUnassignedHandoff(
       now,
     ],
   );
+  if (roundRobinAt === now) {
+    await assignSellerHandoff(client, {
+      id: handoff.id,
+      conversationId: conversation.id,
+      correlationId: input.correlationId,
+      at: now,
+      sellerIds,
+    });
+  }
   return handoff;
 }
 
@@ -4145,7 +4167,7 @@ async function createUnassignedHandoff(
  * INBOX-HANDOFF-02: the seller the customer asked for by name, kept only when
  * it is one of the active sellers the inbound offered in `sellers[]`. Any
  * other id is ignored and audited, so a stale or wrong id never fails the
- * handoff. The handoff still opens without an owner (ADR 009).
+ * handoff. This preference is context for the team and does not change the rotation.
  *
  * @param {Queryable} client @param {any} input @param {any} runtime
  * @param {any} conversation @param {string} now

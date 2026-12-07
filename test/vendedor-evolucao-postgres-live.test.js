@@ -59,9 +59,9 @@ function assertTestDatabase(url) {
  * One fresh schema and every service the Vendedor evolution touches, wired
  * as production wires them, with synthetic data only.
  *
- * @param {Pool} pool
+ * @param {Pool} pool @param {string[]} [handoffSellerIds]
  */
-async function setup(pool) {
+async function setup(pool, handoffSellerIds = []) {
   const database = {
     query: pool.query.bind(pool),
     transaction: (/** @type {(client: any) => Promise<any>} */ work) =>
@@ -79,6 +79,7 @@ async function setup(pool) {
     contactLookupKey: LOOKUP_KEY,
     database,
     envelopeKey: N8N_KEY,
+    handoffSellerIds,
     messageEnvelopeKey: MESSAGE_KEY,
   });
   const n8n = createN8nIntegrationService({
@@ -266,6 +267,7 @@ async function setup(pool) {
     clock: () => clock.now,
     database,
     envelopeKey: N8N_KEY,
+    handoffSellerIds,
     idFactory: (kind) => `${kind}-${++sequence}-${randomUUID()}`,
     stallMinutes: 5,
   });
@@ -1915,6 +1917,175 @@ if (connectionString) {
             await checkQueue(false);
             env.clock.now = new Date(Date.now() - 15 * 60_000);
           }
+        },
+      );
+
+      await t.test(
+        'AGT-RR-01: assignment, deferred release and concurrent retries',
+        async () => {
+          const sellerIds = [SELLER.id, DISABLED_SELLER_ID, OTHER_SELLER.id];
+          const rotation = await setup(pool, sellerIds);
+          await pool.query(
+            'UPDATE crm.users SET disabled_at=NULL WHERE id=$1',
+            [DISABLED_SELLER_ID],
+          );
+          rotation.clock.now = new Date('2026-12-04T20:59:59.999Z'); // Friday, still open.
+          let sequence = 0;
+          const customer = () => {
+            const index = ++sequence;
+            return rotation.receive(
+              '55279900001' + String(index).padStart(2, '0'),
+              'wamid.rr.' + index,
+            );
+          };
+          const request = {
+            reason: 'human_requested',
+            summary: 'Pedido sintético de atendimento.',
+          };
+          const handoff = async (/** @type {string} */ id) =>
+            (
+              await pool.query(
+                `SELECT h.assigned_user_id, h.status, h.round_robin_at, h.preferred_user_id,
+                    c.assigned_user_id AS owner, c.state, c.automation_state
+             FROM crm.handoffs h JOIN crm.conversations c ON c.id=h.conversation_id WHERE h.id=$1`,
+                [id],
+              )
+            ).rows[0];
+
+          for (const [index, expected] of [
+            ...sellerIds,
+            sellerIds[0],
+          ].entries()) {
+            const inbound = await customer();
+            const eventId = 'rr-sequential-' + index;
+            const details = {
+              ...request,
+              requested_seller_id: OTHER_SELLER.id,
+            };
+            const result = await rotation.requestHandoff(
+              inbound,
+              eventId,
+              details,
+            );
+            const replay = await rotation.requestHandoff(
+              inbound,
+              eventId,
+              details,
+            );
+            assert.equal(replay.duplicate, true);
+            assert.equal(replay.handoff_id, result.handoff_id);
+            const assigned = await handoff(result.handoff_id);
+            assert.equal(assigned.owner, expected);
+            assert.equal(assigned.assigned_user_id, expected);
+            assert.equal(assigned.status, 'accepted');
+            assert.equal(assigned.state, 'em_atendimento');
+            assert.equal(assigned.automation_state, 'human');
+            assert.equal(assigned.preferred_user_id, OTHER_SELLER.id);
+            await assert.rejects(rotation.reply(inbound, 'rr-late-' + index), {
+              code: 'STALE_AUTOMATION_FENCE',
+            });
+          }
+
+          await pool.query(
+            'UPDATE crm.users SET disabled_at=now() WHERE id=$1',
+            [DISABLED_SELLER_ID],
+          );
+          rotation.clock.now = new Date('2026-12-04T21:00:00.000Z');
+          const waiting = await customer();
+          const pending = await rotation.requestHandoff(
+            waiting,
+            'rr-deferred',
+            request,
+          );
+          const stored = await handoff(pending.handoff_id);
+          assert.equal(stored.owner, null);
+          assert.equal(stored.status, 'pending');
+          assert.equal(
+            stored.round_robin_at.toISOString(),
+            '2026-12-05T12:00:00.000Z',
+          );
+          assert.equal(stored.automation_state, 'human');
+          const newer = await rotation.receive(
+            '5527990000105',
+            'wamid.rr.followup',
+          );
+          assert.notEqual(newer.mode, 'ai_active');
+          assert.equal(newer.conversation_id, waiting.conversation_id);
+
+          const manuallyTaken = await customer();
+          const manual = await rotation.requestHandoff(
+            manuallyTaken,
+            'rr-manual',
+            request,
+          );
+          await rotation.handoffs.claimHandoff({
+            actor: SELLER,
+            correlationId: 'rr-manual-claim',
+            expectedHandoffVersion: 1,
+            handoffId: manual.handoff_id,
+            idempotencyKey: 'rr-manual-claim',
+          });
+          rotation.clock.now = new Date('2026-12-05T11:59:59.999Z');
+          assert.equal((await rotation.sweeper.sweep()).rotationAssigned, 0);
+          assert.equal(
+            (await handoff(pending.handoff_id)).assigned_user_id,
+            null,
+          );
+          rotation.clock.now = new Date('2026-12-05T12:00:00.000Z');
+          const deferredPolls = await Promise.all([
+            rotation.sweeper.sweep(),
+            rotation.sweeper.sweep(),
+          ]);
+          assert.equal(
+            deferredPolls.reduce(
+              (sum, poll) => sum + (poll.rotationAssigned ?? 0),
+              0,
+            ),
+            1,
+          );
+          assert.equal(
+            (await handoff(pending.handoff_id)).assigned_user_id,
+            OTHER_SELLER.id,
+          );
+          assert.equal(
+            (await handoff(manual.handoff_id)).assigned_user_id,
+            SELLER.id,
+          );
+
+          const burst = await Promise.all([customer(), customer(), customer()]);
+          const handoffsInBurst = await Promise.all(
+            burst.map((inbound, index) =>
+              rotation.requestHandoff(
+                inbound,
+                'rr-concurrent-' + index,
+                request,
+              ),
+            ),
+          );
+          const owners = (
+            await Promise.all(
+              handoffsInBurst.map((entry) => handoff(entry.handoff_id)),
+            )
+          )
+            .map((entry) => entry.owner)
+            .sort();
+          assert.deepEqual(
+            owners,
+            [SELLER.id, SELLER.id, OTHER_SELLER.id].sort(),
+          );
+          const assignmentProof = (
+            await pool.query(
+              `SELECT
+               (SELECT count(*)::integer FROM crm.handoff_history WHERE reason_code='seller_round_robin') AS history,
+               (SELECT count(*)::integer FROM crm.audit_events WHERE action='handoff.auto_assigned') AS audits,
+               (SELECT count(*)::integer FROM crm.domain_events WHERE event_type='handoff.claimed' AND correlation_id <> 'rr-manual-claim') AS events`,
+            )
+          ).rows[0];
+          assert.deepEqual(assignmentProof, {
+            history: 8,
+            audits: 8,
+            events: 8,
+          });
         },
       );
     } finally {

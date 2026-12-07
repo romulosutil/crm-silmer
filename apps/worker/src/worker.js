@@ -453,6 +453,9 @@ export class AutomationStallScheduler {
           candidates: Number(result?.candidates ?? 0),
           failed: Number(result?.failed ?? 0),
           handed_off: Number(result?.handedOff ?? 0),
+          ...(result?.rotationAssigned === undefined
+            ? {}
+            : { rotation_assigned: result.rotationAssigned }),
           job_type: AUTOMATION_STALL_SWEEP_JOB,
         };
         this.logger.info('automation_stall_sweep_completed', counts);

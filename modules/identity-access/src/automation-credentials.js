@@ -16,6 +16,7 @@ export const AUTOMATION_EXECUTOR_ACTIONS = Object.freeze([
   'integration.n8n.attachment.create',
   'integration.n8n.event.create',
   'integration.n8n.command.media.read',
+  'integration.n8n.lead_recovery.execute',
   'whatsapp.control.read',
   'whatsapp.control.reserve',
   'whatsapp.control.result',

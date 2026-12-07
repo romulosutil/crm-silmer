@@ -89,4 +89,18 @@ REC-09–12. Tech Lead + DevOps/Release + QA/Privacidade.
 - [ ] Registrar evidência sem PII; separar recuperação observada de
       causalidade/conversão, confirmar desligamento e ausência de duplicidade.
 
-T01–T04 estão pendentes. Esta entrega não implementa nem publica automação.
+## REC-T05 — duas retomadas no modo agente
+
+REC-01–06, 08–12 e 14. [ADR 107](../../../docs/adr/107-duas-retomadas-no-modo-agente.md)
+e [RFC 082](../../../docs/rfc/082-cadencia-de-retomada-do-agente.md).
+
+- [x] Integrar seleção e reserva no CRM, workflow n8n e autoria no histórico.
+- [x] Definir encerramento da sequência por nova inbound, takeover,
+      revogação, ausência de prova de entrega ou vencimento da janela.
+- [x] Cobrir janela, fim de semana, feriado, contexto, duplicidade,
+      recebimento de mensagens e autoria com dados sintéticos.
+- [ ] Homologar modelo, conta e opt-in; validar canário da operação antes de
+      habilitar o piloto de envio, conforme REC-T04.
+
+O piloto automático da REC-T05 cobre o modo agente. A sugestão específica
+para recuperar silêncio em atendimento humano continua em REC-T02.

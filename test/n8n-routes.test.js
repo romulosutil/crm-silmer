@@ -19,8 +19,8 @@ const technicalHeaders = Object.freeze({
   'x-silmer-workflow-version': '98f96069-ede2-4900-aa5c-7fec0d3b80cb',
 });
 
-/** @param {{failure?: Error, logger?: ReturnType<typeof createSafeLogger>}} [options] */
-function harness({ failure, logger } = {}) {
+/** @param {{failure?: Error, logger?: ReturnType<typeof createSafeLogger>, recovery?: boolean}} [options] */
+function harness({ failure, logger, recovery } = {}) {
   /** @type {Array<{method: string, input: Record<string, unknown>}>} */
   const calls = [];
   /** @type {string[]} */
@@ -47,6 +47,15 @@ function harness({ failure, logger } = {}) {
       },
     ]),
   );
+  if (recovery)
+    Object.assign(integration, {
+      leadRecovery: {
+        candidates: async () => ({ candidates: ['synthetic-conversation'] }),
+        reserve: async (/** @type {string} */ id) => ({
+          authorized: id === 'synthetic-conversation',
+        }),
+      },
+    });
   const api = createApi(
     {},
     {
@@ -66,6 +75,40 @@ function harness({ failure, logger } = {}) {
   );
   return { api, authorizedActions, calls };
 }
+
+test('lead recovery routes require the dedicated capability and workflow identity', async () => {
+  const { api, authorizedActions } = harness({ recovery: true });
+  try {
+    const base = '/api/v1/integrations/n8n/lead-recovery';
+    const denied = await api.inject({
+      method: 'POST',
+      url: base + '/reserve',
+      headers: technicalHeaders,
+      payload: { conversation_id: 'synthetic-conversation' },
+    });
+    assert.equal(denied.statusCode, 403);
+    const headers = {
+      ...technicalHeaders,
+      'x-silmer-workflow-key': 'silmer-lead-recovery-v1',
+      'x-silmer-workflow-version': '1.0',
+    };
+    const allowed = await api.inject({
+      method: 'POST',
+      url: base + '/reserve',
+      headers,
+      payload: { conversation_id: 'synthetic-conversation' },
+    });
+    assert.equal(allowed.statusCode, 200);
+    assert.equal(allowed.headers['cache-control'], 'private, no-store');
+    assert.deepEqual(allowed.json(), { authorized: true });
+    assert.deepEqual(authorizedActions, [
+      'integration.n8n.lead_recovery.execute',
+      'integration.n8n.lead_recovery.execute',
+    ]);
+  } finally {
+    await api.close();
+  }
+});
 
 for (const mime of [
   'application/pdf',

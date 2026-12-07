@@ -880,6 +880,9 @@ export class PostgresInboxReadRepository {
               `SELECT message.id, message.conversation_id, message.direction,
                     message.author_kind, message.author_id, message.message_type,
                     message.n8n_execution_id IS NOT NULL AS via_n8n,
+                    (message.author_kind='assistant' AND EXISTS (
+                      SELECT 1 FROM crm.lead_recovery_attempts attempt WHERE attempt.message_id=message.id
+                    )) AS lead_recovery,
                     (message.author_kind='system' AND coalesce(message.command_id,'') LIKE 'external:%') AS external_send,
                     message.content_envelope, message.status, message.delivery_status,
                     message.delivery_status_at, message.sent_at,
@@ -1900,6 +1903,7 @@ function mapMessage(row, repository) {
     authorId: row.author_id,
     authorKind: row.author_kind,
     ...(row.external_send ? { origin: 'device' } : {}),
+    ...(row.lead_recovery ? { origin: 'lead_recovery' } : {}),
     createdAt: row.created_at ? iso(row.created_at) : iso(row.occurred_at),
     deliveryErrorCode: DELIVERY_ERROR_CODES.has(row.delivery_error_code)
       ? row.delivery_error_code

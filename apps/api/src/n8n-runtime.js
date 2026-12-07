@@ -1,5 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createOrderWhatsAppPdfRuntime } from './order-whatsapp-pdf-runtime.js';
+import {
+  createLeadRecoveryRuntime,
+  RECOVERY_WORKFLOW,
+} from './lead-recovery-runtime.js';
 
 import {
   createN8nIntegrationService,
@@ -133,6 +137,12 @@ export function createN8nApiRuntime(database, options = {}) {
 
   return Object.freeze({
     commandOutbox,
+    leadRecovery: createLeadRecoveryRuntime(database, {
+      environment,
+      clock,
+      messageEnvelopeKey,
+      contactEnvelopeKey,
+    }),
     /** @param {any} media */
     orderWhatsAppPdf: (media) =>
       personalSendSellers.size && typeof media?.storeOrderPdf === 'function'
@@ -149,6 +159,31 @@ export function createN8nApiRuntime(database, options = {}) {
     mediaVolume,
     receiveInbound: service.receiveInbound,
     async recordEvent(/** @type {any} */ input) {
+      if (input?.command_id?.startsWith?.('lead-recovery:')) {
+        const tech = input.technical;
+        if (
+          !['message.sent', 'message.send.unknown'].includes(
+            input.event_type,
+          ) ||
+          tech.workflowKey !== RECOVERY_WORKFLOW ||
+          tech.workflowVersion !== '1.0'
+        )
+          throw new N8nMediaIngressError(
+            403,
+            'LEAD_RECOVERY_CALLBACK_FORBIDDEN',
+          );
+        const reserved = await database.query(
+          `SELECT 1 FROM crm.lead_recovery_attempts a
+           JOIN crm.messages m ON m.id=a.message_id
+           WHERE m.command_id=$1 AND m.n8n_execution_id=$2`,
+          [input.command_id, tech.executionId],
+        );
+        if (!reserved.rows.length)
+          throw new N8nMediaIngressError(
+            403,
+            'LEAD_RECOVERY_CALLBACK_FORBIDDEN',
+          );
+      }
       if (input?.event_type === 'order.assistance.observed') {
         const personal = await database.query(
           `SELECT 1 FROM crm.conversations conversation JOIN crm.seller_whatsapp_lines line

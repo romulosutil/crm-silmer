@@ -336,8 +336,11 @@ workflow n8n dedicado: sugestão interna ao vendedor no atendimento humano e
 envio automático somente no modo agente, sob contrato próprio do CRM. Não
 altera as regras 5 e 19 para conversas humanas: não envia, não muda dono e não
 retoma o bot. A observação da ficha continua independente. Requisitos
-[REC-01–12](.specs/features/lead-recovery/spec.md); implementação e ativação
-pendentes em [REC-T01–T04](.specs/features/lead-recovery/tasks.md).
+[REC-01–14](.specs/features/lead-recovery/spec.md).
+A [ADR 107](docs/adr/107-duas-retomadas-no-modo-agente.md) define 17h e 9h
+do próximo dia útil de São Paulo para a cadência automática. A segunda
+saída exige prova de entrega da primeira e o mesmo ciclo de silêncio no
+modo agente. Envio exige opt-in e modelos aprovados na linha homologada.
 
 1. Toda mensagem válida entra na Caixa de Entrada e dispara automaticamente o n8n; a UI não inicia a automação.
 2. Cliente é `Contact` com zero ou mais `ContactIdentity`: o cadastro humano pode preceder o canal. A chegada resolve contato e conversa, mas não confirma venda. Identidades só são ligadas por correlação verificável.

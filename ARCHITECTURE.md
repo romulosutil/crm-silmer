@@ -86,10 +86,12 @@ Sem migração ou infraestrutura nova; publicação precisa do gate de CI.
 sugestão interna no atendimento humano e envio automático só com o agente.
 A aba segue derivada e o CRM controla elegibilidade, contexto, reserva e
 auditoria; a recuperação não simula nova inbound nem reabre revisão consumida.
-Preserva handoff definitivo, posse e o transporte existente. Poll periódico,
-ledger por ciclo e guardas estão propostos na RFC. REC-T00 documental;
-[REC-T01–T04](.specs/features/lead-recovery/tasks.md) pendentes, sem runtime,
-workflow publicado ou efeito em clientes.
+Preserva handoff definitivo e posse. Na
+[ADR 107](docs/adr/107-duas-retomadas-no-modo-agente.md) /
+[RFC 082](docs/rfc/082-cadencia-de-retomada-do-agente.md), REC-T05 registra
+duas etapas por revisão inbound, às 17h e às 9h do próximo dia útil. O
+workflow transmite modelos Meta após reserva no CRM. Piloto depende de
+opt-in, configuração e canário. [Runbook](docs/runbooks/lead-recovery.md).
 
 ## Cadastro obrigatório somente para exportação Olist em 10/11/2026
 

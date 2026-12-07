@@ -67,6 +67,7 @@ export const SHARD_2_PARALLEL = [
   'test/order-billing-links-postgres-live.test.js',
   'test/inbound-media-postgres-live.test.js',
   'test/n8n-integration-postgres-live.test.js',
+  'test/lead-recovery-postgres-live.test.js',
   'test/painel-summary-postgres-live.test.js',
   'test/vendedor-evolucao-postgres-live.test.js',
   'test/order-assistance-postgres-live.test.js',

@@ -475,6 +475,11 @@ CRM_AUTOMATION_PREVIOUS_CLIENT_SECRET
 N8N_INTEGRATION_ENABLED
 N8N_INTEGRATION_ENVELOPE_KEY
 N8N_HANDOFF_SELLER_IDS
+LEAD_RECOVERY_ENABLED
+LEAD_RECOVERY_META_PHONE_NUMBER_ID
+LEAD_RECOVERY_CUTOFF
+LEAD_RECOVERY_TEMPLATE_EVENING
+LEAD_RECOVERY_TEMPLATE_MORNING
 CONTACT_IDENTITY_ENVELOPE_KEY
 CONTACT_IDENTITY_LOOKUP_KEY
 INBOX_MESSAGE_ENVELOPE_KEY
@@ -514,6 +519,9 @@ Regras:
   `outcome_unknown` e reconciliação;
 - `N8N_HANDOFF_SELLER_IDS` vai na API e no worker, com três IDs internos
   em ordem e separados por vírgula. Veja o [rodízio](docs/integrations/n8n/README.md#rodízio-na-transferência).
+- `LEAD_RECOVERY_*` vai somente em `silmer-api`. A flag fica desligada
+  até a homologação do remetente oficial, dos modelos e do opt-in. Veja o
+  [runbook de retomadas](docs/runbooks/lead-recovery.md).
 - `ASSISTANT_STALL_MINUTES` não é segredo: minutos sem resposta do bot antes
   de a varredura `automation.stall.sweep` do `silmer-worker` transferir a
   conversa com `automation_failure` (ADR 052). Padrão 5; fora de 2..60 é

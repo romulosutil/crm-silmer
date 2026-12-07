@@ -3,8 +3,8 @@
 Decisão de produto: [ADR 085](../../../docs/adr/085-recuperacao-de-leads-por-modo-de-atendimento.md),
 11/11/2026. Desenho técnico proposto na
 [RFC 063](../../../docs/rfc/063-recuperacao-de-leads-sem-retorno-no-n8n.md).
-Planejamento [REC-T00–T04](tasks.md). O balão para atendimento humano ativo é
-tratado em REC-T02a. A recuperação por cadência depende de REC-T01/T03/T04.
+Planejamento [REC-T00–T05](tasks.md). O balão para atendimento humano ativo é
+tratado em REC-T02a. A cadência para o agente segue a [ADR 107](../../../docs/adr/107-duas-retomadas-no-modo-agente.md).
 
 ## Requisitos
 
@@ -24,7 +24,8 @@ tratado em REC-T02a. A recuperação por cadência depende de REC-T01/T03/T04.
 - **REC-05 — Ciclo e duplicidade:** o ledger SHALL identificar o ciclo de
   atendimento e a última inbound, inclusive sua ausência. Poll, replay,
   reinício, lembrete e mensagem da própria recuperação SHALL NOT duplicar a
-  tentativa. Cadência inicial proposta: uma tentativa por ciclo de silêncio.
+  tentativa. O identificador da tentativa acrescenta a etapa da cadência ao
+  ciclo de silêncio.
 - **REC-06 — Concorrência:** persistência de sugestão e reserva SHALL revalidar
   modo, dono, permissões, epoch, revisões, mensagem mais recente, configuração
   e elegibilidade sob fronteira transacional. Mudança humana SHALL invalidar
@@ -61,6 +62,12 @@ tratado em REC-T02a. A recuperação por cadência depende de REC-T01/T03/T04.
   sem prometer preço, política, disponibilidade ou prazo. Usar ou acrescentar
   move o texto para o rascunho editável. Dispensar encerra a sugestão atual.
   Somente o envio manual pelo compositor cria uma mensagem.
+- **REC-14 — Duas retomadas com o agente:** a primeira ocorre às 17h e a
+  segunda às 9h do próximo dia útil em São Paulo. A segunda exige que a
+  primeira tenha sido entregue, que a revisão inbound e o modo continuem
+  iguais e que nenhuma outra saída tenha substituído a primeira. Somente a
+  conta Meta homologada, com opt-in verificável e modelos aprovados, é
+  elegível. O histórico identifica cada saída como **Retomada do agente**.
 
 REC-01, REC-03 e a separação de REC-04 refletem a decisão expressa do PO.
 Os demais requisitos concretizam a proposta técnica e as guardas existentes;

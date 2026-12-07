@@ -4012,6 +4012,9 @@ onBeforeUnmount(() => {
               </div>
               <div class="msg-bubble">
                 <span class="sr-only">{{ messageSpoken(message) }} </span>
+                <p v-if="message.origin === 'lead_recovery'" class="msg-role">
+                  Retomada do agente
+                </p>
                 <p v-if="messageHasText(message)" class="msg-text">
                   {{ messageCaption(message) }}
                 </p>

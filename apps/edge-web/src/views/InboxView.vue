@@ -72,6 +72,7 @@ const LIVE_REFRESH_DELAY_MS = 250;
  * conversation's tab without any event. The tabs and counts are read again.
  */
 const PERIODIC_REFRESH_MS = 60_000;
+const LIST_PAGE_SIZE = 100;
 /**
  * RFC 052 (INBOX-VEZ-02): "Responsável" in the Filtros sheet applies to every
  * tab and to their counts. CONV-ACL-01: Todos is intersected with the
@@ -137,7 +138,6 @@ const heading = ref(null);
 const searchInput = ref(null);
 const conversationList = ref(null);
 const listSummary = ref(null);
-const moreConversationsButton = ref(null);
 const replyInput = ref(null);
 const conversationPane = ref(null);
 const shippingQuote = ref(null);
@@ -261,6 +261,7 @@ const conversations = ref([]);
 const totalCount = ref(0);
 const nextCursor = ref('');
 const loadingMore = ref(false);
+const refreshingList = ref(false);
 const moreError = ref('');
 const moreNeedsRefresh = ref(false);
 const activeId = ref('');
@@ -342,6 +343,9 @@ const now = ref(new Date());
 let listController;
 let appendController;
 let listEpoch = 0;
+let listDepth = LIST_PAGE_SIZE;
+/** @type {Promise<void>|undefined} */
+let appendReading;
 let countController;
 let detailController;
 let deliveryCheckController;
@@ -881,7 +885,7 @@ function queryState() {
  * @param {number} [limit]
  * @param {string} [cursor] opaque cursor returned by the same official scope
  */
-function listUrl(limit = 100, cursor = '') {
+function listUrl(limit = LIST_PAGE_SIZE, cursor = '') {
   return inboxListUrl(queryState(), limit, cursor);
 }
 
@@ -1856,68 +1860,151 @@ function describeError(cause, path = '') {
   return `Não foi possível concluir a ação.${suffix}`;
 }
 
-/** @param {boolean} [silent] */
-async function loadInbox(silent = false) {
-  const restoreAppendFocus =
-    document.activeElement === moreConversationsButton.value;
+function invalidateListReads() {
   listEpoch += 1;
+  listController?.abort();
+  listController = undefined;
   appendController?.abort();
   appendController = undefined;
+  appendReading = undefined;
+  countController?.abort();
+  countController = undefined;
   loadingMore.value = false;
+  refreshingList.value = false;
+  loading.value = false;
+}
+
+/** @param {any} cause */
+function invalidListCursor(cause) {
+  return (
+    cause?.code === 'INVALID_CURSOR' ||
+    cause?.message === 'CURSOR_DID_NOT_ADVANCE'
+  );
+}
+
+function clearInboxAccess(forgetDraft = false) {
+  clearPrivateConversation(activeId.value || pendingAccessId, forgetDraft);
+  conversations.value = [];
+  counts.value = {};
+  totalCount.value = 0;
   nextCursor.value = '';
   moreError.value = '';
-  listController?.abort();
+  moreNeedsRefresh.value = false;
+}
+
+/**
+ * PCX-17: priority can move a row across any page boundary. Walk a fresh
+ * cursor chain in server order and hand over the rows and cursor together.
+ * @param {AbortSignal} signal
+ */
+async function readLoadedPages(signal) {
+  const scope = queryState();
+  const depth = listDepth;
+  /** @type {Map<string, any>} */
+  const rows = new Map();
+  const cursors = new Set();
+  let cursor = '';
+  let total;
+  do {
+    const limit = Math.min(LIST_PAGE_SIZE, depth - rows.size);
+    const response = await request(inboxListUrl(scope, limit, cursor), {
+      signal,
+    });
+    signal.throwIfAborted();
+    const { items, totalCount, nextCursor: next } = response.data;
+    if (scope.consult === 'open' && !listMatchesBucket(items, scope.bucket))
+      return null;
+    total = totalCount;
+    for (const item of items) {
+      if (!rows.has(item.id)) rows.set(item.id, item);
+    }
+    cursor = next ?? '';
+    if (cursor && (cursors.has(cursor) || !items.length))
+      throw new Error('CURSOR_DID_NOT_ADVANCE');
+    cursors.add(cursor);
+  } while (cursor && rows.size < depth);
+  return { items: [...rows.values()], total, cursor };
+}
+
+/** @param {boolean} [silent] */
+async function loadInbox(silent = false) {
+  if (silent && appendReading) {
+    const epoch = listEpoch;
+    await appendReading;
+    if (epoch !== listEpoch) return;
+  }
+  const wasLoading = loading.value;
+  invalidateListReads();
   const controller = new AbortController();
   listController = controller;
+  const scope = listUrl();
+  const actor = currentUserId.value;
+  const isCurrent = () =>
+    controller === listController &&
+    actor === currentUserId.value &&
+    scope === listUrl();
   // INBOX-RD-02: a silent read (live event, timer, after a command) changes
   // the summary without announcing it; an arrival is announced once, by the
   // shell, and a command by its own status. A read the person asked for
   // (a tab, a filter) still reads its total.
   summaryAnnounces.value = !silent;
-  if (!silent) loading.value = true;
+  loading.value = wasLoading || !silent;
+  refreshingList.value = silent;
+  if (!silent) moreError.value = '';
   // RFC 052 P2: the totals and the list are read in parallel; a slow or failed
   // list no longer leaves the tabs without their numbers.
   void loadCounts();
   try {
-    const response = await request(listUrl(), {
-      signal: controller.signal,
+    const page = await readLoadedPages(controller.signal).catch((cause) => {
+      // A cursor can become invalid between requests (for example on key
+      // rotation). Try once from the beginning, without publishing partial rows.
+      if (!isCurrent() || !invalidListCursor(cause)) throw cause;
+      return readLoadedPages(controller.signal);
     });
-    if (controller !== listController) return;
+    if (!isCurrent()) return;
+    moreError.value = '';
     moreNeedsRefresh.value = false;
     // P1-D: a server older than RFC 052 ignores `bucket` and answers the same
     // list for every tab. Show an error, never that list and never its totals.
-    if (
-      consult.value === 'open' &&
-      !listMatchesBucket(response.data.items, bucket.value)
-    ) {
+    if (!page) {
       showListUnsupported();
       await selectVisibleConversation();
       return;
     }
+    const scrollTop = conversationList.value?.scrollTop ?? 0;
+    const focused = document.activeElement;
+    const listHadFocus = conversationList.value?.contains(focused);
     listUnsupported.value = false;
-    observeUnread(response.data.items);
-    conversations.value = response.data.items;
-    totalCount.value = response.data.totalCount;
-    nextCursor.value = response.data.nextCursor ?? '';
+    observeUnread(page.items);
+    conversations.value = page.items;
+    totalCount.value = page.total;
+    nextCursor.value = page.cursor;
     now.value = new Date();
     listError.value = '';
+    await nextTick();
+    if (!isCurrent()) return;
+    if (conversationList.value) conversationList.value.scrollTop = scrollTop;
+    if (listHadFocus && document.activeElement === document.body) {
+      const target =
+        focused instanceof HTMLElement && focused.isConnected
+          ? focused
+          : listSummary.value;
+      target?.focus({ preventScroll: true });
+    }
+    refreshingList.value = false;
     await selectVisibleConversation();
   } catch (cause) {
-    if (
-      controller === listController &&
-      /** @type {any} */ (cause)?.name !== 'AbortError'
-    ) {
+    if (isCurrent() && /** @type {any} */ (cause)?.name !== 'AbortError') {
+      if ([401, 403].includes(Number(cause?.status))) clearInboxAccess(true);
       listError.value =
         'Não foi possível atualizar a Caixa de Entrada. Os resultados exibidos podem estar desatualizados.';
     }
   } finally {
-    if (controller === listController) {
+    if (isCurrent()) {
+      listController = undefined;
       loading.value = false;
+      refreshingList.value = false;
       if (unreadFocusPending) void focusFirstUnread();
-      if (restoreAppendFocus && document.activeElement === document.body) {
-        await nextTick();
-        listSummary.value?.focus({ preventScroll: true });
-      }
     }
   }
 }
@@ -1938,18 +2025,20 @@ function showListUnsupported() {
 /** PCX-17: append the official next page without disturbing the open conversation.
  * @param {MouseEvent} event
  */
-async function loadMoreConversations(event) {
-  if (loading.value || loadingMore.value) return;
-  if (moreNeedsRefresh.value) {
-    await loadInbox();
-    return;
-  }
+function loadMoreConversations(event) {
+  if (loading.value || loadingMore.value || refreshingList.value) return;
+  if (moreNeedsRefresh.value) return loadInbox();
   if (!nextCursor.value) return;
-  const cursor = nextCursor.value;
+  const reading = appendConversations(nextCursor.value, event.currentTarget);
+  appendReading = reading;
+  return reading;
+}
+
+/** @param {string} cursor @param {EventTarget|null} trigger */
+async function appendConversations(cursor, trigger) {
   const scope = listUrl();
   const epoch = listEpoch;
   const actor = currentUserId.value;
-  const trigger = event.currentTarget;
   const controller = new AbortController();
   appendController?.abort();
   appendController = controller;
@@ -1962,7 +2051,7 @@ async function loadMoreConversations(event) {
     actor === currentUserId.value &&
     scope === listUrl();
   try {
-    const response = await request(listUrl(100, cursor), {
+    const response = await request(listUrl(LIST_PAGE_SIZE, cursor), {
       signal: controller.signal,
     });
     if (!isCurrent()) return;
@@ -1987,6 +2076,7 @@ async function loadMoreConversations(event) {
     const restoreFocus = document.activeElement === trigger;
     const scrollTop = conversationList.value?.scrollTop ?? 0;
     conversations.value = [...conversations.value, ...additions];
+    listDepth = Math.max(listDepth, conversations.value.length);
     nextCursor.value = returnedCursor;
     totalCount.value = response.data.totalCount;
     await nextTick();
@@ -2004,15 +2094,22 @@ async function loadMoreConversations(event) {
     }
   } catch (cause) {
     if (isCurrent() && /** @type {any} */ (cause)?.name !== 'AbortError') {
-      moreNeedsRefresh.value =
-        cause?.code === 'INVALID_CURSOR' ||
-        cause?.message === 'CURSOR_DID_NOT_ADVANCE';
+      if ([401, 403].includes(Number(cause?.status))) {
+        clearInboxAccess(true);
+        listError.value = describeError(cause);
+        return;
+      }
+      moreNeedsRefresh.value = invalidListCursor(cause);
       moreError.value = moreNeedsRefresh.value
         ? 'A lista mudou. Atualize a lista para continuar; as conversas já carregadas foram preservadas.'
         : 'Não foi possível carregar mais conversas. Tente novamente; as conversas já carregadas foram preservadas.';
     }
   } finally {
-    if (controller === appendController) loadingMore.value = false;
+    if (controller === appendController) {
+      appendController = undefined;
+      appendReading = undefined;
+      loadingMore.value = false;
+    }
   }
 }
 
@@ -2080,8 +2177,11 @@ async function selectVisibleConversation(refreshActive = true) {
   const revalidateId = pendingAccessId;
   pendingAccessId = '';
   if (revalidateId && !props.conversationId) {
+    const epoch = listEpoch;
     await selectConversation(revalidateId, true);
-    if (detail.value) keepOpenId = revalidateId;
+    if (epoch !== listEpoch) return;
+    if (activeId.value === revalidateId && detail.value)
+      keepOpenId = revalidateId;
   }
   // A conversation opened by its address stays open whatever the list shows:
   // it may be archived, filtered out or beyond the 100 loaded.
@@ -2104,6 +2204,9 @@ async function selectVisibleConversation(refreshActive = true) {
   if (!nextId) {
     activeId.value = '';
     detail.value = null;
+    detailController?.abort();
+    detailController = undefined;
+    detailLoading.value = false;
     subjectController?.abort();
     subjectState.value = emptySubjects();
     return;
@@ -2121,6 +2224,8 @@ async function selectVisibleConversation(refreshActive = true) {
  * @param {string} [id] @param {boolean} [forgetDraft]
  */
 function clearPrivateConversation(id = activeId.value, forgetDraft = false) {
+  // Another page may have captured the conversation before the denial/reset.
+  invalidateListReads();
   detailController?.abort();
   detailController = undefined;
   subjectController?.abort();
@@ -3009,6 +3114,12 @@ watch(
   [bucket, ownerScope, orderReadyOnly, consult, ownerFilter],
   (next, previous) => {
     keepOpenId = '';
+    listDepth = LIST_PAGE_SIZE;
+    detailController?.abort();
+    detailController = undefined;
+    detailLoading.value = false;
+    subjectController?.abort();
+    subjectController = undefined;
     // The rows (and, when the scope itself changed, the totals) of the
     // previous tab must not sit under the new tab's name, clickable, while
     // the list loads or if it fails.
@@ -3020,6 +3131,18 @@ watch(
     if (next.slice(1).some((value, index) => value !== previous[index + 1]))
       counts.value = {};
     void refreshInbox();
+  },
+);
+watch(
+  [
+    currentUserId,
+    isAdmin,
+    () => sessionUser.value?.canReadAllPersonalWhatsApp === true,
+  ],
+  ([actor], [previousActor]) => {
+    if (actor !== previousActor) listDepth = LIST_PAGE_SIZE;
+    clearInboxAccess(actor !== previousActor);
+    if (actor) void refreshInbox(true);
   },
 );
 watch(
@@ -3086,17 +3209,7 @@ watch(
     if (event.reset) {
       // A reset intentionally carries no hidden conversation id. Abort older
       // pages too, so a delayed response cannot put revoked data back on screen.
-      listController?.abort();
-      listController = undefined;
-      appendController?.abort();
-      appendController = undefined;
-      countController?.abort();
-      countController = undefined;
-      clearPrivateConversation();
-      conversations.value = [];
-      counts.value = {};
-      totalCount.value = 0;
-      nextCursor.value = '';
+      clearInboxAccess();
     }
     // PLI-08: an order changed elsewhere; Detalhes › Pedido reads it again.
     if (event.reset || event.type === 'inbox.order.changed') {
@@ -3113,24 +3226,20 @@ watch(liveConnection, (state, previous) => {
 });
 /**
  * A silent read of the tab and its counts, only while this browser tab is
- * visible and nothing is being sent or loaded. It never moves the focus or
- * the scroll: rows keep their keys. Pages appended by "Ver mais" would be
- * dropped by a reload, so then only the counts follow.
+ * visible and nothing is being sent or loaded. The cursor walk refreshes the
+ * loaded rows and counts without interrupting reading or composing.
  */
 async function periodicRefresh() {
   lastPeriodicAt = Date.now();
   if (globalThis.document.visibilityState !== 'visible') return;
-  if (loading.value || loadingMore.value || busy.value) return;
+  if (loading.value || loadingMore.value || refreshingList.value || busy.value)
+    return;
   if (
     snoozeOpen.value ||
     renaming.value ||
     globalThis.document.querySelector('dialog[open]')
   )
     return;
-  if (conversations.value.length > 100) {
-    void loadCounts();
-    return;
-  }
   await refreshInbox(true);
 }
 
@@ -3176,11 +3285,7 @@ onBeforeUnmount(() => {
   contactDialog.value?.close();
   contactController?.abort();
   phoneQuery?.removeEventListener('change', phoneChanged);
-  listController?.abort();
-  listEpoch += 1;
-  appendController?.abort();
-  appendController = undefined;
-  countController?.abort();
+  invalidateListReads();
   detailController?.abort();
   deliveryCheckController?.abort();
   subjectController?.abort();
@@ -3487,10 +3592,11 @@ onBeforeUnmount(() => {
           <li v-if="nextCursor || moreNeedsRefresh" class="empty-list">
             <p v-if="moreError" role="alert">{{ moreError }}</p>
             <button
-              ref="moreConversationsButton"
               type="button"
               class="quiet"
-              :aria-disabled="loading || loadingMore ? 'true' : undefined"
+              :aria-disabled="
+                loading || loadingMore || refreshingList ? 'true' : undefined
+              "
               @click="loadMoreConversations"
             >
               {{

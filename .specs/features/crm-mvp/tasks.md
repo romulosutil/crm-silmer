@@ -1029,6 +1029,12 @@ PostgreSQL novo será executado no CI; não há banco/ferramenta local disponív
 
 Contrato e operação em [inbox-prioridades](../../../docs/runbooks/inbox-prioridades.md).
 
+Correção de PCX-17d (06/12/2026): SSE e atualização periódica reconstroem a
+lista até a profundidade carregada, seguindo cursores novos na ordem da API.
+Os cenários E2E de `inbox-priorities.spec.js` cobrem 150 conversas, mudança
+de ordem, cursor inválido, sobreposição de páginas e cancelamento de leitura
+por filtro ou revogação de acesso.
+
 ## INBOX-UX-04 — refinamento aprovado da Caixa (04/11/2026)
 
 PCX-16a–h, PCX-14/15 e OA-03–10/12. Implementação autorizada após a revisão

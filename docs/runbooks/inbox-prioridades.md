@@ -62,9 +62,11 @@ A lista carrega páginas de até 100 resultados e informa o total oficial.
 Ver mais conversas permite percorrer o restante em ordem, sem duplicar IDs;
 a busca é limitada às conversas já carregadas e comunica esse alcance.
 Erro na próxima página preserva as conversas anteriores e oferece retry.
-Cursor inválido ou repetido oferece Atualizar lista, que reinicia sem cursor;
-se a atualização falhar, a ação e os dados anteriores permanecem disponíveis.
-Troca de filtro/escopo ou atualização invalida páginas antigas em trânsito. Múltiplos assuntos usam
+Cursor inválido ou repetido em Ver mais oferece Atualizar lista, que refaz a
+leitura desde o início até a profundidade já carregada. Se a atualização
+falhar, a ação e os dados anteriores permanecem disponíveis.
+Troca de filtro ou revogação de acesso cancela as leituras antigas e descarta
+respostas atrasadas. Múltiplos assuntos usam
 reviewOrder como alvo explícito pronto; order canônico permanece preservado.
 O header, link e resumo apontam ao mesmo alvo. Um pedido de outro ciclo só
 qualifica quando o responsável é o mesmo; nunca inferir alvo pelo texto.
@@ -294,7 +296,11 @@ antes do frontend e conferir CI, SHA/health e bundle servido no alvo.
   pedido pendente/confirmado. "Lembrar depois" vale para qualquer vendedor.
 - Lembrete: `remindAt` de agora a 90 dias (o campo limita o intervalo; 422
   `INVALID_REMINDER_DATE` tem mensagem própria).
-- As abas e contadores são lidos de novo a cada 60 s, só com a aba do navegador
-  visível, porque 72 h de silêncio, o fim de um lembrete e o agente parado não
-  geram evento SSE. Com páginas de "Ver mais conversas" carregadas, só os
-  contadores são relidos.
+- Eventos SSE e a leitura periódica (a cada 60 s com a aba visível) refazem as
+  páginas até a profundidade carregada com Ver mais. A lista e o próximo cursor
+  são atualizados juntos, na ordem da API e sem IDs duplicados. A leitura
+  periódica cobre o silêncio de 72 h, o fim de lembrete e o agente parado.
+- Se um cursor da releitura ficar inválido, a Inbox tenta uma vez desde a
+  primeira página. Em caso de falha, mantém as páginas exibidas e oferece
+  Tentar de novo. Um reset de acesso limpa a lista e oculta a conversa aberta
+  até revalidar a autorização. Uma negativa descarta o rascunho da conversa.

@@ -3,7 +3,8 @@
 Decisão de produto: [ADR 085](../../../docs/adr/085-recuperacao-de-leads-por-modo-de-atendimento.md),
 11/11/2026. Desenho técnico proposto na
 [RFC 063](../../../docs/rfc/063-recuperacao-de-leads-sem-retorno-no-n8n.md).
-Planejamento [REC-T00–T04](tasks.md). Runtime ainda não implementado.
+Planejamento [REC-T00–T04](tasks.md). O balão para atendimento humano ativo é
+tratado em REC-T02a. A recuperação por cadência depende de REC-T01/T03/T04.
 
 ## Requisitos
 
@@ -53,6 +54,13 @@ Planejamento [REC-T00–T04](tasks.md). Runtime ainda não implementado.
   conhecido, resultado incerto e resposta posterior, com janela e denominador.
   Saída da aba SHALL NOT comprovar recuperação. Desativar SHALL preservar o
   ledger e impedir reenvio por reativação.
+- **REC-13 — Sugestão durante atendimento ativo:** na conversa humana com
+  responsável e compositor autorizado, a Inbox SHALL exibir um balão acima
+  do campo de resposta quando houver pergunta comercial recente ou pendência
+  em aberto no resumo do agente. A sugestão SHALL usar contexto do histórico,
+  sem prometer preço, política, disponibilidade ou prazo. Usar ou acrescentar
+  move o texto para o rascunho editável. Dispensar encerra a sugestão atual.
+  Somente o envio manual pelo compositor cria uma mensagem.
 
 REC-01, REC-03 e a separação de REC-04 refletem a decisão expressa do PO.
 Os demais requisitos concretizam a proposta técnica e as guardas existentes;

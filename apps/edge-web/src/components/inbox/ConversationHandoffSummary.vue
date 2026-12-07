@@ -20,7 +20,7 @@ const props = defineProps({
   handoff: { type: Object, default: null },
   replyRevision: { type: String, default: '' },
 });
-const emit = defineEmits(['commercial-reply-marked']);
+const emit = defineEmits(['commercial-reply-marked', 'pending-questions']);
 
 const toggle = ref(null);
 const summary = ref('');
@@ -45,6 +45,18 @@ const pendingQuestions = computed(() =>
   )
     .map((text, index) => ({ text, index }))
     .filter(({ index }) => !followup.value?.answeredIndexes.includes(index)),
+);
+watch(
+  () => ({
+    conversationId: props.conversationId,
+    handoffId: props.handoff?.id,
+    questions:
+      props.handoff?.status === 'accepted' && followup.value && !loading.value
+        ? pendingQuestions.value
+        : [],
+  }),
+  (pending) => emit('pending-questions', pending),
+  { immediate: true },
 );
 const pendingReply = computed(() => handoffPendingReply(lines.value));
 const pendingLabel = computed(() =>

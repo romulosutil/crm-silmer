@@ -30,6 +30,61 @@ const normalize = (value) =>
     .normalize('NFC')
     .trim()
     .toLocaleLowerCase('pt-BR');
+/** @typedef {{accountKey:string,hmacKey:Buffer}} ResourceConfig */
+/** @param {ResourceConfig} config @param {string} kind @param {any} identity @param {string} [parentId] */
+function resourceHash(config, kind, identity, parentId) {
+  return olistResourceIdentityHash(config.hmacKey, {
+    accountKey: config.accountKey,
+    kind,
+    identity,
+    parentId,
+  });
+}
+/** @param {ResourceConfig} config @param {unknown} document */
+function customerHash(config, document) {
+  try {
+    return resourceHash(config, 'customer', document);
+  } catch {
+    return null;
+  }
+}
+/** Read and lock only the local links that can affect this plan's receipt.
+ * @param {any} tx @param {ResourceConfig} config @param {ReturnType<typeof import('./olist-preview-plan.js').buildOlistPreviewPlan>} plan */
+export async function readOlistPreviewResources(tx, config, plan) {
+  /** @param {string} kind @param {string[]} hashes @returns {Promise<any[]>} */
+  async function read(kind, hashes) {
+    if (!hashes.length) return [];
+    const { rows } = await tx.query(
+      `SELECT id,account_key,kind,identity_hash,reference,parent_id,state,version,remote_id,verified_remote_sku
+       FROM crm.olist_resources
+       WHERE account_key=$1 AND kind=$2 AND identity_hash=ANY($3::text[])
+       ORDER BY id FOR SHARE`,
+      [config.accountKey, kind, hashes],
+    );
+    return rows;
+  }
+
+  const buyer = customerHash(config, plan.customer?.cpfCnpj);
+  const customers = await read('customer', buyer ? [buyer] : []);
+  /** @type {Map<string,Set<string>>} */
+  const productSizes = new Map();
+  for (const group of plan.commercial.groups) {
+    const key = resourceHash(config, 'product', group.attributes);
+    const sizes = productSizes.get(key) ?? new Set();
+    for (const line of group.lines) sizes.add(normalize(line.size));
+    productSizes.set(key, sizes);
+  }
+  const products = await read('product', [...productSizes.keys()]);
+  const variations = await read(
+    'variation',
+    products.flatMap((product) =>
+      Array.from(productSizes.get(product.identity_hash) ?? [], (size) =>
+        resourceHash(config, 'variation', size, product.id),
+      ),
+    ),
+  );
+  return [...customers, ...products, ...variations];
+}
 /** @param {unknown} value */
 const remoteId = (value) =>
   Number.isSafeInteger(Number(value)) && Number(value) > 0
@@ -79,7 +134,7 @@ function sameFiscalCustomer(found, expected) {
 }
 /** Read-only discovery. Results are advisory, never a reservation or permission
  * to retry an uncertain creation. No upstream body or fiscal identity escapes.
- * @param {{client:any,config:{accountKey:string,hmacKey:Buffer},plan:any,resources:any[]}} input */
+ * @param {{client:any,config:ResourceConfig,plan:any,resources:any[]}} input */
 export async function planOlistResources({ client, config, plan, resources }) {
   /** @type {{code:string,field:string}[]} */
   const issues = [];
@@ -96,11 +151,7 @@ export async function planOlistResources({ client, config, plan, resources }) {
   }
   const parentSizes = new Map();
   for (const group of plan.commercial?.groups ?? []) {
-    const key = olistResourceIdentityHash(config.hmacKey, {
-      accountKey: config.accountKey,
-      kind: 'product',
-      identity: group.attributes,
-    });
+    const key = resourceHash(config, 'product', group.attributes);
     const sizes = parentSizes.get(key) ?? new Set();
     for (const line of group.lines) sizes.add(normalize(line.size));
     parentSizes.set(key, sizes);
@@ -119,15 +170,6 @@ export async function planOlistResources({ client, config, plan, resources }) {
   /** @type {Map<string,Promise<any>>} */
   const reads = new Map();
   let calls = 0;
-  /** @param {string} kind @param {any} identity */
-  const hash = (kind, identity) =>
-    olistResourceIdentityHash(config.hmacKey, {
-      accountKey: config.accountKey,
-      kind,
-      ...(kind === 'variation'
-        ? { parentId: identity[0], identity: identity[1] }
-        : { identity }),
-    });
   /** @param {string} field @param {string} code */
   const issue = (field, code) => issues.push({ code, field });
   /** @param {string} kind @param {string} identity @param {string} field */
@@ -181,14 +223,10 @@ export async function planOlistResources({ client, config, plan, resources }) {
     issue('customer', 'OLIST_CUSTOMER_INVALID');
   } else if (plan.customer) {
     const field = 'customer';
-    let document = null;
-    try {
-      document = normalizeDocument(plan.customer.cpfCnpj);
-    } catch {
-      issue(field, 'OLIST_CUSTOMER_INVALID');
-    }
-    const link = document
-      ? linked('customer', hash('customer', document), field)
+    const identity = customerHash(config, plan.customer.cpfCnpj);
+    if (!identity) issue(field, 'OLIST_CUSTOMER_INVALID');
+    const link = identity
+      ? linked('customer', identity, field)
       : { blocked: true, row: null };
     if (!link.blocked) {
       try {
@@ -222,8 +260,7 @@ export async function planOlistResources({ client, config, plan, resources }) {
   const groups = [];
   for (const group of plan.commercial?.groups ?? []) {
     const field = 'groups.' + group.groupId;
-    const identity = group.attributes;
-    const identityKey = hash('product', identity);
+    const identityKey = resourceHash(config, 'product', group.attributes);
     const link = linked('product', identityKey, field);
     const sku = link.row?.reference ?? 'CRM-P-' + identityKey;
     const projected = {
@@ -303,7 +340,12 @@ export async function planOlistResources({ client, config, plan, resources }) {
       const variationLink = link.row
         ? linked(
             'variation',
-            hash('variation', [link.row.id, normalize(line.size)]),
+            resourceHash(
+              config,
+              'variation',
+              normalize(line.size),
+              link.row.id,
+            ),
             lineField,
           )
         : { blocked: false, row: null };

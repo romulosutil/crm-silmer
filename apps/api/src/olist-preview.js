@@ -28,7 +28,10 @@ import {
   buildOlistPreviewPlan,
   olistBuyerRegistrationIssues,
 } from './olist-preview-plan.js';
-import { planOlistResources } from './olist-preview-resources.js';
+import {
+  planOlistResources,
+  readOlistPreviewResources,
+} from './olist-preview-resources.js';
 
 const TTL = 15 * 60_000;
 const REVIEWED_FISCAL = Symbol('reviewed-product-fiscal');
@@ -55,11 +58,10 @@ export function createOlistPreview(database, options) {
     options.environment.CONTACT_IDENTITY_ENVELOPE_KEY ?? '',
     'base64',
   );
-  /** @param {any} input */
+  /** @param {any} input @param {{action?:string,planAt?:Date|null}} [options] */
   async function snapshot(
     input,
-    action = 'olist.export',
-    includeResources = true,
+    { action = 'olist.export', planAt = clock() } = {},
   ) {
     const work = async (/** @type {any} */ tx) => {
       const actor = await lockOlistActor(tx, input, action, clock());
@@ -165,14 +167,6 @@ export function createOlistPreview(database, options) {
           buyerContactId = contact.id;
         }
       }
-      const resources = includeResources
-        ? (
-            await tx.query(
-              'SELECT id,account_key,kind,identity_hash,reference,parent_id,state,version,remote_id,verified_remote_sku FROM crm.olist_resources WHERE account_key=$1 ORDER BY id LIMIT 1001 FOR SHARE',
-              [config.accountKey],
-            )
-          ).rows
-        : [];
       // Only an ACTIVE export blocks a new preview (OLIST_OPERATION_EXISTS):
       // an administratively invalidated generation is archived history. At most
       // one active row exists per account/order (partial unique index).
@@ -194,6 +188,18 @@ export function createOlistPreview(database, options) {
             ),
           )
         : null;
+      const plan = planAt
+        ? buildOlistPreviewPlan({
+            source,
+            buyer,
+            settings,
+            now: planAt,
+            paymentDueOn: input.paymentDueOn,
+          })
+        : null;
+      const resources = plan?.eligible
+        ? await readOlistPreviewResources(tx, config, plan)
+        : [];
       const connected =
         Boolean(row?.token_envelope) &&
         !row.reconnect_required &&
@@ -303,6 +309,7 @@ export function createOlistPreview(database, options) {
         source,
         buyer,
         settings,
+        plan,
         resources,
         operation,
         order: { id: order.id, number: order.number, status: order.status },
@@ -345,20 +352,12 @@ export function createOlistPreview(database, options) {
     /** @param {any} input */
     async preview(input) {
       const startedAt = clock();
-      let before = await snapshot(input);
+      const readSnapshot = () => snapshot(input, { planAt: startedAt });
+      let before = await readSnapshot();
       if (before.operation?.state === 'legacy_review_required')
         throw new OlistError('OLIST_LEGACY_REVIEW_REQUIRED');
-      const buildPlan = (/** @type {any} */ current) =>
-        buildOlistPreviewPlan({
-          source: current.source,
-          buyer: current.buyer,
-          settings: current.settings,
-          now: startedAt,
-          paymentDueOn: input.paymentDueOn,
-        });
       // ADR 082: an empty, partial or invalid registration is a per-field
       // pendency. No ERP lookup by name/phone replaces it in a new send.
-      let plan = buildPlan(before);
       const preparationIssues = [];
       let httpReads = 0;
       const client = createOlistClient({
@@ -376,7 +375,7 @@ export function createOlistPreview(database, options) {
       // A normal token refresh changes the connection version. Prepare it
       // before capturing the receipt's source, rather than making this preview
       // stale through its own first GET. No entity/sale effect happens here.
-      if (plan.issues.length === 0 && before.connected) {
+      if (before.plan?.eligible && before.connected) {
         try {
           await connection.credentials(input, 'olist.export');
         } catch (error) {
@@ -384,9 +383,11 @@ export function createOlistPreview(database, options) {
           if (!SAFE_LOOKUP_ERRORS.has(candidate.code)) throw error;
           preparationIssues.push({ code: candidate.code, field: 'connection' });
         }
-        before = await snapshot(input);
-        plan = buildPlan(before);
+        before = await readSnapshot();
       }
+      const plan = /** @type {ReturnType<typeof buildOlistPreviewPlan>} */ (
+        before.plan
+      );
       if (
         before.binding.proposedDay &&
         plan.commercial.orderDate &&
@@ -406,8 +407,6 @@ export function createOlistPreview(database, options) {
               : 'OLIST_OPERATION_EXISTS',
           field: 'operation',
         });
-      if (before.resources.length > 1000)
-        issues.push({ code: 'OLIST_INCOMPLETE_LOOKUP', field: 'resources' });
       let registrations = null;
       if (issues.length === 0) {
         try {
@@ -452,7 +451,7 @@ export function createOlistPreview(database, options) {
           issues.push({ code: candidate.code, field: 'resources' });
         }
       }
-      const after = await snapshot(input);
+      const after = await readSnapshot();
       if (fingerprint(before.binding) !== fingerprint(after.binding))
         throw new OlistError('OLIST_PREVIEW_STALE', 409);
       const expiresAt = new Date(startedAt.getTime() + TTL).toISOString();
@@ -526,16 +525,15 @@ export function createOlistPreview(database, options) {
     },
     // Server-only administration reads share the source fence, not export authority.
     snapshotForAdministration: (/** @type {any} */ input) =>
-      snapshot(input, 'olist.link', false),
+      snapshot(input, { action: 'olist.link', planAt: null }),
     /** Local read-only eligibility evaluation for GET /api/v1/orders/:orderId/olist (OLC-T04).
      * Never calls the ERP.
      * @param {any} input */
     async localPlan(input) {
-      const current = await snapshot(
-        input,
-        input.action ?? 'order.read',
-        false,
-      );
+      const current = await snapshot(input, {
+        action: input.action ?? 'order.read',
+        planAt: null,
+      });
       const plan = buildOlistPreviewPlan({
         source: current.source,
         buyer: current.buyer,
@@ -732,7 +730,7 @@ export function createOlistPreview(database, options) {
    * OLC-04, OLC-09). Runs inside the command transaction with zero HTTP calls.
    * @param {any} input @param {Date} [acceptedAt] */
   async function prepareDirectReceipt(input, acceptedAt = clock()) {
-    const current = await snapshot(input, 'olist.export', false);
+    const current = await snapshot(input, { planAt: null });
     if (current.operation?.state === 'legacy_review_required')
       throw new OlistError('OLIST_LEGACY_REVIEW_REQUIRED', 409);
     if (current.order?.status !== 'confirmado')

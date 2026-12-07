@@ -1,3 +1,5 @@
+import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
@@ -748,10 +750,265 @@ test('INBOX-UX-05: owner filters narrow the tab and clearing restores Todos', as
   expect(writes).toEqual([]);
 });
 
-function paginatedItems() {
-  return Array.from({ length: 102 }, (_, index) =>
+function paginatedItems(length = 102) {
+  return Array.from({ length }, (_, index) =>
     conversation(`paged-${String(index).padStart(3, '0')}`),
   );
+}
+
+/** @param {import('@playwright/test').Page} page */
+async function loadLiveInboxPages(page) {
+  await page.goto('/inbox');
+  const more = page.getByRole('button', {
+    name: 'Ver mais conversas',
+    exact: true,
+  });
+  await expect(more).toBeVisible();
+  await expect(
+    page.getByText('Conectando atualizações automáticas.', { exact: true }),
+  ).toHaveCount(0);
+  await more.click();
+  await expect(page.locator('.inbox-list .conv-name')).toHaveCount(150);
+}
+
+/** @param {import('@playwright/test').Page} page @param {string} [origin] */
+async function inboxEventStream(page, origin) {
+  const clients = new Set();
+  const server = createServer((_request, response) => {
+    response.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Access-Control-Allow-Origin': origin ?? '',
+      'Access-Control-Allow-Credentials': 'true',
+    });
+    response.write(': connected\n\n');
+    clients.add(response);
+    response.on('close', () => clients.delete(response));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  if (!address || typeof address === 'string')
+    throw new Error('Missing SSE port');
+  await page.route('**/api/v1/events?**', (route) =>
+    route.fulfill({
+      status: 307,
+      headers: { location: `http://127.0.0.1:${address.port}/events` },
+    }),
+  );
+  return {
+    /** @param {string} event @param {Record<string, string>} [data] */
+    async emit(event, data = {}) {
+      await expect.poll(() => clients.size).toBeGreaterThan(0);
+      for (const client of clients) {
+        client.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      }
+    },
+    async [Symbol.asyncDispose]() {
+      const closed = new Promise((resolve) => server.close(resolve));
+      server.closeAllConnections();
+      await closed;
+    },
+  };
+}
+
+test('PCX-17 / INBOX-UX-05: SSE e atualização periódica mantêm 150 conversas em ordem oficial', async ({
+  page,
+  baseURL,
+}) => {
+  await page.clock.install({ time: new Date(NOW) });
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const items = paginatedItems(150);
+  const { writes } = await setup(page, { items });
+  await using stream = await inboxEventStream(page, baseURL);
+  await loadLiveInboxPages(page);
+  const names = page.locator('.inbox-list .conv-name');
+  await row(page, 'paged-149').click();
+  const reply = page.getByRole('textbox', { name: 'Responder', exact: true });
+  await reply.fill('Rascunho sintético durante atualização de fundo.');
+  await reply.focus();
+  const list = page.getByRole('list', { name: 'Conversas' });
+  const scrollTop = await list.evaluate((element) => element.scrollTop);
+  expect(scrollTop).toBeGreaterThan(0);
+
+  // The API promotes a row from page two and adds two conversations.
+  const promoted = items[149];
+  promoted.deliveryIssue = { status: 'failed' };
+  promoted.lastMessage = {
+    ...promoted.lastMessage,
+    preview: 'Mensagem atualizada via SSE',
+  };
+  const official = [
+    promoted,
+    conversation('new-1'),
+    ...items.slice(0, 149),
+    conversation('new-2'),
+  ];
+  /** @type {(string|null)[]} */
+  const cursors = [];
+  let invalidSeen = false;
+  let duplicateSent = false;
+  await page.route('**/api/v1/inbox/conversations?**', async (route) => {
+    const url = route.request().url();
+    const params = new URL(url).searchParams;
+    const limit = Number(params.get('limit'));
+    const cursor = params.get('cursor');
+    // The shell also reads the first 50 rows to update unread markers.
+    if (params.get('bucket') !== 'respond' || (!cursor && limit !== 100))
+      return route.fallback();
+    cursors.push(cursor);
+    if (cursor === 'live-100' && !invalidSeen) {
+      invalidSeen = true;
+      return route.fulfill({
+        status: 400,
+        json: { error: { code: 'INVALID_CURSOR' } },
+      });
+    }
+    const start = cursor ? Number(cursor.slice('live-'.length)) : 0;
+    const overlap = cursor === 'live-100' && !duplicateSent;
+    const end = Math.min(start + limit - Number(overlap), official.length);
+    const rows = official.slice(start, end);
+    if (overlap) {
+      rows.unshift(official[start - 1]);
+      duplicateSent = true;
+    }
+    return route.fulfill({
+      json: {
+        items: withBucket(rows, url),
+        totalCount: official.length,
+        nextCursor: end < official.length ? `live-${end}` : null,
+      },
+    });
+  });
+
+  await stream.emit('inbox.conversation.changed', {
+    conversationId: promoted.id,
+  });
+  await expect(names).toHaveText(
+    official.slice(0, 150).map((item) => item.contact.label),
+  );
+  expect(cursors).toEqual([null, 'live-100', null, 'live-100', 'live-149']);
+  await expect(row(page, promoted.id)).toHaveAttribute('aria-current', 'true');
+  await expect(row(page, promoted.id)).toContainText(
+    'Mensagem atualizada via SSE',
+  );
+  await expect(reply).toHaveValue(
+    'Rascunho sintético durante atualização de fundo.',
+  );
+  await expect(reply).toBeFocused();
+  await expect
+    .poll(() => list.evaluate((element) => element.scrollTop))
+    .toBe(scrollTop);
+
+  const promotedByTimer = official.splice(125, 1)[0];
+  official.unshift(promotedByTimer);
+  official.splice(official.indexOf(promoted), 1);
+  official.push(promoted);
+  const focusedRow = row(page, promotedByTimer.id);
+  await focusedRow.focus();
+  await page.clock.fastForward(60_000);
+  await expect(names).toHaveText(
+    official.slice(0, 150).map((item) => item.contact.label),
+  );
+  await expect(focusedRow).toBeFocused();
+  await expect(row(page, promoted.id)).toHaveCount(0);
+  await expect(page).toHaveURL(`/inbox/${promoted.id}`);
+  await expect(reply).toHaveValue(
+    'Rascunho sintético durante atualização de fundo.',
+  );
+
+  await page
+    .getByRole('button', { name: 'Ver mais conversas', exact: true })
+    .click();
+  await expect(names).toHaveText(official.map((item) => item.contact.label));
+  expect(cursors.at(-1)).toBe('live-150');
+  expect(writes).toEqual([]);
+});
+
+for (const invalidate of ['filtro', 'acesso']) {
+  test(`PCX-17 / INBOX-UX-05: descarta atualização paginada em trânsito após mudar ${invalidate}`, async ({
+    page,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const items = paginatedItems(150);
+    const { writes } = await setup(page, { items });
+    await using stream = await inboxEventStream(page, baseURL);
+    await loadLiveInboxPages(page);
+    const revoked = items[149];
+    await row(page, revoked.id).click();
+    const reply = page.getByRole('textbox', { name: 'Responder', exact: true });
+    await reply.fill('Rascunho sintético em conversa que pode perder acesso.');
+
+    const release = Promise.withResolvers();
+    const captured = Promise.withResolvers();
+    const finished = Promise.withResolvers();
+    await page.route('**/api/v1/inbox/conversations?**', async (route) => {
+      const url = route.request().url();
+      const params = new URL(url).searchParams;
+      if (params.get('limit') !== '50' || !params.has('cursor'))
+        return route.fallback();
+      const lateRows = withBucket(items.slice(100), url);
+      captured.resolve(route.request());
+      // Only the first refresh captures the before-revocation response.
+      await page.unroute('**/api/v1/inbox/conversations?**');
+      await release.promise;
+      try {
+        await route.fulfill({
+          json: { items: lateRows, totalCount: 150, nextCursor: null },
+        });
+      } finally {
+        finished.resolve(undefined);
+      }
+    });
+
+    await stream.emit('inbox.conversation.changed', {
+      conversationId: revoked.id,
+    });
+    const stale = await captured.promise;
+    const names = page.locator('.inbox-list .conv-name');
+    await expect(names).toHaveCount(150);
+    const aborted = page.waitForEvent(
+      'requestfailed',
+      (request) => request === stale,
+    );
+    try {
+      if (invalidate === 'filtro') {
+        await page.getByRole('tab', { name: /^Aguardando/u }).click();
+      } else {
+        items.pop();
+        await page.route(
+          `**/api/v1/inbox/conversations/${revoked.id}`,
+          (route) =>
+            route.fulfill({
+              status: 404,
+              json: { error: { code: 'CONVERSATION_NOT_FOUND' } },
+            }),
+        );
+        await stream.emit('stream.reset');
+        await expect(reply).toHaveCount(0);
+      }
+      await aborted;
+    } finally {
+      release.resolve(undefined);
+    }
+    await finished.promise;
+    await expect(names).toHaveCount(invalidate === 'filtro' ? 100 : 149);
+    await expect(row(page, revoked.id)).toHaveCount(0);
+    if (invalidate === 'acesso') {
+      await expect(
+        page
+          .getByText('Esta conversa não está disponível para seu acesso.')
+          .first(),
+      ).toBeVisible();
+      items.push(revoked);
+      await page.unroute(`**/api/v1/inbox/conversations/${revoked.id}`);
+      await stream.emit('inbox.conversation.changed', {
+        conversationId: revoked.id,
+      });
+      await expect(reply).toHaveValue('');
+    }
+    expect(writes).toEqual([]);
+  });
 }
 
 test('INBOX-UX-05: next page preserves official order, active conversation, draft and list scroll beyond 100', async ({

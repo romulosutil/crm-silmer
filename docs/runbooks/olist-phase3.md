@@ -403,9 +403,12 @@ Uma fração unitária bloqueia toda a exportação, mantendo a validade comerci
 CRM. Nenhum preço, cadastro, conta ou total é recebido do navegador na prévia.
 
 Cliente comprador, produto pai e tamanhos são descobertos por identidade
-verificável e GETs oficiais limitados, fora de transação SQL. Vínculos antigos
-não dispensam conferir o detalhe atual: divergência fiscal, SKU, atributos,
-tamanho/pai, inatividade, ambiguidade ou enumeração incompleta bloqueiam.
+verificável e GETs oficiais limitados, fora de transação SQL. A leitura local
+usa a conta, o tipo e as identidades do plano. A identidade da variação usa o
+ID local do produto pai e o tamanho da linha. Apenas os vínculos do plano
+entram na revalidação do recibo. A prévia também confere o detalhe atual dos
+vínculos existentes. Divergência fiscal, SKU, atributos, tamanho/pai,
+inatividade, ambiguidade ou enumeração incompleta bloqueiam.
 Recursos reservados/incertos/rejeitados exigem reconciliação, sem concluir
 que uma ausência autoriza outra inclusão. O mesmo M em dois grupos conserva
 suas identidades. Nome sozinho não associa produto. Preço de catálogo remoto

@@ -1301,6 +1301,90 @@ else
         },
       );
       await t.test(
+        'OLIST-T06: preview uses only order resource identities in the current account beyond the old 1,001-row window',
+        async () => {
+          const f = await fixture();
+          const otherAccount = hash('another synthetic Olist account');
+          await pool.query(
+            'INSERT INTO crm.olist_accounts(account_key) VALUES($1)',
+            [otherAccount],
+          );
+          await pool.query(
+            `INSERT INTO crm.olist_resources(id,account_key,kind,identity_hash,reference,state)
+             SELECT gen_random_uuid(),$2,kind,identity_hash,reference,'uncertain'
+             FROM crm.olist_resources WHERE account_key=$1 AND kind IN ('customer','product')`,
+            [config.accountKey, otherAccount],
+          );
+          await pool.query(
+            `INSERT INTO crm.olist_resources(id,account_key,kind,identity_hash,reference)
+             SELECT ('00000000-0000-0000-0000-' || lpad(n::text,12,'0'))::uuid,
+                    $1,'customer',lpad(to_hex(n),64,'0'),'CRM-Unrelated-' || n
+             FROM generate_series(1,1002) AS n`,
+            [config.accountKey],
+          );
+          const oldWindow = await pool.query(
+            `SELECT remote_id FROM crm.olist_resources
+             WHERE account_key=$1 ORDER BY id LIMIT 1001`,
+            [config.accountKey],
+          );
+          assert.equal(oldWindow.rowCount, 1001);
+          assert.ok(oldWindow.rows.every((row) => row.remote_id === null));
+
+          const readResources = async () =>
+            (await pool.query('SELECT * FROM crm.olist_resources ORDER BY id'))
+              .rows;
+          const before = await readResources();
+          const beforeCounts = await counts();
+          const preview = await f.runtime.preview(f.input);
+          assert.equal(preview.eligible, true, JSON.stringify(preview.issues));
+          assert.ok(preview.previewToken);
+          assert.deepEqual(preview.registrations?.customer, {
+            action: 'reuse',
+            remoteId: '101',
+          });
+          const group = preview.registrations?.groups[0];
+          assert.equal(group?.action, 'reuse');
+          assert.equal(group?.remoteId, '201');
+          assert.equal(group?.lines[0].action, 'reuse');
+          assert.equal(group?.lines[0].remoteId, '202');
+          assert.deepEqual(await readResources(), before);
+          assert.deepEqual(await counts(), beforeCounts);
+
+          const check = () =>
+            f.runtime.checkPreview({
+              ...f.input,
+              previewToken: preview.previewToken,
+            });
+          await pool.query(
+            `UPDATE crm.olist_resources SET version=version+1
+             WHERE account_key=$1 OR (account_key=$2 AND reference='CRM-Unrelated-1')`,
+            [otherAccount, config.accountKey],
+          );
+          assert.equal((await check()).valid, true);
+          await pool.query(
+            `UPDATE crm.olist_resources SET version=version+1
+             WHERE account_key=$1 AND kind='variation' AND remote_id='202'`,
+            [config.accountKey],
+          );
+          await assert.rejects(check(), { code: 'OLIST_PREVIEW_STALE' });
+          assert.deepEqual(
+            f.calls
+              .map(({ url, method }) => [
+                method,
+                new URL(url).pathname.replace('/public-api/v3', ''),
+              ])
+              .filter(([, path]) => /^\/(contatos|produtos)(\/|$)/u.test(path)),
+            [
+              ['GET', '/contatos/101'],
+              ['GET', '/produtos/201'],
+              ['GET', '/produtos/202'],
+            ],
+          );
+          assert.ok(f.calls.every(({ method }) => method === 'GET'));
+          assert.deepEqual(await counts(), beforeCounts);
+        },
+      );
+      await t.test(
         'WAP-07/08 (F12): another seller never previews, projects or finds the order of a private wallet client',
         async () => {
           const f = await fixture({ status: 'confirmado' });

@@ -49,6 +49,7 @@ import {
 } from '../lib/format.js';
 import { elapsedSince, orderStatusLabel } from '../lib/order-format.js';
 import { conversationHandoffTitle } from '../lib/inbox-priority.js';
+import { inboxReplySuggestion } from '../lib/inbox-reply-suggestion.js';
 import {
   INBOX_BUCKETS,
   LOSS_REASONS,
@@ -300,6 +301,60 @@ const reply = computed({
     else replyDrafts.value.delete(activeId.value);
   },
 });
+
+/** @type {import('vue').Ref<{conversationId:string,handoffId?:string,questions:{index:number,text:string}[]}|null>} */
+const handoffReplyQuestions = ref(null);
+const actedOnReplySuggestion = ref(new Map());
+const replySuggestion = computed(() => {
+  const conversation = active.value;
+  if (
+    !canReply.value ||
+    !currentUserId.value ||
+    !conversation?.assignedUser ||
+    conversation.id !== activeId.value ||
+    conversation.archivedAt ||
+    conversation.lostOutcome ||
+    personalReplyBlock.value === 'holder_only'
+  )
+    return null;
+  const handoff = handoffReplyQuestions.value;
+  const suggestion = inboxReplySuggestion(detail.value?.messages ?? [], {
+    handoffQuestions:
+      handoff?.conversationId === conversation.id &&
+      handoff?.handoffId === conversation.handoff?.id
+        ? handoff?.questions
+        : [],
+    handoffId: conversation.handoff?.id,
+    multipleSubjects: subjectState.value.subjects.length > 1,
+  });
+  return actedOnReplySuggestion.value.get(conversation.id) === suggestion?.key
+    ? null
+    : suggestion;
+});
+
+/** @param {boolean} use */
+async function reviewReplySuggestion(use) {
+  const suggestion = replySuggestion.value;
+  if (!suggestion || busy.value || mediaSending.value) return;
+  if (use) {
+    const next = reply.value.trim()
+      ? `${reply.value}\n\n${suggestion.text}`
+      : suggestion.text;
+    if (next.length > 2000) {
+      notify(
+        'Reduza o rascunho para acrescentar a sugestão. O limite é de 2.000 caracteres.',
+        {
+          informational: true,
+        },
+      );
+      return;
+    }
+    reply.value = next;
+  }
+  actedOnReplySuggestion.value.set(activeId.value, suggestion.key);
+  await nextTick();
+  replyInput.value?.focus();
+}
 
 /** T139: the seller reviews and sends; existing draft text is preserved. */
 async function addShippingDraft(text) {
@@ -2240,6 +2295,8 @@ function clearPrivateConversation(id = activeId.value, forgetDraft = false) {
     if (!forgetDraft) pendingAccessId = id;
   }
   if (forgetDraft && pendingAccessId === id) pendingAccessId = '';
+  if (forgetDraft) actedOnReplySuggestion.value.delete(id);
+  handoffReplyQuestions.value = null;
   detail.value = null;
   contactDetail.value = null;
   contactLoading.value = false;
@@ -3886,6 +3943,7 @@ onBeforeUnmount(() => {
             :handoff="active.handoff ?? null"
             :reply-revision="commercialReplyRevision"
             @commercial-reply-marked="refreshInbox(true)"
+            @pending-questions="handoffReplyQuestions = $event"
           />
 
           <p v-if="deliveryCheckNotice" role="status" class="inbox-notice">
@@ -4267,6 +4325,41 @@ onBeforeUnmount(() => {
                   @submit.prevent="sendReply"
                 >
                   <label for="reply" class="sr-only">Responder</label>
+
+                  <section
+                    v-if="replySuggestion && !recordingActive"
+                    class="inbox-reply-suggestion"
+                    aria-labelledby="inbox-reply-suggestion-title"
+                  >
+                    <div aria-live="polite">
+                      <h3 id="inbox-reply-suggestion-title">
+                        Sugestão do agente
+                      </h3>
+                      <p>{{ replySuggestion.text }}</p>
+                    </div>
+                    <div class="inbox-reply-suggestion-actions">
+                      <button
+                        type="button"
+                        class="quiet"
+                        :disabled="busy || mediaSending"
+                        @click="reviewReplySuggestion(true)"
+                      >
+                        {{
+                          reply.trim()
+                            ? 'Acrescentar ao rascunho'
+                            : 'Usar no campo'
+                        }}
+                      </button>
+                      <button
+                        type="button"
+                        class="quiet"
+                        :disabled="busy || mediaSending"
+                        @click="reviewReplySuggestion(false)"
+                      >
+                        Dispensar
+                      </button>
+                    </div>
+                  </section>
 
                   <textarea
                     id="reply"

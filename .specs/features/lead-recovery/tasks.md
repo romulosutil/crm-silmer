@@ -49,6 +49,16 @@ REC-03, 06–08, 11. Frontend/A11y + Backend/Dados + QA.
 - [ ] Testar isolamento entre usuários, teclado, foco, obsolescência, erro,
       conflito e preservação do rascunho; gates, commit e push.
 
+### REC-T02a — balão durante atendimento humano
+
+- [x] Priorizar a última pergunta comercial identificável no turno. Usar as
+      pendências ainda abertas da transferência como fonte alternativa.
+- [x] Mostrar o balão acima do compositor. Permitir usar, acrescentar,
+      editar ou dispensar, com foco no campo e envio manual pelo caminho
+      existente. Derivar a sugestão dos dados autorizados em memória da Inbox.
+- [x] Verificar ações por teclado, reflow, pergunta respondida, mudança de
+      conversa e contexto, rascunho existente e envio exclusivamente humano.
+
 ## REC-T03 — workflow n8n e conteúdo
 
 REC-01, 03–06, 08–12. Integrações + Backend/Dados + QA.

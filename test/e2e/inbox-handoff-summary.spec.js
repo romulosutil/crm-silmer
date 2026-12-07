@@ -22,7 +22,7 @@ const SUMMARY =
 
 /**
  * @param {import('@playwright/test').Page} page
- * @param {{summary?: string, handoffStatus?: number, status?: 'pending'|'accepted', commercialFollowup?: boolean, preferredSeller?: string, assistantContext?: {status?: number, body: unknown}}} [options]
+ * @param {{summary?: string, handoffStatus?: number, status?: 'pending'|'accepted', commercialFollowup?: boolean, preferredSeller?: string, assistantContext?: {status?: number, body: unknown}, replyMessages?: any[]}} [options]
  */
 async function setup(page, options = {}) {
   const status = options.status ?? 'pending';
@@ -71,6 +71,7 @@ async function setup(page, options = {}) {
   }));
   const summaryRequests = /** @type {string[]} */ ([]);
   const contextRequests = /** @type {string[]} */ ([]);
+  const sentReplies = /** @type {string[]} */ ([]);
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request(),
       url = new URL(request.url()),
@@ -86,6 +87,11 @@ async function setup(page, options = {}) {
       return route.fulfill({
         json: { users: [{ id: 'seller-1', name: 'Vendedor sintético' }] },
       });
+    if (path === '/api/v1/conversations/conversation-1/messages') {
+      expect(request.method()).toBe('POST');
+      sentReplies.push(request.postDataJSON().content.text);
+      return route.fulfill({ status: 202, json: {} });
+    }
     if (
       path === '/api/v1/handoffs/handoff-1/commercial-answers' &&
       options.commercialFollowup
@@ -179,15 +185,125 @@ async function setup(page, options = {}) {
       return route.fulfill({
         json: {
           conversation,
-          messages: [conversation?.lastMessage],
+          messages:
+            detail[1] === 'conversation-1' && options.replyMessages
+              ? options.replyMessages
+              : [conversation?.lastMessage],
           suggestion: null,
         },
       });
     }
     return route.fulfill({ status: 404, json: {} });
   });
-  return { contextRequests, summaryRequests };
+  return { contextRequests, summaryRequests, sentReplies };
 }
+
+test('offers a contextual draft above the composer and sends only after human editing', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { sentReplies } = await setup(page, {
+    status: 'accepted',
+    replyMessages: [
+      {
+        id: 'quantity',
+        direction: 'inbound',
+        authorKind: 'contact',
+        type: 'text',
+        preview: 'Preciso de 30 camisetas.',
+      },
+      {
+        id: 'price-and-date',
+        direction: 'inbound',
+        authorKind: 'contact',
+        type: 'text',
+        preview: 'Qual o valor e o prazo?',
+      },
+    ],
+  });
+  await page.goto('/inbox/conversation-1');
+  const balloon = page.getByRole('region', { name: 'Sugestão do agente' });
+  const field = page.getByRole('textbox', { name: 'Responder', exact: true });
+  const suggestion =
+    'Vou conferir o valor e o prazo para 30 camisetas e te retorno por aqui.';
+  await expect(balloon).toContainText(suggestion);
+  expect((await balloon.boundingBox())?.y).toBeLessThan(
+    (await field.boundingBox())?.y ?? 0,
+  );
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .include('.inbox-reply-suggestion')
+        .analyze()
+    ).violations,
+  ).toEqual([]);
+  const use = balloon.getByRole('button', { name: 'Usar no campo' });
+  await use.focus();
+  await page.keyboard.press('Enter');
+  await expect(field).toHaveValue(suggestion);
+  await expect(field).toBeFocused();
+  await expect(balloon).toBeHidden();
+  expect(sentReplies).toEqual([]);
+
+  await field.fill('Já conferi. Posso te enviar o orçamento das camisetas?');
+  await page.getByRole('button', { name: 'Enviar resposta' }).click();
+  await expect
+    .poll(() => sentReplies)
+    .toEqual(['Já conferi. Posso te enviar o orçamento das camisetas?']);
+});
+
+test('preserves a draft on dismissal and resets the suggestion for a new question', async ({
+  page,
+}) => {
+  const replyMessages = [
+    {
+      id: 'min-quantity',
+      direction: 'inbound',
+      authorKind: 'contact',
+      type: 'text',
+      preview: 'Qual é a quantidade mínima?',
+    },
+  ];
+  const { sentReplies } = await setup(page, {
+    status: 'accepted',
+    replyMessages,
+  });
+  await page.goto('/inbox/conversation-1');
+  const balloon = page.getByRole('region', { name: 'Sugestão do agente' });
+  const field = page.getByRole('textbox', { name: 'Responder', exact: true });
+  await expect(balloon).toContainText('quantidade mínima');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('button', { name: 'Escuro', exact: true }).click();
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .include('.inbox-reply-suggestion')
+        .analyze()
+    ).violations,
+  ).toEqual([]);
+  await field.fill('Meu rascunho');
+  await balloon.getByRole('button', { name: 'Dispensar' }).click();
+  await expect(balloon).toBeHidden();
+  await expect(field).toHaveValue('Meu rascunho');
+  await expect(field).toBeFocused();
+
+  await page.getByRole('button', { name: /Cliente sintético 2/u }).click();
+  await expect(balloon).toBeHidden();
+  replyMessages.push({
+    ...replyMessages[0],
+    id: 'lead-time',
+    preview: 'Qual é o prazo?',
+  });
+  await page.getByRole('button', { name: /Cliente sintético 1/u }).click();
+  await expect(balloon).toContainText('o prazo');
+  await balloon
+    .getByRole('button', { name: 'Acrescentar ao rascunho' })
+    .click();
+  await expect(field).toHaveValue(
+    'Meu rascunho\n\nVou conferir o prazo e te retorno por aqui.',
+  );
+  expect(sentReplies).toEqual([]);
+});
 
 test('shows the handoff summary of a transferred conversation to the seller', async ({
   page,
@@ -418,11 +534,15 @@ test('VND-L08: the seller keeps the unanswered part in the queue after marking a
   await expect(row).toContainText('Pendências comerciais');
   const list = page.getByRole('list', { name: 'Na transferência' });
   await expect(list.getByRole('listitem')).toHaveCount(2);
+  const balloon = page.getByRole('region', { name: 'Sugestão do agente' });
+  await expect(balloon).toContainText('o valor e o prazo');
   await list
     .getByRole('button', { name: 'Marcar como respondida: Qual o preço?' })
     .press('Enter');
   await expect(list.getByRole('listitem')).toHaveCount(1);
   await expect(list).toContainText('Qual o prazo?');
+  await expect(balloon).toContainText('Vou conferir o prazo');
+  await expect(balloon).not.toContainText('o valor');
   const toggle = page.getByRole('button', {
     name: 'Resumo da transferência · Na transferência',
   });

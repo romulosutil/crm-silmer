@@ -1042,6 +1042,39 @@
   min-inline-size: 0;
 }
 
+.inbox-reply-suggestion {
+  justify-self: end;
+  inline-size: min(100%, var(--inbox-message-max-inline-size));
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  margin-block-end: var(--space-2);
+  background: var(--color-surface-muted);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-floating);
+  overflow-wrap: anywhere;
+}
+
+.inbox-reply-suggestion h3,
+.inbox-reply-suggestion p {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.inbox-reply-suggestion p {
+  margin-block-start: var(--space-1);
+}
+
+.inbox-reply-suggestion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin-block-start: var(--space-1);
+}
+
+.inbox-reply-suggestion-actions button {
+  min-block-size: var(--control-height);
+  color: var(--color-text);
+}
+
 /* The field is the global one (border, fill, hover and focus halo); here only
    its size and its text: --text-sm with a mouse, 16 px on a phone, weight 400
    because it is the text the customer reads. */

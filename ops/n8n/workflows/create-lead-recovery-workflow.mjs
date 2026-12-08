@@ -7,6 +7,8 @@ const names = {
   expand: 'Separar conversas',
   loop: 'Revalidar uma conversa por vez',
   reserve: 'CRM - Reservar retomada',
+  prepared: 'Retomada preparada?',
+  dispatch: 'CRM - Autorizar envio agora',
   authorized: 'Retomada autorizada?',
   send: 'Meta - Enviar modelo aprovado',
   result: 'Tratar retorno da Meta',
@@ -50,7 +52,7 @@ export function createLeadRecoveryWorkflow(bindings) {
     const headers = {
       'X-Correlation-Id': '={{ String($execution.id).padStart(16, "0") }}',
       'X-Silmer-Workflow-Key': 'silmer-lead-recovery-v1',
-      'X-Silmer-Workflow-Version': '1.0',
+      'X-Silmer-Workflow-Version': '1.1',
       'X-Silmer-Execution-Id': '={{ String($execution.id) }}',
       'Idempotency-Key': key,
     };
@@ -127,26 +129,37 @@ return candidates.map(conversation_id => ({ json: { conversation_id }, pairedIte
     '={{ { conversation_id: $json.conversation_id } }}',
     '={{ "lead-recovery-reserve-" + $execution.id + "-" + $json.conversation_id }}',
   );
-  add(names.authorized, 'if', 2.2, {
-    conditions: {
-      options: {
-        caseSensitive: true,
-        leftValue: '',
-        typeValidation: 'strict',
-        version: 2,
-      },
-      conditions: [
-        {
-          id: 'lead-recovery-authorized',
-          leftValue: '={{ $json.authorized === true }}',
-          rightValue: true,
-          operator: { type: 'boolean', operation: 'true', singleValue: true },
+  /** @param {string} name @param {string} field */
+  function requirePermission(name, field) {
+    add(name, 'if', 2.2, {
+      conditions: {
+        options: {
+          caseSensitive: true,
+          leftValue: '',
+          typeValidation: 'strict',
+          version: 2,
         },
-      ],
-      combinator: 'and',
-    },
-    options: {},
-  });
+        conditions: [
+          {
+            id: 'lead-recovery-' + field,
+            leftValue: '={{ $json.' + field + ' === true }}',
+            rightValue: true,
+            operator: { type: 'boolean', operation: 'true', singleValue: true },
+          },
+        ],
+        combinator: 'and',
+      },
+      options: {},
+    });
+  }
+  requirePermission(names.prepared, 'prepared');
+  post(
+    names.dispatch,
+    crmOrigin + '/lead-recovery/dispatch',
+    '={{ { reservation: $json.reservation } }}',
+    '={{ "lead-recovery-dispatch-" + $execution.id + "-" + $json.conversation_id }}',
+  );
+  requirePermission(names.authorized, 'authorized');
   const graphPrefix =
     'https://graph.facebook.com/' + bindings.graphVersion + '/';
   post(
@@ -161,7 +174,7 @@ return candidates.map(conversation_id => ({ json: { conversation_id }, pairedIte
   );
   add(names.result, 'code', 2, {
     mode: 'runOnceForEachItem',
-    jsCode: `const reservation = $('${names.reserve}').item.json;
+    jsCode: `const reservation = $('${names.dispatch}').item.json;
 const id = $json.messages?.[0]?.id;
 const sent = typeof id === 'string' && /^wamid\\.[A-Za-z0-9+/=_-]{1,490}$/.test(id);
 return { json: {
@@ -196,7 +209,9 @@ return { json: {
       [names.list]: edges(names.expand),
       [names.expand]: edges(names.loop),
       [names.loop]: edges(null, names.reserve),
-      [names.reserve]: edges(names.authorized),
+      [names.reserve]: edges(names.prepared),
+      [names.prepared]: edges(names.dispatch, names.loop),
+      [names.dispatch]: edges(names.authorized),
       [names.authorized]: edges(names.send, names.loop),
       [names.send]: edges(names.result),
       [names.result]: edges(names.complete),

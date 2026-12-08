@@ -1,7 +1,10 @@
 import multipart from '@fastify/multipart';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { RECOVERY_WORKFLOW } from './lead-recovery-runtime.js';
+import {
+  RECOVERY_WORKFLOW,
+  RECOVERY_WORKFLOW_VERSION,
+} from './lead-recovery-runtime.js';
 
 const JSON_BODY_LIMIT_BYTES = 1024 * 1024;
 const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024;
@@ -47,7 +50,7 @@ export class N8nRouteError extends Error {
  *   storeAttachment(input: Record<string, unknown>): Promise<Record<string, unknown>>,
  *   recordEvent(input: Record<string, unknown>): Promise<Record<string, unknown>>,
  *   recordOrderIntent(input: Record<string, unknown>): Promise<Record<string, unknown>>,
- *   leadRecovery?: {candidates():Promise<any>, reserve(id:string,technical:any):Promise<any>},
+ *   leadRecovery?: {candidates():Promise<any>, reserve(id:string,technical:any):Promise<any>, dispatch(reservation:string,technical:any):Promise<any>},
  * }} integration
  * @param {(request: import('fastify').FastifyRequest) => {correlationId: string, requestId: string}} contextFor
  */
@@ -72,7 +75,7 @@ export function registerN8nRoutes(api, integration, contextFor) {
 
     if (integration.leadRecovery) {
       const recovery = integration.leadRecovery;
-      for (const action of ['candidates', 'reserve']) {
+      for (const action of ['candidates', 'reserve', 'dispatch']) {
         scope.post(
           `/api/v1/integrations/n8n/lead-recovery/${action}`,
           { bodyLimit: 4096 },
@@ -84,16 +87,30 @@ export function registerN8nRoutes(api, integration, contextFor) {
             );
             if (
               technical.workflowKey !== RECOVERY_WORKFLOW ||
-              technical.workflowVersion !== '1.0'
+              technical.workflowVersion !== RECOVERY_WORKFLOW_VERSION
             )
               throw new N8nRouteError(403, 'LEAD_RECOVERY_WORKFLOW_FORBIDDEN');
             const body = requireObject(request.body);
-            rejectUnknownKeys(
-              body,
-              action === 'reserve' ? ['conversation_id'] : [],
-            );
             reply.header('cache-control', 'private, no-store');
-            if (action === 'candidates') return recovery.candidates();
+            if (action === 'candidates') {
+              rejectUnknownKeys(body, []);
+              return recovery.candidates();
+            }
+            if (action === 'dispatch') {
+              rejectUnknownKeys(body, ['reservation']);
+              const reservation = requireText(
+                body.reservation,
+                'INVALID_LEAD_RECOVERY_RESERVATION',
+                2048,
+              );
+              if (!/^[A-Za-z0-9_-]+$/u.test(reservation))
+                throw new N8nRouteError(
+                  400,
+                  'INVALID_LEAD_RECOVERY_RESERVATION',
+                );
+              return recovery.dispatch(reservation, technical);
+            }
+            rejectUnknownKeys(body, ['conversation_id']);
             return recovery.reserve(
               requireIdentifier(
                 body.conversation_id,

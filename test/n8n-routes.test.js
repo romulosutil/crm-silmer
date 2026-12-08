@@ -52,7 +52,11 @@ function harness({ failure, logger, recovery } = {}) {
       leadRecovery: {
         candidates: async () => ({ candidates: ['synthetic-conversation'] }),
         reserve: async (/** @type {string} */ id) => ({
-          authorized: id === 'synthetic-conversation',
+          prepared: id === 'synthetic-conversation',
+          reservation: 'synthetic-reservation',
+        }),
+        dispatch: async (/** @type {string} */ reservation) => ({
+          authorized: reservation === 'synthetic-reservation',
         }),
       },
     });
@@ -90,7 +94,7 @@ test('lead recovery routes require the dedicated capability and workflow identit
     const headers = {
       ...technicalHeaders,
       'x-silmer-workflow-key': 'silmer-lead-recovery-v1',
-      'x-silmer-workflow-version': '1.0',
+      'x-silmer-workflow-version': '1.1',
     };
     const allowed = await api.inject({
       method: 'POST',
@@ -100,8 +104,28 @@ test('lead recovery routes require the dedicated capability and workflow identit
     });
     assert.equal(allowed.statusCode, 200);
     assert.equal(allowed.headers['cache-control'], 'private, no-store');
-    assert.deepEqual(allowed.json(), { authorized: true });
+    assert.deepEqual(allowed.json(), {
+      prepared: true,
+      reservation: 'synthetic-reservation',
+    });
+    const obsolete = await api.inject({
+      method: 'POST',
+      url: base + '/dispatch',
+      headers: { ...headers, 'x-silmer-workflow-version': '1.0' },
+      payload: { reservation: 'synthetic-reservation' },
+    });
+    assert.equal(obsolete.statusCode, 403);
+    const dispatched = await api.inject({
+      method: 'POST',
+      url: base + '/dispatch',
+      headers,
+      payload: { reservation: 'synthetic-reservation' },
+    });
+    assert.equal(dispatched.statusCode, 200);
+    assert.deepEqual(dispatched.json(), { authorized: true });
     assert.deepEqual(authorizedActions, [
+      'integration.n8n.lead_recovery.execute',
+      'integration.n8n.lead_recovery.execute',
       'integration.n8n.lead_recovery.execute',
       'integration.n8n.lead_recovery.execute',
     ]);

@@ -15,9 +15,12 @@ import {
 } from './lead-recovery-policy.js';
 
 const BATCH_SIZE = 20;
+const SCAN_PAGE_SIZE = 50;
 const SLOT_LIMIT = 30;
 const MAX_CONTEXT = 100;
+const PREPARATION_TTL_MS = 30_000;
 export const RECOVERY_WORKFLOW = 'silmer-lead-recovery-v1';
+export const RECOVERY_WORKFLOW_VERSION = '1.1';
 
 /** @param {Record<string,string|undefined>} env */
 export function readLeadRecoveryConfig(env) {
@@ -100,7 +103,8 @@ const ELIGIBLE = `
         AND attempt.inbound_revision=c.inbound_revision AND attempt.step=$3
     )
     AND (SELECT count(*) FROM crm.messages m WHERE m.conversation_id=c.id
-      AND m.direction='outbound' AND m.author_kind='assistant') < ${AUTOMATION_MESSAGE_CAP - 1}
+      AND m.direction='outbound' AND m.author_kind='assistant')
+        < ${AUTOMATION_MESSAGE_CAP} - CASE WHEN $3::int=1 THEN 1 ELSE 0 END
 `;
 
 /** @param {any} database @param {{environment:Record<string,string|undefined>, clock:()=>Date, messageEnvelopeKey:Buffer, contactEnvelopeKey:Buffer}} options */
@@ -109,7 +113,8 @@ export function createLeadRecoveryRuntime(database, options) {
   if (!config) {
     return {
       candidates: async () => ({ candidates: [] }),
-      reserve: async () => ({ authorized: false }),
+      reserve: async () => ({ prepared: false }),
+      dispatch: async () => ({ authorized: false }),
     };
   }
   /** @param {Date} now @param {NonNullable<ReturnType<typeof recoverySlot>>} slot */
@@ -120,6 +125,9 @@ export function createLeadRecoveryRuntime(database, options) {
     slot.startsAt,
     config.cutoff,
   ];
+  /** @param {{executionId:string}} technical */
+  const preparationAad = ({ executionId }) =>
+    `lead-recovery-preparation:${RECOVERY_WORKFLOW_VERSION}:${executionId}`;
 
   return {
     async candidates() {
@@ -127,17 +135,73 @@ export function createLeadRecoveryRuntime(database, options) {
       await expireUncertainReservations(database, now);
       const slot = recoverySlot(now);
       if (!slot || now < config.cutoff) return { candidates: [] };
-      const { rows } = await database.query(
-        `SELECT c.id ${ELIGIBLE}
-         ORDER BY outgoing.occurred_at DESC,c.id LIMIT ${BATCH_SIZE}`,
-        parameters(now, slot),
-      );
-      return {
-        candidates: rows.map((/** @type {{id:string}} */ row) => row.id),
-      };
+      /** @type {string[]} */
+      const candidates = [];
+      /** @type {{id:string, outgoing_at:string} | undefined} */
+      let cursor;
+      do {
+        /** @type {{rows: {id:string, outgoing_at:string}[]}} */
+        const { rows } = await database.query(
+          `SELECT c.id,outgoing.occurred_at::text AS outgoing_at ${ELIGIBLE}
+           AND ($6::timestamptz IS NULL OR outgoing.occurred_at < $6
+             OR (outgoing.occurred_at=$6 AND c.id>$7))
+           ORDER BY outgoing.occurred_at DESC,c.id LIMIT ${SCAN_PAGE_SIZE}`,
+          [
+            ...parameters(now, slot),
+            cursor?.outgoing_at ?? null,
+            cursor?.id ?? null,
+          ],
+        );
+        for (const { id } of rows) {
+          if (await readTopic(database, id, options.messageEnvelopeKey))
+            candidates.push(id);
+          if (candidates.length === BATCH_SIZE) return { candidates };
+        }
+        cursor = rows.length === SCAN_PAGE_SIZE ? rows.at(-1) : undefined;
+      } while (cursor);
+      return { candidates };
     },
     /** @param {string} conversationId @param {{executionId:string, correlationId:string}} technical */
     async reserve(conversationId, technical) {
+      const now = options.clock();
+      const slot = recoverySlot(now);
+      if (!slot || now < config.cutoff) return { prepared: false };
+      const {
+        rows: [row],
+      } = await database.query(
+        `SELECT c.id,c.inbound_revision,c.automation_epoch,outgoing.id AS outgoing_id
+         ${ELIGIBLE} AND c.id=$6`,
+        [...parameters(now, slot), conversationId],
+      );
+      if (!row) return { prepared: false };
+      const grant = encryptJson(
+        {
+          ...row,
+          slot: slot.startsAt.toISOString(),
+          expiresAt: now.getTime() + PREPARATION_TTL_MS,
+        },
+        preparationAad(technical),
+        options.messageEnvelopeKey,
+      );
+      return {
+        prepared: true,
+        conversation_id: conversationId,
+        reservation: Buffer.from(JSON.stringify(grant)).toString('base64url'),
+      };
+    },
+    /** @param {string} reservation @param {{executionId:string, correlationId:string}} technical */
+    async dispatch(reservation, technical) {
+      let grant;
+      try {
+        grant = decryptJson(
+          JSON.parse(Buffer.from(reservation, 'base64url').toString('utf8')),
+          preparationAad(technical),
+          options.messageEnvelopeKey,
+        );
+      } catch {
+        return { authorized: false };
+      }
+      const conversationId = grant.id;
       return database.transaction(async (/** @type {any} */ client) => {
         // Hold the same conversation lock as inbound, takeover and terminal
         // commands. Make eligibility a separate read after obtaining the lock.
@@ -155,18 +219,35 @@ export function createLeadRecoveryRuntime(database, options) {
         );
         const now = options.clock();
         const slot = recoverySlot(now);
-        if (!slot || now < config.cutoff) return { authorized: false };
+        if (
+          !slot ||
+          now < config.cutoff ||
+          now.getTime() >= grant.expiresAt ||
+          slot.startsAt.toISOString() !== grant.slot
+        )
+          return { authorized: false };
         const row = (
           await client.query(
             `SELECT c.id,c.provider_account_id,c.automation_epoch,c.inbound_revision,
-              permission.granted_at,identity.identity_envelope,identity.external_identity_lookup_hash
+              identity.identity_envelope,identity.external_identity_lookup_hash
              ${ELIGIBLE} AND c.id=$6
+              AND c.inbound_revision=$7 AND c.automation_epoch=$8 AND outgoing.id=$9
               AND (SELECT count(*) FROM crm.lead_recovery_attempts a WHERE a.slot_at=$4) < ${SLOT_LIMIT}`,
-            [...parameters(now, slot), conversationId],
+            [
+              ...parameters(now, slot),
+              conversationId,
+              grant.inbound_revision,
+              grant.automation_epoch,
+              grant.outgoing_id,
+            ],
           )
         ).rows[0];
         if (!row) return { authorized: false };
-        const topic = await readTopic(client, row, options.messageEnvelopeKey);
+        const topic = await readTopic(
+          client,
+          row.id,
+          options.messageEnvelopeKey,
+        );
         if (!topic) return { authorized: false };
         const identity = decryptJson(
           row.identity_envelope,
@@ -250,28 +331,33 @@ export function createLeadRecoveryRuntime(database, options) {
   };
 }
 
-/** @param {any} client @param {any} conversation @param {Buffer} key */
-async function readTopic(client, conversation, key) {
+/** @param {any} client @param {string} conversationId @param {Buffer} key */
+async function readTopic(client, conversationId, key) {
   const { rows } = await client.query(
     `SELECT id,content_envelope
      FROM crm.messages
      WHERE conversation_id=$1 AND direction='inbound' AND author_kind='contact'
        AND message_type='text'
      ORDER BY occurred_at DESC,id DESC LIMIT ${MAX_CONTEXT + 1}`,
-    [conversation.id],
+    [conversationId],
   );
   // A truncated opt-out scan cannot authorize a send.
   if (rows.length > MAX_CONTEXT) return null;
-  return recoveryTopic(
-    rows.map((/** @type {any} */ row) => {
-      const message = decryptJson(
-        row.content_envelope,
-        `message:${row.id}`,
-        key,
-      );
-      return typeof message.text === 'string' ? message.text : '';
-    }),
-  );
+  try {
+    return recoveryTopic(
+      rows.map((/** @type {any} */ row) => {
+        const message = decryptJson(
+          row.content_envelope,
+          `message:${row.id}`,
+          key,
+        );
+        return typeof message.text === 'string' ? message.text : '';
+      }),
+    );
+  } catch {
+    // Unreadable context is ineligible. Keep other candidates in the queue.
+    return null;
+  }
 }
 
 /** @param {any} database @param {Date} now */

@@ -1290,6 +1290,19 @@ export class PostgresN8nIntegrationRepository {
         !input.commandId &&
         DELIVERY_RECEIPTS.has(input.eventType),
       );
+      const recoveryReceipt =
+        !input.source &&
+        !input.commandId &&
+        DELIVERY_RECEIPTS.has(input.eventType) &&
+        /^wamid\.[A-Za-z0-9+/=_-]{1,490}$/u.test(input.externalMessageId ?? '');
+      const recoverySent =
+        input.eventType === 'message.sent' &&
+        input.commandId?.startsWith('lead-recovery:');
+      if (recoveryReceipt || recoverySent)
+        await advisoryLock(
+          client,
+          `lead-recovery-delivery:${input.externalMessageId}`,
+        );
       if (
         input.source &&
         input.externalMessageId &&
@@ -1307,7 +1320,11 @@ export class PostgresN8nIntegrationRepository {
         input.conversationId ??
         (input.eventType === 'workflow.failed'
           ? null
-          : await resolveEventConversation(client, input, personalDelivery));
+          : await resolveEventConversation(
+              client,
+              input,
+              personalDelivery || recoveryReceipt,
+            ));
       if (personalDelivery && !originConversation) {
         const target = await this.#personalInbound(client, {
           ...input,
@@ -1317,6 +1334,24 @@ export class PostgresN8nIntegrationRepository {
         });
         if (!target || target.pending) throw new N8nForbiddenError();
         return recordPendingDelivery(client, runtime, input);
+      }
+      if (recoveryReceipt && !originConversation) {
+        const { rows } = await client.query(
+          `SELECT 1 FROM crm.lead_recovery_attempts a
+           JOIN crm.messages m ON m.id=a.message_id
+           WHERE a.reserved_at >= $1::timestamptz - interval '1 day'
+             AND a.reserved_at <= $2::timestamptz + interval '1 second'
+             AND m.provider='meta' AND m.external_message_id IS NULL
+             AND m.status IN ('sending','outcome_unknown')
+           LIMIT 1`,
+          [validClock(runtime.clock), input.occurredAt],
+        );
+        if (!rows.length)
+          throw new N8nNotFoundError(
+            'Event target was not found',
+            'N8N_EVENT_TARGET_NOT_FOUND',
+          );
+        return recordPendingDelivery(client, runtime, input, true);
       }
       const origin = originConversation
         ? (
@@ -1665,6 +1700,14 @@ export class PostgresN8nIntegrationRepository {
         outcome.deliveryStatus = sent.status;
         if (personalCommand) {
           const delivery = await applyPendingDelivery(client, eventInput);
+          if (delivery) outcome.deliveryStatus = delivery.status;
+        }
+        if (recoverySent) {
+          const delivery = await applyPendingRecoveryDelivery(
+            client,
+            eventInput,
+            sent.messageId,
+          );
           if (delivery) outcome.deliveryStatus = delivery.status;
         }
       } else if (DELIVERY_RECEIPTS.has(eventInput.eventType)) {
@@ -3313,8 +3356,13 @@ async function lockExternalSend(client, accountId, externalId) {
   await advisoryLock(client, `evolution-send:${accountId}:${externalId}`);
 }
 
-/** @param {Queryable} client @param {any} runtime @param {any} input */
-async function recordPendingDelivery(client, runtime, input) {
+/** @param {Queryable} client @param {any} runtime @param {any} input @param {boolean} [leadRecovery] */
+async function recordPendingDelivery(
+  client,
+  runtime,
+  input,
+  leadRecovery = false,
+) {
   const processedAt = validClock(runtime.clock);
   if (Date.parse(input.occurredAt) > Date.parse(processedAt))
     throw new N8nValidationError('Future WhatsApp receipt');
@@ -3342,7 +3390,8 @@ async function recordPendingDelivery(client, runtime, input) {
       technical: input.technical,
       outcome: {
         pendingExternalId: input.externalMessageId,
-        source: input.source,
+        source: input.source ?? null,
+        ...(leadRecovery ? { leadRecovery: true } : {}),
         failureCode: input.failure?.code ?? null,
       },
     });
@@ -3382,6 +3431,30 @@ async function applyPendingDelivery(client, input) {
       ],
     )
   ).rows[0];
+  if (!receipt) return null;
+  return updateDeliveryStatus(client, {
+    ...input,
+    eventType: receipt.event_type,
+    occurredAt: receipt.occurred_at,
+    failure: receipt.failure_code ? { code: receipt.failure_code } : null,
+  });
+}
+
+/** @param {Queryable} client @param {any} input @param {string} messageId */
+async function applyPendingRecoveryDelivery(client, input, messageId) {
+  const {
+    rows: [receipt],
+  } = await client.query(
+    `SELECT e.event_type,e.occurred_at,e.outcome->>'failureCode' AS failure_code
+     FROM crm.n8n_events e
+     JOIN crm.lead_recovery_attempts a ON a.message_id=$2
+     WHERE e.conversation_id IS NULL AND e.outcome @> '{"leadRecovery":true}'::jsonb
+       AND e.outcome->>'pendingExternalId'=$1
+       AND e.occurred_at >= a.reserved_at - interval '1 second'
+     ORDER BY CASE e.event_type WHEN 'message.read' THEN 4 WHEN 'message.delivered' THEN 3
+              WHEN 'message.failed' THEN 2 ELSE 1 END DESC, e.occurred_at,e.id LIMIT 1`,
+    [input.externalMessageId, messageId],
+  );
   if (!receipt) return null;
   return updateDeliveryStatus(client, {
     ...input,

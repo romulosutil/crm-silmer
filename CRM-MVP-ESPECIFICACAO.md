@@ -106,6 +106,18 @@ pagamento é verificada no servidor. Recebimentos/saldo deixam de ser
 diferidos somente nessa fronteira; loja, dois status comerciais, ficha e
 check financeiro permanecem. Contrato
 [COB-01–16](.specs/features/order-billing/spec.md).
+## Origem do cadastro dos clientes (08/12/2026)
+
+Cliente identifica como o cadastro nasceu: Manual ou Contato recebido. O
+sistema preenche a origem automaticamente e a preserva após novos contatos,
+edições ou vínculos de canal. Lista e detalhe mostram a origem e a lista
+permite filtrá-la, sem alterar a classificação dos Pedidos.
+
+A exibição depende da revisão integral dos registros antigos: a ausência de
+marcador manual ou o canal atual não comprova origem. Casos inconclusivos
+bloqueiam a liberação. Telefone duplicado continua exigindo uso do cadastro
+existente, sem união automática. Contrato
+[CLI-ORI-01–08](.specs/features/client-creation-origin/spec.md), RFC 084 / ADR 109.
 
 ## Evolução aprovada — Financeiro, Fila e detalhe (21/10/2026)
 

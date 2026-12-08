@@ -48,3 +48,9 @@ O comando usa apenas identidades `whatsapp` com telefone `confirmed`. O
 normalizador descarta o identificador sintético atual do chat do site. Se o
 formato ou o canal desse identificador mudar, revise o filtro antes de repetir
 o backfill.
+
+
+Linhas pessoais: o índice não transforma o primeiro envio do vendedor em
+confirmação do telefone. Identidades de contas pessoais sem mensagem inbound
+comprovada são excluídas desta varredura; o cadastro manual continua pesquisável
+pelo seu hash. Uma resposta recebida permite a indexação pelo fluxo normal.

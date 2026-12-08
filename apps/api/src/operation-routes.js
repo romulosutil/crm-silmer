@@ -417,7 +417,12 @@ export function registerOperationRoutes(api, operations, contextFor) {
 
   api.get('/api/v1/me/clients', async (request, reply) =>
     respond(reply, async () => {
-      const input = parseListQuery(request.query, ['cursor', 'limit', 'q']);
+      const input = parseListQuery(request.query, [
+        'cursor',
+        'limit',
+        'q',
+        'creationOrigin',
+      ]);
       if ((input.q?.match(/\d/gu) ?? []).length >= 8)
         throw new OperationReadRequestError(400, 'INVALID_REQUEST');
       const access = await authorizeRead(request, operations, 'contact.read');
@@ -488,7 +493,12 @@ export function registerOperationRoutes(api, operations, contextFor) {
 
   api.get('/api/v1/contacts', async (request, reply) =>
     respond(reply, async () => {
-      const input = parseListQuery(request.query, ['cursor', 'limit', 'q']);
+      const input = parseListQuery(request.query, [
+        'cursor',
+        'limit',
+        'q',
+        'creationOrigin',
+      ]);
       // A phone in the request URL would be retained by proxies and browser history.
       if ((input.q?.match(/\d/gu) ?? []).length >= 8) {
         throw new OperationReadRequestError(400, 'INVALID_REQUEST');
@@ -510,9 +520,12 @@ export function registerOperationRoutes(api, operations, contextFor) {
     async (request, reply) =>
       respond(reply, async () => {
         const body = requireObject(request.body);
-        rejectUnknownKeys(body, ['q', 'cursor', 'limit']);
+        rejectUnknownKeys(body, ['q', 'cursor', 'limit', 'creationOrigin']);
         const input = {
           q: requireIdentifier(body.q, 'QUERY', 120),
+          ...(body.creationOrigin !== undefined
+            ? { creationOrigin: body.creationOrigin }
+            : {}),
           ...(body.cursor !== undefined
             ? { cursor: requireIdentifier(body.cursor, 'CURSOR', 1024) }
             : {}),
@@ -811,6 +824,7 @@ async function respond(reply, operation) {
     const publicStatus = statusCode >= 500 ? 503 : statusCode;
     const allowed = new Set([
       'CONTACT_CONFLICT',
+      'CONTACT_ORIGIN_NOT_RELEASED',
       // WAP-E03/E09: restricted shared field; the form keeps the draft.
       'CONTACT_FIELD_RESTRICTED',
       'CONTACT_PHONE_MATCH',

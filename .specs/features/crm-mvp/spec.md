@@ -810,3 +810,9 @@ sem alegar encerramento/cancelamento executado ou criar/projetar rascunho.
 Correções de produto/cor/quantidade não são desistência do atendimento.
 O próximo campo SHALL seguir o ritmo do workflow mesmo quando o modelo
 perguntar outro campo pendente ou já preenchido.
+
+## Origem do cadastro dos clientes — 08/12/2026
+
+[CLI-ORI-01–08](../client-creation-origin/spec.md) complementa CP-01 e CP-19:
+origem automática e imutável no Contato, filtro acessível e retroativo
+comprovável com revisão integral antes da liberação. RFC 084 / ADR 109.

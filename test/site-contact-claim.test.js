@@ -97,7 +97,7 @@ test('human phone lookup returns separate site and confirmed candidates via curr
   const database = {
     async query(/** @type {string} */ sql, /** @type {unknown[]} */ values) {
       queries.push({ sql, values });
-      if (sql.includes('SELECT count(*)::integer count FROM crm.contacts'))
+      if (sql.includes('SELECT count(*)::integer count'))
         return { rows: [{ count: 2 }] };
       return {
         rows: [

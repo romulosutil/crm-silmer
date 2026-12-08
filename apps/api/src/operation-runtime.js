@@ -323,7 +323,13 @@ export function createOperationReadService({
     },
     /** @param {any} input @param {{actorId?: string, capabilities?: readonly string[]}} [access] */
     async listContacts(input = {}, access = {}) {
-      rejectUnknownKeys(input, ['cursor', 'limit', 'q', 'walletOnly']);
+      rejectUnknownKeys(input, [
+        'cursor',
+        'limit',
+        'q',
+        'walletOnly',
+        'creationOrigin',
+      ]);
       const q = input.q === undefined ? '' : String(input.q).trim();
       if (
         q.length > 120 ||
@@ -332,7 +338,17 @@ export function createOperationReadService({
         throw new OperationReadError(400, 'INVALID_REQUEST');
       }
       const limit = readLimit(input.limit);
-      const filters = q ? { q } : {};
+      if (
+        input.creationOrigin !== undefined &&
+        !['manual', 'inbound'].includes(input.creationOrigin)
+      )
+        throw new OperationReadError(400, 'INVALID_FILTER');
+      const filters = {
+        ...(q ? { q } : {}),
+        ...(input.creationOrigin !== undefined
+          ? { creationOrigin: input.creationOrigin }
+          : {}),
+      };
       const reader = {
         ...readerFor(access),
         ...(input.walletOnly
@@ -358,10 +374,9 @@ export function createOperationReadService({
         { after, limit, ...filters },
         reader,
       );
-      return pageResponse(result, {
-        cursorKey,
-        fingerprint,
-        scope: 'contacts',
+      return Object.freeze({
+        ...pageResponse(result, { cursorKey, fingerprint, scope: 'contacts' }),
+        creationOriginEnabled: result.creationOriginEnabled === true,
       });
     },
     /** @param {any} input @param {{actorId?: string, capabilities?: readonly string[]}} [access] */
@@ -982,7 +997,7 @@ export function createOperationReadRuntime(database, options = {}) {
         const replay = (
           await transaction.query(
             `SELECT id, display_name, version, manually_created_by,
-                    contact_phone_hash, contact_details_envelope, wallet_created
+                    contact_phone_hash, contact_details_envelope, wallet_created, creation_origin
              FROM crm.contacts WHERE manual_create_key = $1`,
             [key],
           )
@@ -1008,10 +1023,10 @@ export function createOperationReadRuntime(database, options = {}) {
               `INSERT INTO crm.contacts
              (id, provisional, version, created_at, updated_at,
               display_name, display_name_source, manual_create_key,
-              manually_created_by, contact_phone_hash, contact_details_envelope, wallet_created)
-           VALUES ($1, false, 1, $2, $2, $3, 'manual', $4, $5, $6, $7::jsonb, $8)
+              manually_created_by, contact_phone_hash, contact_details_envelope, wallet_created, creation_origin)
+           VALUES ($1, false, 1, $2, $2, $3, 'manual', $4, $5, $6, $7::jsonb, $8, 'manual')
            ON CONFLICT DO NOTHING
-           RETURNING id, display_name, version, manually_created_by, contact_phone_hash, contact_details_envelope, wallet_created`,
+           RETURNING id, display_name, version, manually_created_by, contact_phone_hash, contact_details_envelope, wallet_created, creation_origin`,
               [
                 contactId,
                 occurredAt,
@@ -1034,7 +1049,7 @@ export function createOperationReadRuntime(database, options = {}) {
           (
             await transaction.query(
               `SELECT id, display_name, version, manually_created_by,
-                      contact_phone_hash, contact_details_envelope, wallet_created
+                      contact_phone_hash, contact_details_envelope, wallet_created, creation_origin
              FROM crm.contacts WHERE manual_create_key = $1`,
               [key],
             )
@@ -1117,6 +1132,7 @@ export function createOperationReadRuntime(database, options = {}) {
           created,
           ...(link ? { link } : {}),
           contact: {
+            creationOrigin: row.creation_origin ?? 'manual',
             displayName: row.display_name,
             id: row.id,
             label: row.display_name,

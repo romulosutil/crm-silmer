@@ -263,7 +263,7 @@ function errorText(field) {
       return 'Use até 10 caracteres, ou S/N.';
     case 'phone':
       if (code === 'CONTACT_PHONE_MATCH')
-        return 'Este celular já está no cadastro de outro cliente.';
+        return 'Este celular já está cadastrado. Busque o cliente pelo telefone para usar o cadastro existente.';
       if (code === 'EMAIL_NEEDS_PHONE')
         return 'Informe o celular para salvar o e-mail.';
       return 'Informe um celular brasileiro válido com DDD.';

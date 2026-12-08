@@ -257,7 +257,7 @@ try {
     [actor.id],
   );
   await pool.query(
-    "INSERT INTO crm.contacts(id,created_at,updated_at) VALUES('media-smoke-contact',now(),now())",
+    "INSERT INTO crm.contacts(id,created_at,updated_at,creation_origin) VALUES('media-smoke-contact',now(),now(),'inbound')",
   );
   await pool.query(
     "INSERT INTO crm.contact_identities(id,current_contact_id,provider,provider_account_id,channel,external_identity_lookup_hash,identity_kind,phone_status,identity_envelope,created_at,updated_at) VALUES('media-smoke-identity','media-smoke-contact','meta','synthetic','whatsapp',$1,'phone','confirmed',$2,now(),now())",

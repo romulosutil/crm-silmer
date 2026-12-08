@@ -538,7 +538,7 @@ test('the detail returns the registration and the list only its status', async (
     database: {
       async query(/** @type {string} */ sql) {
         queries.push(sql);
-        if (sql.includes('SELECT count(*)::integer count FROM crm.contacts'))
+        if (sql.includes('SELECT count(*)::integer count'))
           return { rows: [{ count: 1 }] };
         if (sql.includes('WITH contact_page')) {
           const listRow = Object.fromEntries(
@@ -570,7 +570,7 @@ test('the detail returns the registration and the list only its status', async (
   const listQueries = queries.filter(
     (sql) =>
       sql.includes('WITH contact_page') ||
-      sql.includes('SELECT count(*)::integer count FROM crm.contacts'),
+      sql.includes('SELECT count(*)::integer count'),
   );
   assert.equal(listQueries.length, 2);
   assert.ok(listQueries.every((sql) => !sql.includes('registration_envelope')));

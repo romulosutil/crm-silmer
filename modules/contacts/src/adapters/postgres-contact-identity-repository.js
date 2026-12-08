@@ -88,9 +88,9 @@ export class PostgresContactIdentityRepository {
 
       await client.query(
         `INSERT INTO crm.contacts
-           (id, provisional, version, created_at, updated_at, wallet_created)
+           (id, provisional, version, created_at, updated_at, wallet_created, creation_origin)
          VALUES ($1, true, 1, $2, $2,
-           EXISTS (SELECT 1 FROM crm.seller_whatsapp_lines WHERE account_id::text=$3))`,
+           EXISTS (SELECT 1 FROM crm.seller_whatsapp_lines WHERE account_id::text=$3), 'inbound')`,
         [input.contactId, input.now, input.identity.providerAccountId],
       );
       const envelope = encryptIdentity(
@@ -402,6 +402,7 @@ export class PostgresContactIdentityRepository {
 /** @param {Record<string, any>} row */
 function mapContact(row) {
   return {
+    creationOrigin: row.contact_creation_origin ?? null,
     createdAt: instant(row.contact_created_at),
     id: row.contact_id,
     provisional: row.contact_provisional,
@@ -463,6 +464,7 @@ function identitySelect() {
     ci.version AS identity_version, ci.created_at AS identity_created_at,
     ci.updated_at AS identity_updated_at,
     c.id AS contact_id, c.provisional AS contact_provisional,
+    c.creation_origin AS contact_creation_origin,
     c.version AS contact_version, c.created_at AS contact_created_at,
     c.updated_at AS contact_updated_at
    FROM crm.contact_identities ci
@@ -602,6 +604,7 @@ async function selectLink(client, where, value, lock) {
             ci.created_at AS identity_created_at,
             ci.updated_at AS identity_updated_at,
             c.id AS contact_id, c.provisional AS contact_provisional,
+    c.creation_origin AS contact_creation_origin,
             c.version AS contact_version, c.created_at AS contact_created_at,
             c.updated_at AS contact_updated_at
      FROM crm.identity_links l

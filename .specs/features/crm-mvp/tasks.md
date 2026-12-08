@@ -2215,3 +2215,8 @@ concorrentes e a espera até a reabertura.
 
 [ADR 106](../../../docs/adr/106-rodizio-na-transferencia-do-agente.md) ·
 [Operação](../../../docs/integrations/n8n/README.md#rodízio-na-transferência)
+## CLI-ORI-T01 — Origem do cadastro dos clientes (08/12/2026)
+
+Execução e gates em [tarefas](../client-creation-origin/tasks.md), requisitos
+[CLI-ORI-01–08](../client-creation-origin/spec.md), RFC 084 / ADR 109.
+Implementação local não satisfaz o gate operacional de revisão dos legados.

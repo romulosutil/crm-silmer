@@ -1,5 +1,21 @@
 # CRM Silmer MVP — Plano de prontidão
 
+## OPS-CHK-01 — controles operacionais do painel (08/12/2026)
+
+Manutenção INT-3 / PRV-01, autorizada pelo mantenedor. Preserva ADR 022.
+
+- [x] Validar login HTTPS e desativar confiança irrestrita do Traefik.
+- [x] Bloquear porta administrativa direta com regras IPv4/IPv6 persistentes;
+      conferir bloqueio externo, HTTPS, CRM ready e n8n após a alteração.
+- [x] Implantar 1536 MiB/1 CPU na API e conferir o cgroup do container novo.
+- [x] Corrigir listagem do bucket de mídia na conta de serviço existente,
+      com autorização específica, e concluir ciclo local/remoto sem erros.
+- [ ] Manter os gates próprios de MFA, VPN/allowlist, boot completo, carga e
+      restore/RPO/RTO; esta manutenção não os declara satisfeitos.
+
+Procedimento e limites em
+[controles do painel](../../../docs/runbooks/easypanel-hardening.md).
+
 ## OPS-API-IMAGE-T02 — ensaio isolado e preflight de manutenção (15/11/2026)
 
 Manutenção INT-3 / OPS-CHK-01, autorizada pelo mantenedor com execução apenas

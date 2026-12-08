@@ -1,5 +1,28 @@
 # Topologia EasyPanel — CRM Silmer
 
+## Controles operacionais conferidos em 08/12/2026
+
+Manutenção INT-3 / OPS-CHK-01: o painel passou a ser usado pelo HTTPS
+existente, com confiança irrestrita nos cabeçalhos do Traefik desativada.
+O acesso direto público pela porta 3000 foi bloqueado na interface da VPS,
+com regras IPv4/IPv6 e unidade systemd habilitada. A opção de servir pelo IP
+também foi desativada; ela, isoladamente, não bloqueava a porta publicada.
+
+A API recebeu limites efetivos de 1536 MiB e 1 CPU, conferidos no cgroup
+após a implantação da revisão aprovada no CI. A prontidão pública continuou
+respondendo 200. Reservas e orçamento dos outros serviços não foram alterados.
+
+O backup dedicado concluiu um ciclo sem erros, incluindo os dois buckets do
+CRM e a cópia remota. Foi necessário acrescentar `s3:ListBucket` ao bucket
+de mídia na política incorporada da conta de serviço de leitura, compartilhada
+pela API e pelo backup, com autorização específica do mantenedor. A política
+nomeada de referência recebeu o mesmo ajuste; mudar somente essa referência
+não alterava a conta já criada. Nenhuma chave foi rotacionada.
+
+Procedimento, validação e limites em
+[controles do painel](docs/runbooks/easypanel-hardening.md).
+O ciclo bem-sucedido não certifica restore, RPO/RTO ou o go-live.
+
 ## Melhor Envio — T138 (01/11/2026)
 
 Sem serviço novo: somente a API recebe `MELHOR_ENVIO_ENABLED`,

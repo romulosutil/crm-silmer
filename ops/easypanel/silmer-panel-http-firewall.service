@@ -1,0 +1,13 @@
+[Unit]
+Description=Block direct public HTTP access to Easypanel
+Wants=network-pre.target
+After=network-pre.target
+Before=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/silmer-panel-http-firewall
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

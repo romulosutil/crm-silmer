@@ -11,12 +11,23 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await preview.close();
 });
+
+/** @param {import('@playwright/test').Page} page */
+const messageActions = (page) =>
+  page.getByRole('button', { name: 'Mais opções de mensagem', exact: true });
+/** @param {import('@playwright/test').Page} page */
+const billingAction = (page) =>
+  page.getByRole('button', { name: 'Cobranças e recebimentos', exact: true });
+/** @param {import('@playwright/test').Page} page */
+async function openBilling(page) {
+  await messageActions(page).click();
+  await billingAction(page).click();
+}
+
 test.beforeEach(async ({ page }) => {
   preview.fixtures.action('scenario', { scenario: 'new' });
   await page.goto(preview.url);
-  await page
-    .getByRole('button', { name: 'Gerar e enviar cobrança', exact: true })
-    .waitFor();
+  await messageActions(page).waitFor();
 });
 
 /** @param {import('@playwright/test').Page} page */
@@ -39,14 +50,12 @@ test('REFRESH-02/03: current Inbox opens billing beside shipping, reviews signal
 }) => {
   const draft = page.getByRole('textbox', { name: 'Responder', exact: true });
   await draft.fill('Rascunho que deve continuar aqui.');
-  const trigger = page.getByRole('button', {
-    name: 'Gerar e enviar cobrança',
-    exact: true,
-  });
+  const trigger = messageActions(page);
+  await trigger.click();
   await expect(
     page.getByRole('button', { name: 'Cotar frete', exact: true }),
   ).toBeVisible();
-  await trigger.click();
+  await billingAction(page).click();
   await expect(dialog(page)).toContainText('Protótipo local');
   await expect(dialog(page)).toContainText('R$ 360,00');
   await dialog(page)
@@ -68,7 +77,7 @@ test('REFRESH-02/03: current Inbox opens billing beside shipping, reviews signal
   await expect(
     page.getByRole('list', { name: 'Histórico da conversa' }),
   ).toContainText('Pedido 24-CRM — sinal de R$ 360,00', { timeout: 8000 });
-  await trigger.click();
+  await openBilling(page);
   await expect(
     dialog(page).getByRole('status').filter({ hasText: 'Entregue' }),
   ).toBeVisible({ timeout: 8000 });
@@ -78,9 +87,7 @@ test('REFRESH-02/03: current Inbox opens billing beside shipping, reviews signal
 test('REFRESH-04: correction keeps old link and computes remaining balance after confirmed payment', async ({
   page,
 }) => {
-  await page
-    .getByRole('button', { name: 'Gerar e enviar cobrança', exact: true })
-    .click();
+  await openBilling(page);
   await scenario(page, 'existing');
   await dialog(page)
     .getByRole('button', { name: 'Corrigir cobrança', exact: true })
@@ -174,9 +181,7 @@ test('REFRESH-04: correction keeps old link and computes remaining balance after
 test('REFRESH-03/04: zero percent cannot emit; uncertain result has no retry; safe failure reuses the link', async ({
   page,
 }) => {
-  await page
-    .getByRole('button', { name: 'Gerar e enviar cobrança', exact: true })
-    .click();
+  await openBilling(page);
   await dialog(page)
     .getByLabel('Sinal combinado (%)', { exact: true })
     .fill('0');
@@ -223,9 +228,7 @@ test('REFRESH-05: phone and desktop themes keep accessible dialog, focus and bou
             'light',
           ),
         );
-      await page
-        .getByRole('button', { name: 'Gerar e enviar cobrança', exact: true })
-        .click();
+      await openBilling(page);
       await expect(
         dialog(page).getByRole('button', {
           name: 'Revisar cobrança',
@@ -242,12 +245,7 @@ test('REFRESH-05: phone and desktop themes keep accessible dialog, focus and bou
         .analyze();
       expect(results.violations).toEqual([]);
       await page.keyboard.press('Escape');
-      await expect(
-        page.getByRole('button', {
-          name: 'Gerar e enviar cobrança',
-          exact: true,
-        }),
-      ).toBeFocused();
+      await expect(messageActions(page)).toBeFocused();
     }
   }
 });
@@ -278,9 +276,7 @@ test('REFRESH-07/08/09: order and chat share live receipts, totals, history and 
 }) => {
   const draft = page.getByRole('textbox', { name: 'Responder', exact: true });
   await draft.fill('Rascunho preservado ao consultar o pedido.');
-  await page
-    .getByRole('button', { name: 'Gerar e enviar cobrança', exact: true })
-    .click();
+  await openBilling(page);
   await dialog(page)
     .getByRole('button', { name: 'Revisar cobrança', exact: true })
     .click();
@@ -434,9 +430,7 @@ test('REFRESH-07/08/09: order correction preserves both links and shared payment
   await region
     .getByRole('link', { name: 'Voltar à conversa', exact: true })
     .click();
-  await page
-    .getByRole('button', { name: 'Gerar e enviar cobrança', exact: true })
-    .click();
+  await openBilling(page);
   await expect(dialog(page)).toContainText('R$ 960,00');
   await dialog(page)
     .getByRole('button', { name: 'Revisar cobrança', exact: true })

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { CHAT_DOCUMENT_EXTENSIONS } from '../../../../../modules/shared/src/chat-document-types.js';
+import AnchoredPopover from '../AnchoredPopover.vue';
 import AppIcon from '../AppIcon.vue';
 import { ApiError, commandKey, request } from '../../lib/api-client.js';
 import { openDialog } from '../../lib/ui.js';
@@ -14,19 +15,18 @@ const props = defineProps({
   // renders aria-disabled: still focusable, described by `reasonId`, inert.
   unavailable: { type: Boolean, default: false },
   reasonId: { type: String, default: '' },
-  // The "Pedido" group exists only when someone has one of its tools.
-  orderTools: { type: Boolean, default: false },
   dropTarget: { type: HTMLElement, default: null },
 });
 const emit = defineEmits(['sent', 'sending-change', 'recording-dismissed']);
 const inputId = useId(),
+  actionsId = useId(),
   captionId = useId(),
   statusId = useId(),
   errorId = useId();
 const composer = ref(null);
 const dropActive = ref(false);
 const fileInput = ref(null),
-  attachButton = ref(null),
+  actionsButton = ref(null),
   captionInput = ref(null),
   sendButton = ref(null);
 const previewViewer = ref(null);
@@ -62,8 +62,17 @@ watch(
   { immediate: true },
 );
 const softDisabled = computed(() => props.disabled && props.unavailable);
+const actionsOpen = ref(false);
+watch(
+  () => props.disabled || state.value === 'sending',
+  (disabled) => {
+    if (disabled) actionsOpen.value = false;
+  },
+);
 function attach() {
   if (props.disabled || state.value === 'sending') return;
+  actionsOpen.value = false;
+  actionsButton.value?.focus();
   fileInput.value?.click();
 }
 const sendAllowed = computed(
@@ -164,7 +173,7 @@ async function remove() {
   clear();
   emit('recording-dismissed');
   await nextTick();
-  attachButton.value?.focus();
+  actionsButton.value?.focus();
 }
 /** @param {Event} event */
 async function selectFile(event) {
@@ -340,7 +349,7 @@ async function poll(token, signal, conversationId) {
         // Background validation must not interrupt editing or playback.
         if (
           document.activeElement === document.body ||
-          document.activeElement === attachButton.value
+          document.activeElement === actionsButton.value
         )
           sendButton.value?.focus();
         return;
@@ -472,7 +481,7 @@ async function send() {
     clear();
     emit('sent', data);
     await nextTick();
-    attachButton.value?.focus();
+    actionsButton.value?.focus();
   } catch (cause) {
     if (!current(token) || cause?.name === 'AbortError') return;
     state.value = 'ready';
@@ -677,7 +686,7 @@ watch(
         </p>
       </template>
     </div>
-    <slot v-else name="message" />
+    <slot v-if="!file" name="suggestion" />
     <slot name="recording-status" />
     <p v-if="status" :id="statusId" role="status" aria-live="polite">
       {{ status }}
@@ -685,42 +694,58 @@ watch(
     <p v-if="error" :id="errorId" role="alert" class="media-composer__error">
       {{ error }}
     </p>
+    <button
+      v-if="file && state === 'error' && !sendAttempt"
+      type="button"
+      class="media-composer__retry"
+      :disabled="disabled || busy"
+      @click="prepare"
+    >
+      {{ mediaId ? 'Atualizar validação' : 'Tentar carregar novamente' }}
+    </button>
     <div class="media-composer__toolbar">
-      <div class="media-composer__tools">
-        <div class="composer-group" role="group" aria-label="Mídia">
-          <button
-            ref="attachButton"
-            type="button"
-            class="quiet"
-            title="Anexar arquivo"
-            aria-label="Anexar arquivo"
-            :disabled="(disabled && !unavailable) || state === 'sending'"
-            :aria-disabled="
-              softDisabled && state !== 'sending' ? 'true' : undefined
-            "
-            :aria-describedby="softDisabled && reasonId ? reasonId : feedbackId"
-            @click="attach"
-          >
-            <AppIcon name="paperclip" />
-          </button>
-          <slot name="media-tools" />
-        </div>
-        <template v-if="orderTools">
-          <span class="composer-divider" aria-hidden="true"></span>
-          <div class="composer-group" role="group" aria-label="Pedido">
-            <slot name="tools" />
-          </div>
-        </template>
+      <button
+        ref="actionsButton"
+        type="button"
+        class="quiet"
+        title="Mais opções de mensagem"
+        aria-label="Mais opções de mensagem"
+        :aria-controls="actionsId"
+        :aria-expanded="actionsOpen"
+        :disabled="(disabled && !unavailable) || state === 'sending'"
+        :aria-disabled="
+          softDisabled && state !== 'sending' ? 'true' : undefined
+        "
+        :aria-describedby="softDisabled && reasonId ? reasonId : feedbackId"
+        @click="!disabled && (actionsOpen = !actionsOpen)"
+      >
+        <AppIcon name="plus" />
+      </button>
+      <AnchoredPopover
+        :id="actionsId"
+        v-model:open="actionsOpen"
+        :anchor="actionsButton"
+        class="media-composer__options"
+        label="Mais opções de mensagem"
+        role="group"
+        align="start"
+      >
+        <button
+          type="button"
+          class="quiet"
+          :disabled="disabled || state === 'sending'"
+          @click="attach"
+        >
+          <AppIcon name="paperclip" />
+          Anexar arquivo
+        </button>
+        <slot name="tools" :trigger="actionsButton" />
+      </AnchoredPopover>
+      <div class="media-composer__message">
+        <slot v-if="!file" name="message" />
       </div>
       <div class="media-composer__actions">
-        <button
-          v-if="file && state === 'error' && !sendAttempt"
-          type="button"
-          :disabled="disabled || busy"
-          @click="prepare"
-        >
-          {{ mediaId ? 'Atualizar validação' : 'Tentar carregar novamente' }}
-        </button>
+        <slot name="media-tools" />
         <button
           v-if="file"
           ref="sendButton"
@@ -748,6 +773,7 @@ watch(
         <slot v-else name="send" />
       </div>
     </div>
+    <slot v-if="!file" name="help" />
   </section>
 </template>
 
@@ -865,28 +891,12 @@ watch(
   display: none;
 }
 .media-composer__file-heading,
-.media-composer__toolbar,
-.media-composer__tools,
-.composer-group,
 .media-composer__actions {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
 }
 .media-composer__file-heading {
   gap: var(--space-3);
-}
-.composer-group {
-  flex-wrap: wrap;
-}
-/* A rule between the two groups: 8 px of gap on each side of it. */
-.composer-divider {
-  inline-size: 1px;
-  block-size: var(--space-6);
-  background: var(--color-border);
-}
-.media-composer__file-heading,
-.media-composer__toolbar {
   justify-content: space-between;
 }
 .media-composer__file-heading p {
@@ -903,16 +913,17 @@ watch(
   display: block;
   color: var(--color-text-muted);
 }
-.media-composer__tools,
-.media-composer__actions,
 .media-composer__toolbar {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-1);
+  align-items: end;
 }
 .media-composer__actions {
-  margin-inline-start: auto;
+  gap: var(--space-2);
 }
-.media-composer__toolbar {
-  padding-top: 0;
+.media-composer__retry {
+  align-self: flex-start;
 }
 .media-composer button,
 .media-composer :deep(button) {
@@ -923,6 +934,11 @@ watch(
   min-width: var(--target-min);
   min-height: var(--target-min);
   padding: var(--space-2);
+}
+.media-composer__options :deep(button) {
+  inline-size: 100%;
+  justify-content: flex-start;
+  text-align: start;
 }
 .media-composer svg,
 .media-composer :deep(svg) {

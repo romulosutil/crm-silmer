@@ -59,9 +59,10 @@ tratado em REC-T02a. A cadência para o agente segue a [ADR 107](../../../docs/a
   responsável e compositor autorizado, a Inbox SHALL exibir um balão acima
   do campo de resposta quando houver pergunta comercial recente ou pendência
   em aberto no resumo do agente. A sugestão SHALL usar contexto do histórico,
-  sem prometer preço, política, disponibilidade ou prazo. Usar ou acrescentar
-  move o texto para o rascunho editável. Dispensar encerra a sugestão atual.
-  Somente o envio manual pelo compositor cria uma mensagem.
+  sem prometer preço, política, disponibilidade ou prazo. Selecionar o texto
+  move a sugestão para o rascunho editável. Descartar encerra a sugestão atual.
+  Enviar sugestão é uma ação humana explícita que envia apenas o texto sugerido
+  pelo caminho normal do compositor e preserva o rascunho.
 - **REC-14 — Duas retomadas com o agente:** a primeira ocorre às 17h e a
   segunda às 9h do próximo dia útil em São Paulo. A segunda exige que a
   primeira tenha sido entregue, que a revisão inbound e o modo continuem

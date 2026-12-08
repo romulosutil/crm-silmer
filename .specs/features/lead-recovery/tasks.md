@@ -58,6 +58,9 @@ REC-03, 06–08, 11. Frontend/A11y + Backend/Dados + QA.
       existente. Derivar a sugestão dos dados autorizados em memória da Inbox.
 - [x] Verificar ações por teclado, reflow, pergunta respondida, mudança de
       conversa e contexto, rascunho existente e envio exclusivamente humano.
+- [x] Integrar a sugestão como faixa secundária com ícones de envio e
+      descarte. Verificar que o envio direto preserva o rascunho e que o
+      texto da faixa continua selecionável para edição no campo.
 
 ## REC-T03 — workflow n8n e conteúdo
 

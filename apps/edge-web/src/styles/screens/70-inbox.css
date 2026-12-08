@@ -987,19 +987,15 @@
   }
 }
 
-/* INBOX-RD-05: the composer, in two rows. On top, the reply field with the
-   one `Field` anatomy (design.md §20); below, the tools in two groups with a
-   rule between them (media | order) and "Enviar resposta" at the end, the
-   only primary. The field and the history share one reading column. */
+/* INBOX-RD-05: one reply surface on the history's reading column. */
 .inbox-composer {
-  container-type: inline-size;
   display: flex;
   flex: none;
   flex-direction: column;
   min-block-size: 0;
   padding: var(--space-3)
     max(var(--space-4), calc((100% - var(--inbox-thread-max-inline-size)) / 2));
-  border-block-start: 1px solid var(--color-border-subtle);
+  background: var(--inbox-history-surface);
 }
 
 /* MED-31: a tall attachment scrolls inside its review, leaving both the
@@ -1020,6 +1016,7 @@
   flex-direction: column;
   gap: var(--space-2);
   min-block-size: 0;
+  margin: 0;
   padding: 0;
   background: transparent;
   border: 0;
@@ -1036,52 +1033,77 @@
   margin: 0;
 }
 
-.inbox-composer .composer {
+.inbox-reply-suggestion {
   display: grid;
-  gap: var(--space-1);
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
   min-inline-size: 0;
+  margin-inline: var(--space-2);
+  margin-block-end: calc(-1 * var(--space-2));
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  background: var(--color-surface-raised);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 }
 
-.inbox-reply-suggestion {
-  justify-self: end;
-  inline-size: min(100%, var(--inbox-message-max-inline-size));
-  padding: var(--space-3) var(--space-4) var(--space-2);
-  margin-block-end: var(--space-2);
-  background: var(--color-surface-muted);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--elevation-floating);
+.inbox-reply-suggestion-copy {
+  min-inline-size: 0;
   overflow-wrap: anywhere;
 }
 
-.inbox-reply-suggestion h3,
-.inbox-reply-suggestion p {
+.inbox-reply-suggestion h3 {
   margin: 0;
-  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: var(--weight-medium);
 }
 
-.inbox-reply-suggestion p {
-  margin-block-start: var(--space-1);
+.inbox-reply-suggestion
+  .inbox-reply-suggestion-copy
+  .inbox-reply-suggestion-edit {
+  display: block;
+  min-inline-size: 0;
+  min-block-size: var(--target-min);
+  padding: 0;
+  color: var(--color-text);
+  font-size: 0.75rem;
+  text-align: start;
+}
+
+.inbox-reply-suggestion
+  .inbox-reply-suggestion-copy
+  .inbox-reply-suggestion-edit:hover:not(:disabled) {
+  background: transparent;
+  text-decoration: underline;
 }
 
 .inbox-reply-suggestion-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
-  margin-block-start: var(--space-1);
+  gap: var(--space-1);
 }
 
-.inbox-reply-suggestion-actions button {
-  min-block-size: var(--control-height);
-  color: var(--color-text);
+.inbox-composer .media-composer__toolbar {
+  flex: none;
+  padding: var(--space-1);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-xl);
 }
 
-/* The field is the global one (border, fill, hover and focus halo); here only
-   its size and its text: --text-sm with a mouse, 16 px on a phone, weight 400
-   because it is the text the customer reads. */
+.inbox-composer .media-composer__toolbar:has(textarea:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
 .inbox-composer .composer textarea {
   display: block;
-  min-block-size: var(--control-height);
+  min-block-size: var(--target-min);
   max-block-size: calc(var(--space-12) * 2);
+  padding: var(--space-2) var(--space-1);
+  background: transparent;
+  border: 0;
+  outline: none;
+  box-shadow: none;
   font-size: var(--text-sm);
   resize: none;
   field-sizing: content;
@@ -1091,13 +1113,12 @@
 .inbox-composer .composer textarea[aria-disabled='true'],
 .inbox-composer .composer textarea[aria-disabled='true']:hover {
   color: var(--color-text-muted);
-  background: var(--color-surface-muted);
-  border-color: var(--color-border-strong);
   cursor: not-allowed;
 }
 
 .composer-help {
   margin: 0;
+  padding-inline: var(--space-2);
   color: var(--color-text-muted);
   font-size: var(--text-xs);
 }
@@ -1112,26 +1133,6 @@
   color: inherit;
   font-weight: 600;
   text-decoration: underline;
-}
-
-.inbox-composer .media-composer__toolbar {
-  flex: none;
-  flex-wrap: wrap;
-  justify-content: space-between;
-}
-
-.inbox-composer .media-composer__actions button {
-  white-space: nowrap;
-}
-
-/* The bar's own buttons, never a button of a dialog opened from it. */
-.inbox-composer .media-composer__toolbar .composer-group > button,
-.inbox-composer .media-composer__toolbar .composer-group > div > button,
-.inbox-composer .media-composer__toolbar .media-composer__actions > button {
-  gap: var(--space-1);
-  min-inline-size: var(--target-min);
-  min-block-size: var(--target-min);
-  padding: var(--space-2);
 }
 
 /* aria-disabled: relevant but unavailable, still focusable (design.md §16);
@@ -1161,35 +1162,8 @@
   border-color: var(--color-border);
 }
 
-/* Words beside the icon only where the composer has the width (the prototype's
-   40rem); below it the name stays in `aria-label` and `title`. */
-.inbox-composer .composer-label {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-@container (width >= 40rem) {
-  .inbox-composer .composer-label {
-    position: static;
-    inline-size: auto;
-    block-size: auto;
-    margin: 0;
-    overflow: visible;
-    clip-path: none;
-  }
-
-  .inbox-composer .media-composer__toolbar .composer-group > div > button {
-    padding-inline: var(--space-3);
-  }
-
-  .inbox-composer .media-composer__toolbar .media-composer__actions > button {
-    padding-inline: var(--space-4);
-  }
+.inbox-composer .media-composer__actions > .primary {
+  border-radius: var(--radius-pill);
 }
 
 /* PCX-13: before anyone has the conversation there is no composer; the reason

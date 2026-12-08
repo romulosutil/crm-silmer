@@ -517,7 +517,10 @@ for (const viewport of [
       page.getByRole('button', { name: 'Enviar resposta', exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole('button', { name: 'Anexar arquivo', exact: true }),
+      page.getByRole('button', {
+        name: 'Mais opções de mensagem',
+        exact: true,
+      }),
     ).toBeVisible();
     expect(
       await page.evaluate(

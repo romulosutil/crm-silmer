@@ -85,7 +85,7 @@ export async function createBillingChatPreview({
             )
             .replace(
               anchor,
-              `<BillingChatPreviewAction :disabled="quoteDisabled || busy || mediaSending || !canReply" @sent="mediaSent" />\n                ${anchor}`,
+              `<BillingChatPreviewAction presentation="menu" label="Cobranças e recebimentos" :return-focus="trigger" :disabled="quoteDisabled || busy || mediaSending || !canReply" @sent="mediaSent" />\n                ${anchor}`,
             );
         },
         configureServer(vite) {

@@ -9,6 +9,7 @@ import AppIcon from '../AppIcon.vue';
 import JourneyDialog from '../JourneyDialog.vue';
 
 const props = defineProps({
+  returnFocus: { type: HTMLElement, default: null },
   conversationId: { type: String, required: true },
   subjects: { type: Array, default: () => [] },
   disabled: { type: Boolean, default: false },
@@ -310,7 +311,7 @@ defineExpose({ open });
       title="Cotar frete"
       aria-label="Cotar frete"
       :disabled="disabled"
-      @click="open($event.currentTarget)"
+      @click="open(returnFocus ?? $event.currentTarget)"
     >
       <AppIcon name="truck" /><span class="composer-label">Cotar frete</span>
     </button>

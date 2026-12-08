@@ -10,12 +10,16 @@ import {
 async function openQuote(page) {
   await page.goto('/inbox/shipping-conversation-1');
   const trigger = page.getByRole('button', {
+    name: 'Mais opções de mensagem',
+    exact: true,
+  });
+  await trigger.press('Enter');
+  const quote = page.getByRole('button', {
     name: 'Cotar frete',
     exact: true,
   });
-  await expect(trigger).toBeEnabled();
-  await trigger.focus();
-  await page.keyboard.press('Enter');
+  await expect(quote).toBeEnabled();
+  await quote.press('Enter');
   const dialog = page.getByRole('dialog', {
     name: 'Cotar frete para o pedido',
   });
@@ -105,6 +109,9 @@ test('T139: choosing another order keeps its explicit subject and preserves a re
   await page.goto('/inbox/shipping-conversation-1');
   const reply = page.getByRole('textbox', { name: 'Responder', exact: true });
   await reply.fill('Já confirmei as cores.');
+  await page
+    .getByRole('button', { name: 'Mais opções de mensagem', exact: true })
+    .click();
   await page.getByRole('button', { name: 'Cotar frete', exact: true }).click();
   const dialog = page.getByRole('dialog', {
     name: 'Cotar frete para o pedido',
@@ -355,11 +362,13 @@ test('INBOX-RD-06: Esc and a click on the backdrop close and return focus to the
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
   await trigger.click();
+  await page.getByRole('button', { name: 'Cotar frete', exact: true }).click();
   await expect(dialog).toBeVisible();
   await page.mouse.click(2, 2);
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
   await trigger.click();
+  await page.getByRole('button', { name: 'Cotar frete', exact: true }).click();
   await dialog.getByRole('button', { name: 'Fechar cotação' }).click();
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();

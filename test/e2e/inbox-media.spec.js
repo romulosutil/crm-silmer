@@ -269,8 +269,13 @@ test('MED-35 selects a Windows CSV by keyboard and sends only after review', asy
   const state = await setup(page);
   const input = page.getByLabel('Arquivo para anexar');
   await expect(input).toHaveAttribute('accept', /\.pdf,\.doc,\.csv,\.xls/u);
+  await page
+    .getByRole('button', { name: 'Mais opções de mensagem', exact: true })
+    .press('Enter');
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Anexar arquivo' }).focus();
+  await expect(
+    page.getByRole('button', { name: 'Anexar arquivo' }),
+  ).toBeFocused();
   await page.keyboard.press('Enter');
   await (
     await chooser
@@ -745,7 +750,7 @@ test('MED-10/13 recording review replaced by attachment has no stale discard or 
   ).toHaveCount(0);
   await page.getByRole('button', { name: 'Remover anexo' }).click();
   await expect(
-    page.getByRole('button', { name: 'Anexar arquivo', exact: true }),
+    page.getByRole('button', { name: 'Mais opções de mensagem', exact: true }),
   ).toBeFocused();
   expect(state.sends).toHaveLength(0);
 });
@@ -772,7 +777,7 @@ test('MED-25 text remains available and accepted media restores focus without ax
     .setInputFiles('test/fixtures/media-composer.png');
   await page.getByRole('button', { name: 'Enviar anexo', exact: true }).click();
   await expect(
-    page.getByRole('button', { name: 'Anexar arquivo', exact: true }),
+    page.getByRole('button', { name: 'Mais opções de mensagem', exact: true }),
   ).toBeFocused();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
@@ -994,24 +999,14 @@ for (const viewport of [
     await caption.fill('Legenda sintética');
     await caption.press('Tab');
     await expect(
-      page.getByRole('button', { name: 'Anexar arquivo', exact: true }),
+      page.getByRole('button', {
+        name: 'Mais opções de mensagem',
+        exact: true,
+      }),
     ).toBeFocused();
     await page.keyboard.press('Tab');
-    // INBOX-RD-05: the focus order is the visual one, media group first
-    // (Anexar, Gravar), then the order group (COB-REL-01 and T139), then send.
     await expect(
       page.getByRole('button', { name: 'Gravar áudio', exact: true }),
-    ).toBeFocused();
-    await page.keyboard.press('Tab');
-    const billing = page.getByRole('button', {
-      name: 'Cobranças e recebimentos',
-      exact: true,
-    });
-    await expect(billing).toBeFocused();
-    await expect(billing).toBeInViewport();
-    await page.keyboard.press('Tab');
-    await expect(
-      page.getByRole('button', { name: 'Cotar frete', exact: true }),
     ).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(send).toBeFocused();
@@ -1062,7 +1057,10 @@ for (const viewport of [
     await remove.press('Enter');
     await expect(page.getByLabel('Responder', { exact: true })).toBeVisible();
     await expect(
-      page.getByRole('button', { name: 'Anexar arquivo', exact: true }),
+      page.getByRole('button', {
+        name: 'Mais opções de mensagem',
+        exact: true,
+      }),
     ).toBeFocused();
     // The focused composer keeps the mobile navigation aside, so returning
     // to its attachment button can give the history 64px MORE room. Removing

@@ -10,7 +10,6 @@ const props = defineProps({
   // into aria-disabled; recording itself still uses the real attribute.
   unavailable: { type: Boolean, default: false },
   reasonId: { type: String, default: '' },
-  orderTools: { type: Boolean, default: false },
   dropTarget: { type: HTMLElement, default: null },
 });
 const emit = defineEmits(['sent', 'sending-change']);
@@ -226,7 +225,6 @@ onBeforeUnmount(clear);
       :recording="recording"
       :unavailable="unavailable"
       :reason-id="reasonId"
-      :order-tools="orderTools"
       :drop-target="dropTarget"
       @sending-change="sendingChanged"
       @recording-dismissed="recordingDismissed"
@@ -235,6 +233,10 @@ onBeforeUnmount(clear);
       <template #message
         ><slot name="message" :recording-active="active"
       /></template>
+      <template #suggestion>
+        <slot name="suggestion" :recording-active="active" />
+      </template>
+      <template #help><slot name="help" /></template>
       <template #send><slot name="send" :recording-active="active" /></template>
       <template #media-tools>
         <button
@@ -277,8 +279,8 @@ onBeforeUnmount(clear);
           <AppIcon name="trash" />
         </button>
       </template>
-      <template #tools>
-        <slot name="tools" :disabled="active || sending" />
+      <template #tools="{ trigger }">
+        <slot name="tools" :disabled="active || sending" :trigger="trigger" />
       </template>
       <template #recording-status>
         <div v-if="state !== 'idle' || error" class="composer-status">

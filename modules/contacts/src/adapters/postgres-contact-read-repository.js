@@ -39,7 +39,7 @@ export class PostgresContactReadRepository {
     return result.rows[0]?.version ?? '0';
   }
 
-  /** @param {{after: null|{updatedAt: string, id: string}, limit: number, q?: string}} input @param {{actorId?: string|null, visibilityActorId?: string, walletSellerId?: string}} [reader] */
+  /** @param {{after: null|{updatedAt: string, id: string}, limit: number, q?: string, creationOrigin?: 'manual'|'inbound'}} input @param {{actorId?: string|null, visibilityActorId?: string, walletSellerId?: string}} [reader] */
   async list(input, reader = {}) {
     return this.#snapshot(async (database) => {
       const scopedReader = await this.#currentReader(database, reader);
@@ -89,7 +89,10 @@ export class PostgresContactReadRepository {
         WHERE site_identity.current_contact_id=contact.id AND ${visible('site_conversation')}
           AND site_claim.phone_hash=${term}))`
           : `contact.display_name ILIKE ${term} ESCAPE chr(92)`;
-      const predicate = `${scoped} AND (${search})`;
+      const origin = input.creationOrigin
+        ? `contact.creation_origin=${bind(input.creationOrigin)}`
+        : 'true';
+      const predicate = `${scoped} AND (${search}) AND ${origin}`;
       const countValues = [...values];
       const after = input.after
         ? `(contact.updated_at,contact.id)<(${bind(input.after.updatedAt)},${bind(input.after.id)})`
@@ -103,7 +106,7 @@ export class PostgresContactReadRepository {
         database.query(
           `WITH contact_page AS (
           SELECT contact.id,contact.display_name,contact.provisional,contact.version,
-            contact.created_at,contact.updated_at,contact.contact_details_envelope,
+            contact.created_at,contact.updated_at,contact.creation_origin,contact.contact_details_envelope,
             contact.registration_fields_complete,
             ${walletProjection} wallet_link,
             (SELECT count(*)>1 FROM crm.seller_client_links WHERE contact_id=contact.id AND status='active') shared
@@ -130,10 +133,19 @@ export class PostgresContactReadRepository {
           values,
         ),
         database.query(
-          `SELECT count(*)::integer count FROM crm.contacts contact WHERE ${predicate}`,
+          `SELECT count(*)::integer count,
+            COALESCE((SELECT enabled FROM crm.contact_origin_rollout WHERE id=true),false) creation_origin_enabled
+            FROM crm.contacts contact WHERE ${predicate}`,
           countValues,
         ),
       ]);
+      const creationOriginEnabled =
+        count.rows[0]?.creation_origin_enabled === true;
+      if (input.creationOrigin && !creationOriginEnabled)
+        throw Object.assign(new Error('CONTACT_ORIGIN_NOT_RELEASED'), {
+          code: 'CONTACT_ORIGIN_NOT_RELEASED',
+          statusCode: 409,
+        });
       const contacts = groupContacts(
         page.rows,
         this.envelopeKey,
@@ -141,6 +153,7 @@ export class PostgresContactReadRepository {
       );
       return {
         hasMore: contacts.length > input.limit,
+        creationOriginEnabled,
         items: contacts.slice(0, input.limit),
         totalCount: Number(count.rows[0]?.count ?? 0),
       };
@@ -159,8 +172,9 @@ export class PostgresContactReadRepository {
           () =>
             database.query(
               `SELECT id, display_name, provisional, version, created_at,
-                    updated_at, contact_details_envelope,
+                    updated_at, creation_origin, contact_details_envelope,
                     registration_envelope, registration_fields_complete,
+                    COALESCE((SELECT enabled FROM crm.contact_origin_rollout WHERE id=true),false) creation_origin_enabled,
                     (SELECT count(*)>1 FROM crm.seller_client_links WHERE contact_id=contact.id AND status='active') shared
              FROM crm.contacts contact WHERE id=$1
                AND ${contactReadVisible('contact', '$2', generalAdmin)}`,
@@ -211,6 +225,7 @@ export class PostgresContactReadRepository {
         mapIdentity(identity, this.envelopeKey),
       );
       return {
+        creationOriginEnabled: row.creation_origin_enabled === true,
         contact: mapContact(
           row,
           identityViews,
@@ -293,6 +308,7 @@ function groupContacts(rows, key, matchedSitePhone) {
     if (!current) {
       current = {
         createdAt: iso(row.created_at),
+        creationOrigin: row.creation_origin ?? null,
         displayName: row.display_name ?? null,
         id: row.id,
         identities: [],
@@ -377,6 +393,7 @@ function mapContact(
       : 'incomplete';
   return Object.freeze({
     createdAt: row.createdAt ?? iso(row.created_at),
+    creationOrigin: row.creationOrigin ?? row.creation_origin ?? null,
     displayName: row.displayName ?? row.display_name ?? null,
     id: row.id,
     identities: Object.freeze([...identities]),

@@ -1,6 +1,11 @@
 export { createContactIdentityService } from './application/contact-identity-service.js';
 export { backfillContactPhoneLookup } from './application/backfill-phone-lookup.js';
 export {
+  backfillContactCreationOrigin,
+  parseContactOriginReviews,
+  releaseContactCreationOrigin,
+} from './application/backfill-creation-origin.js';
+export {
   encryptSiteContactClaim,
   decryptSiteContactClaim,
 } from './domain/site-contact-claim.js';

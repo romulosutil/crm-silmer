@@ -21,6 +21,7 @@ export class InMemoryContactIdentityRepository {
       if (existingId) return this.#resolved(existingId);
 
       const contact = {
+        creationOrigin: 'inbound',
         createdAt: input.now,
         id: input.contactId,
         provisional: true,

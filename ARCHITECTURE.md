@@ -495,6 +495,15 @@ resultado incerto e devolução têm conciliação explícita. Não altera os do
 status comerciais, checkout da loja ou bot. Contrato
 [COB-01–16](.specs/features/order-billing/spec.md), entrega COB-DEL-01 e
 [operação/rollback](docs/runbooks/order-billing.md).
+## Origem do cadastro dos clientes (08/12/2026)
+
+A [ADR 109](docs/adr/109-origem-do-cadastro-dos-clientes.md) registra origem
+imutável `manual`/`inbound` no Contato, independente do canal atual e do
+Pedido. Lista, detalhe e filtro dependem de gate persistido, desligado até a
+revisão integral dos legados. Expansão nullable, retroativo comprovável e
+liberação transacional com obrigatoriedade ficam no PostgreSQL existente.
+Contrato [CLI-ORI-01–08](.specs/features/client-creation-origin/spec.md), tarefa
+CLI-ORI-T01 e [runbook](docs/runbooks/contact-creation-origin.md).
 
 ## Abertura assistida de pedidos (03/11/2026)
 

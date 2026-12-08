@@ -50,9 +50,15 @@ export async function backfillContactPhoneLookup(database, options) {
       await database.query(
         `SELECT id, current_contact_id, external_identity_lookup_hash,
               identity_envelope
-       FROM crm.contact_identities
+       FROM crm.contact_identities identity
        WHERE channel = 'whatsapp' AND identity_kind = 'phone'
          AND phone_status = 'confirmed' AND id > $1
+         AND (NOT EXISTS (SELECT 1 FROM crm.seller_whatsapp_lines line
+                WHERE line.account_id::text = identity.provider_account_id)
+           OR EXISTS (SELECT 1 FROM crm.conversations conversation
+              JOIN crm.messages message ON message.conversation_id=conversation.id
+              WHERE conversation.contact_identity_id=identity.id
+                AND message.direction='inbound'))
        ORDER BY id LIMIT $2`,
         [after, batchSize],
       )

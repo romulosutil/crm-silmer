@@ -35,6 +35,8 @@ const router = useRouter();
 const heading = ref(null);
 const searchInput = ref(null);
 const query = ref('');
+const creationOrigin = ref('');
+const creationOriginEnabled = ref(false);
 const loading = ref(true);
 const detailLoading = ref(false);
 const refreshing = ref(false);
@@ -127,6 +129,55 @@ async function linkSelected() {
   }
 }
 
+/** @param {unknown} origin */
+function creationOriginLabel(origin) {
+  return origin === 'manual'
+    ? 'Manual'
+    : origin === 'inbound'
+      ? 'Contato recebido'
+      : 'Origem indisponível';
+}
+
+/** @param {string} needle @param {string} origin @param {AbortSignal} signal @param {string|null} [cursor] */
+function requestContacts(needle, origin, signal, cursor = null) {
+  const filters = {
+    limit: 100,
+    ...(origin ? { creationOrigin: origin } : {}),
+    ...(cursor ? { cursor } : {}),
+  };
+  if (!props.mine && needle)
+    return request('/api/v1/contacts/search', {
+      body: { ...filters, q: needle },
+      method: 'POST',
+      signal,
+    });
+  const params = new URLSearchParams(
+    Object.entries({ ...filters, ...(needle ? { q: needle } : {}) }).map(
+      ([key, value]) => [key, String(value)],
+    ),
+  );
+  return request(
+    `${props.mine ? '/api/v1/me/clients' : '/api/v1/contacts'}?${params}`,
+    { signal },
+  );
+}
+
+/** @param {any} cause */
+function resetUnavailableOrigin(cause) {
+  if (
+    Number(cause?.status) !== 409 ||
+    cause?.code !== 'CONTACT_ORIGIN_NOT_RELEASED'
+  )
+    return false;
+  creationOriginEnabled.value = false;
+  const changed = Boolean(creationOrigin.value);
+  creationOrigin.value = '';
+  error.value = '';
+  void nextTick(() => searchInput.value?.focus());
+  if (!changed) void loadContacts();
+  return true;
+}
+
 function openContact(contact, event) {
   if (event.target?.closest?.('a, button, input, select, textarea')) return;
   void router.push(
@@ -168,31 +219,36 @@ async function loadContacts(silent = false) {
   } else refreshing.value = true;
   try {
     const needle = query.value.trim();
-    const response = await request(
-      props.mine
-        ? `/api/v1/me/clients?limit=100${needle ? `&q=${encodeURIComponent(needle)}` : ''}`
-        : needle
-          ? '/api/v1/contacts/search'
-          : '/api/v1/contacts?limit=100',
-      !props.mine && needle
-        ? {
-            body: { limit: 100, q: needle },
-            method: 'POST',
-            signal: currentController.signal,
-          }
-        : { signal: currentController.signal },
+    const response = await requestContacts(
+      needle,
+      creationOrigin.value,
+      currentController.signal,
     );
-    if (listController !== currentController) return;
+    if (
+      listController !== currentController ||
+      currentController.signal.aborted
+    )
+      return;
+    creationOriginEnabled.value = response.data.creationOriginEnabled === true;
+    if (!creationOriginEnabled.value && creationOrigin.value) {
+      creationOrigin.value = '';
+      return;
+    }
     contacts.value = response.data.items;
     totalCount.value = response.data.totalCount;
     nextCursor.value = response.data.nextCursor;
     hasLoadedContacts.value = true;
     portfolioUnavailable.value = false;
     error.value = '';
-    const id = props.selectedId || selected.value?.id || contacts.value[0]?.id;
+    const id =
+      props.selectedId ||
+      contacts.value.find((contact) => contact.id === selected.value?.id)?.id ||
+      contacts.value[0]?.id;
     if (id) await loadContact(id, silent);
     else detail.value = null;
   } catch (cause) {
+    if (listController === currentController && resetUnavailableOrigin(cause))
+      return;
     if (
       props.mine &&
       listController === currentController &&
@@ -218,32 +274,44 @@ async function loadContacts(silent = false) {
 }
 
 async function loadMoreContacts() {
-  if (!nextCursor.value || loadingMore.value) return;
+  if (
+    !nextCursor.value ||
+    loadingMore.value ||
+    loading.value ||
+    refreshing.value
+  )
+    return;
   loadingMore.value = true;
   const needle = query.value.trim();
+  const origin = creationOrigin.value;
   const cursor = nextCursor.value;
   const controller = new AbortController();
   appendController = controller;
   try {
-    const response = await request(
-      props.mine
-        ? `/api/v1/me/clients?limit=100&cursor=${encodeURIComponent(cursor)}${needle ? `&q=${encodeURIComponent(needle)}` : ''}`
-        : needle
-          ? '/api/v1/contacts/search'
-          : `/api/v1/contacts?limit=100&cursor=${encodeURIComponent(cursor)}`,
-      !props.mine && needle
-        ? {
-            body: { cursor, limit: 100, q: needle },
-            method: 'POST',
-            signal: controller.signal,
-          }
-        : { signal: controller.signal },
+    const response = await requestContacts(
+      needle,
+      origin,
+      controller.signal,
+      cursor,
     );
-    if (appendController !== controller || query.value.trim() !== needle)
+    if (
+      appendController !== controller ||
+      controller.signal.aborted ||
+      query.value.trim() !== needle ||
+      creationOrigin.value !== origin
+    )
       return;
+    creationOriginEnabled.value = response.data.creationOriginEnabled === true;
+    if (!creationOriginEnabled.value && creationOrigin.value) {
+      creationOrigin.value = '';
+      return;
+    }
+    totalCount.value = response.data.totalCount;
     contacts.value = [...contacts.value, ...response.data.items];
     nextCursor.value = response.data.nextCursor;
   } catch (cause) {
+    if (appendController === controller && resetUnavailableOrigin(cause))
+      return;
     if (appendController === controller && cause?.name !== 'AbortError')
       error.value = 'Não foi possível carregar mais clientes.';
   } finally {
@@ -268,7 +336,11 @@ async function loadContact(id, silent = false) {
         signal: currentController.signal,
       },
     );
-    if (detailController !== currentController) return;
+    if (
+      detailController !== currentController ||
+      currentController.signal.aborted
+    )
+      return;
     detail.value = response.data;
     error.value = '';
   } catch (cause) {
@@ -611,8 +683,11 @@ watch(
   },
   { flush: 'sync' },
 );
-watch(query, () => {
+watch([query, creationOrigin], () => {
   listController?.abort();
+  appendController?.abort();
+  loadingMore.value = false;
+  nextCursor.value = null;
   if (searchTimer) globalThis.clearTimeout(searchTimer);
   searchTimer = globalThis.setTimeout(() => {
     searchTimer = 0;
@@ -692,8 +767,24 @@ onBeforeUnmount(() => {
           </button>
         </div>
       </div>
-      <p class="filter-summary">
-        {{ filtered.length }} exibidos · {{ totalCount }} contatos
+      <div v-if="creationOriginEnabled" class="search-control origin-control">
+        <label for="client-origin">Origem do cadastro</label>
+        <select id="client-origin" v-model="creationOrigin">
+          <option value="">Todas as origens</option>
+          <option value="manual">Manual</option>
+          <option value="inbound">Contato recebido</option>
+        </select>
+      </div>
+      <p
+        class="filter-summary"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        <template v-if="loading || refreshing">Carregando contatos…</template>
+        <template v-else
+          >{{ filtered.length }} exibidos · {{ totalCount }} contatos</template
+        >
       </p>
     </div>
 
@@ -747,6 +838,9 @@ onBeforeUnmount(() => {
               <tr>
                 <th scope="col">Contato</th>
                 <th scope="col">Telefone e canais</th>
+                <th v-if="creationOriginEnabled" scope="col">
+                  Origem do cadastro
+                </th>
                 <th scope="col">Situação</th>
                 <th scope="col">Última atividade</th>
               </tr>
@@ -790,6 +884,9 @@ onBeforeUnmount(() => {
                     (contact.phone ? '· sem canal' : 'Sem canal')
                   }}
                 </td>
+                <td v-if="creationOriginEnabled">
+                  {{ creationOriginLabel(contact.creationOrigin) }}
+                </td>
                 <td>{{ contact.provisional ? 'Provisório' : 'Canônico' }}</td>
                 <td>{{ dateTimeBR(contact.latestActivityAt) }}</td>
               </tr>
@@ -798,7 +895,7 @@ onBeforeUnmount(() => {
         </div>
         <div v-else class="empty-list">
           <h3>Nenhum contato encontrado</h3>
-          <p>Revise a busca informada.</p>
+          <p>Revise a busca e os filtros informados.</p>
         </div>
         <button
           v-if="nextCursor"
@@ -888,6 +985,10 @@ onBeforeUnmount(() => {
             suas próprias permissões.
           </p>
           <dl class="client-facts client-facts--single">
+            <div v-if="creationOriginEnabled">
+              <dt>Origem do cadastro</dt>
+              <dd>{{ creationOriginLabel(selected.creationOrigin) }}</dd>
+            </div>
             <div>
               <dt>Cadastrado em</dt>
               <dd>{{ dateTimeBR(selected.createdAt) }}</dd>
@@ -999,6 +1100,10 @@ onBeforeUnmount(() => {
 
 .client-facts--single {
   grid-template-columns: minmax(0, 1fr);
+}
+
+.origin-control {
+  flex: 0 1 15rem;
 }
 
 .contact-phone {

@@ -143,6 +143,10 @@
   revisão 2 decidida na ADR 057 / OLIST-PLAN-02. OLIST-01–50, seis fases,
   T01–T26: habilitação, cadastros, subtotais, cancelamento CRM e rótulos.
   Validações técnicas, implementação e piloto continuam pendentes.
+## Decisão de 08/12/2026
+
+- [084 — Origem do cadastro dos clientes](084-origem-do-cadastro-dos-clientes.md),
+  aprovada pelo proprietário e registrada na ADR 109 / CLI-ORI-T01.
 
 ## Decisão de 03/11/2026
 

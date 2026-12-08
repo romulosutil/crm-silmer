@@ -359,9 +359,9 @@ export class PostgresN8nIntegrationRepository {
         const identityId = runtime.idFactory('identity');
         await client.query(
           `INSERT INTO crm.contacts
-             (id, provisional, version, created_at, updated_at, wallet_created)
-           VALUES ($1, true, 1, $2, $2, $3)`,
-          [contactId, now, Boolean(personal)],
+             (id, provisional, version, created_at, updated_at, wallet_created, creation_origin)
+           VALUES ($1, true, 1, $2, $2, $3, $4)`,
+          [contactId, now, Boolean(personal), external ? 'manual' : 'inbound'],
         );
         const identityEnvelope = encryptJson(
           {

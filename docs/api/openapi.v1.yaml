@@ -25,6 +25,9 @@ paths:
       description: WAP-E03. Escopo ativo antes de busca, cursor e contagem. Cursor assinado por leitor, modo e versão da carteira. Default off e allowlist SELLER_CLIENTS_SELLER_IDS; no-store. Telefone não é aceito na URL; busca pelo POST /contacts/search protegido.
       security: [{ sessionCookie: [] }]
       parameters:
+        - name: creationOrigin
+          in: query
+          schema: { type: string, enum: [manual, inbound] }
         - { name: q, in: query, schema: { type: string, maxLength: 120 } }
         - { name: cursor, in: query, schema: { type: string, maxLength: 1024 } }
         - {
@@ -41,6 +44,7 @@ paths:
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { description: Sessão ausente ou revogada }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: CONTACT_ORIGIN_NOT_RELEASED — filtro indisponível antes da revisão }
         '429': { description: Limite vigente de 60 requisições por minuto }
         '503':
           description: >-
@@ -2259,6 +2263,10 @@ paths:
             description: Busca textual por nome. Telefones devem ser enviados em POST /contacts/search para não entrarem em URLs e logs.,
             schema: { type: string, minLength: 1, maxLength: 120 },
           }
+        - name: creationOrigin
+          in: query
+          description: CLI-ORI-03. Disponível após revisão do retroativo.
+          schema: { type: string, enum: [manual, inbound] }
         - { name: cursor, in: query, schema: { type: string, maxLength: 1024 } }
         - {
             name: limit,
@@ -2273,9 +2281,10 @@ paths:
               schema: { $ref: '#/components/schemas/ContactPage' }
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: CONTACT_ORIGIN_NOT_RELEASED — filtro indisponível antes da revisão }
     post:
       operationId: createManualContact
-      summary: Cadastra cliente com telefone obrigatório sem vincular identidade de canal não verificada
+      summary: Cadastra cliente com telefone opcional sem vincular identidade de canal não verificada
       description: Ação contact.create. A mesma chave de idempotência retorna o contato original.
       security: [{ sessionCookie: [], csrfHeader: [], idempotencyKey: [] }]
       parameters:
@@ -2317,6 +2326,7 @@ paths:
               required: [q]
               properties:
                 q: { type: string, minLength: 1, maxLength: 120 }
+                creationOrigin: { type: string, enum: [manual, inbound] }
                 cursor: { type: string, maxLength: 1024 }
                 limit: { type: integer, minimum: 1, maximum: 100, default: 50 }
       responses:
@@ -2327,6 +2337,7 @@ paths:
               schema: { $ref: '#/components/schemas/ContactPage' }
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: CONTACT_ORIGIN_NOT_RELEASED — filtro indisponível antes da revisão }
         '429': { description: Limite temporário de buscas privadas excedido }
   /contacts/{contactId}:
     get:
@@ -6609,6 +6620,7 @@ components:
       required:
         [
           id,
+          creationOrigin,
           label,
           provisional,
           version,
@@ -6632,6 +6644,11 @@ components:
             id: { type: string, format: uuid }
             version: { type: integer, minimum: 1 }
             status: { type: string, const: active }
+        creationOrigin:
+          type: [string, 'null']
+          enum: [manual, inbound, null]
+          readOnly: true
+          description: Origem imutável do cadastro; nulo somente no retroativo. Independe do canal atual e da carteira.
         id: { type: string }
         label: { type: string }
         phone:
@@ -7089,8 +7106,9 @@ components:
     ContactPage:
       type: object
       additionalProperties: false
-      required: [items, nextCursor, totalCount]
+      required: [items, nextCursor, totalCount, creationOriginEnabled]
       properties:
+        creationOriginEnabled: { type: boolean }
         items:
           type: array
           items: { $ref: '#/components/schemas/ContactView' }
@@ -7165,19 +7183,21 @@ components:
         contact:
           type: object
           additionalProperties: false
-          required: [id, label, displayName, phone, email, version]
+          required: [id, label, displayName, phone, email, version, creationOrigin]
           properties:
+            creationOrigin: { type: string, const: manual, readOnly: true }
             id: { type: string }
             label: { type: string }
             displayName: { type: string }
-            phone: { type: string }
+            phone: { type: [string, 'null'] }
             email: { type: [string, 'null'] }
             version: { type: integer, minimum: 1 }
     ContactDetail:
       type: object
       additionalProperties: false
-      required: [contact, identities, conversations, deals, activeDealCount]
+      required: [contact, identities, conversations, deals, activeDealCount, creationOriginEnabled]
       properties:
+        creationOriginEnabled: { type: boolean }
         contact: { $ref: '#/components/schemas/ContactView' }
         identities:
           type: array

@@ -1068,6 +1068,16 @@ consulta e a correção do legado permanecem disponíveis. A busca por telefone
 usa números normalizados das identidades confirmadas e do cadastro manual;
 duplicatas são apresentadas para escolha humana sem união automática.
 
+Origem do cadastro (ADR 109 / CLI-ORI-01–08): `creation_origin` guarda
+`manual` ou `inbound`, preenchido pelo caminho de criação e imutável após
+classificação. A migration 0098 permite nulo temporário para o retroativo.
+API expõe `creationOrigin` e `creationOriginEnabled`; o filtro entra no cursor
+assinado e no SQL de página/contagem. O gate em `contact_origin_rollout` nasce
+desabilitado e oculta a UI/rejeita filtros até concluir revisão integral.
+Histórico de criação e transferências comprova origem; canal atual não basta.
+Aplicação auditada, retomada, liberação e rollback estão no
+[runbook](docs/runbooks/contact-creation-origin.md). Origem de Pedido não muda.
+
 Cadastro completo do cliente (ADR 047, CP-25..28): a migration
 `0044_contact_registration.expand.sql` adiciona `registration_envelope`
 (AES-256-GCM, AAD `crm.contacts.registration.v1`) e

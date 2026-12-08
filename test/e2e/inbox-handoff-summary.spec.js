@@ -227,6 +227,11 @@ test('offers a contextual draft above the composer and sends only after human ed
   const suggestion =
     'Vou conferir o valor e o prazo para 30 camisetas e te retorno por aqui.';
   await expect(balloon).toContainText(suggestion);
+  await expect(balloon.getByRole('heading')).toHaveCSS('font-size', '12px');
+  await expect(balloon.getByText(suggestion, { exact: true })).toHaveCSS(
+    'font-size',
+    '12px',
+  );
   expect((await balloon.boundingBox())?.y).toBeLessThan(
     (await field.boundingBox())?.y ?? 0,
   );
@@ -237,7 +242,7 @@ test('offers a contextual draft above the composer and sends only after human ed
         .analyze()
     ).violations,
   ).toEqual([]);
-  const use = balloon.getByRole('button', { name: 'Usar no campo' });
+  const use = balloon.getByRole('button', { name: /^Editar no campo/u });
   await use.focus();
   await page.keyboard.press('Enter');
   await expect(field).toHaveValue(suggestion);
@@ -250,6 +255,37 @@ test('offers a contextual draft above the composer and sends only after human ed
   await expect
     .poll(() => sentReplies)
     .toEqual(['Já conferi. Posso te enviar o orçamento das camisetas?']);
+});
+
+test('sends only the suggestion on explicit activation and preserves the draft', async ({
+  page,
+}) => {
+  const { sentReplies } = await setup(page, {
+    status: 'accepted',
+    replyMessages: [
+      {
+        id: 'lead-time',
+        direction: 'inbound',
+        authorKind: 'contact',
+        type: 'text',
+        preview: 'Qual é o prazo?',
+      },
+    ],
+  });
+  await page.goto('/inbox/conversation-1');
+  const suggestion = page.getByRole('region', { name: 'Sugestão do agente' });
+  const draft = page.getByRole('textbox', { name: 'Responder', exact: true });
+  await draft.fill('Meu rascunho');
+  expect(sentReplies).toEqual([]);
+  await suggestion
+    .getByRole('button', { name: 'Enviar sugestão' })
+    .press('Enter');
+  await expect
+    .poll(() => sentReplies)
+    .toEqual(['Vou conferir o prazo e te retorno por aqui.']);
+  await expect(suggestion).toBeHidden();
+  await expect(draft).toHaveValue('Meu rascunho');
+  await expect(draft).toBeFocused();
 });
 
 test('preserves a draft on dismissal and resets the suggestion for a new question', async ({
@@ -282,7 +318,7 @@ test('preserves a draft on dismissal and resets the suggestion for a new questio
     ).violations,
   ).toEqual([]);
   await field.fill('Meu rascunho');
-  await balloon.getByRole('button', { name: 'Dispensar' }).click();
+  await balloon.getByRole('button', { name: 'Descartar sugestão' }).click();
   await expect(balloon).toBeHidden();
   await expect(field).toHaveValue('Meu rascunho');
   await expect(field).toBeFocused();
@@ -297,7 +333,7 @@ test('preserves a draft on dismissal and resets the suggestion for a new questio
   await page.getByRole('button', { name: /Cliente sintético 1/u }).click();
   await expect(balloon).toContainText('o prazo');
   await balloon
-    .getByRole('button', { name: 'Acrescentar ao rascunho' })
+    .getByRole('button', { name: /^Acrescentar ao rascunho/u })
     .click();
   await expect(field).toHaveValue(
     'Meu rascunho\n\nVou conferir o prazo e te retorno por aqui.',

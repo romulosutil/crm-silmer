@@ -3,7 +3,7 @@
 ## Cotação na conversa vinculada ao pedido — T139
 
 [ADR 054](../adr/054-cotacao-na-conversa-vinculada-ao-pedido.md), MEVQ-01–08.
-O responsável humano ou administrador abre **Cotar frete** na conversa e
+O responsável humano ou administrador abre **Cotar frete** no menu **+** da conversa e
 escolhe explicitamente o Assunto com Pedido. Um CEP na mensagem oferece
 atalho para preencher o destino. Informar CEP de origem, peso total, medidas
 e seguro da embalagem; consultar e escolher o serviço para vincular a

@@ -191,12 +191,16 @@ async function openBilling(page) {
   const reply = page.getByRole('textbox', { name: 'Responder', exact: true });
   await reply.fill('Rascunho preservado');
   const trigger = page.getByRole('button', {
+    name: 'Mais opções de mensagem',
+    exact: true,
+  });
+  await trigger.press('Enter');
+  const billing = page.getByRole('button', {
     name: 'Cobranças e recebimentos',
     exact: true,
   });
-  await expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
-  await trigger.focus();
-  await page.keyboard.press('Enter');
+  await expect(billing).toHaveAttribute('aria-haspopup', 'dialog');
+  await billing.press('Enter');
   const dialog = billingDialog(page);
   await expect(dialog).toBeVisible();
   await expect(
@@ -538,6 +542,9 @@ test('LPC-09 Inbox: another seller reads a locked panel and opens the order', as
   });
   await page.goto('/inbox/shipping-conversation-1');
   await page
+    .getByRole('button', { name: 'Mais opções de mensagem', exact: true })
+    .click();
+  await page
     .getByRole('button', { name: 'Cobranças e recebimentos', exact: true })
     .click();
   const dialog = billingDialog(page);
@@ -619,6 +626,9 @@ for (const theme of /** @type {const} */ (['light', 'dark'])) {
     await page.setViewportSize({ width: 390, height: 844 });
     await setup(page, { theme });
     await page.goto('/inbox/shipping-conversation-1');
+    await page
+      .getByRole('button', { name: 'Mais opções de mensagem', exact: true })
+      .click();
     const trigger = page.getByRole('button', {
       name: 'Cobranças e recebimentos',
       exact: true,

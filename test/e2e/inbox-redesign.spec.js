@@ -581,214 +581,82 @@ test.describe('INBOX-RD-05: compositor', () => {
   test.use({ viewport: { width: 1366, height: 768 } });
   const COMPOSER = '.inbox-composer';
 
-  test('two rows: the field on top, media and order groups 8 px apart, one primary last', async ({
+  test('the text sits between the plus and action icons, with order tools in the menu', async ({
     page,
   }) => {
     await mockConversationShipping(page);
     await page.goto('/inbox/shipping-conversation-1');
     const composer = page.locator(COMPOSER);
-    const media = composer.getByRole('group', { name: 'Mídia', exact: true });
-    const order = composer.getByRole('group', { name: 'Pedido', exact: true });
-    await expect(media).toBeVisible();
-    await expect(order).toBeVisible();
-    /** @param {import('@playwright/test').Locator} group */
-    const labels = (group) =>
-      group
-        .getByRole('button')
-        .evaluateAll((nodes) =>
-          nodes.map((node) => node.getAttribute('aria-label')),
-        );
-    expect(await labels(media)).toEqual(['Anexar arquivo', 'Gravar áudio']);
-    expect(await labels(order)).toEqual([
-      'Cobranças e recebimentos',
-      'Cotar frete',
-    ]);
-    // Focus order is the visual order: media, order, then the primary.
-    const names = [
-      'Anexar arquivo',
-      'Gravar áudio',
-      'Cobranças e recebimentos',
-      'Cotar frete',
-      'Enviar resposta',
-    ];
-    const boxes = await edges(page, names);
-    for (let index = 1; index < boxes.length; index += 1)
-      expect(boxes[index].left).toBeGreaterThan(boxes[index - 1].right);
-    // 8 px between buttons inside a group.
-    expect(Math.round(boxes[1].left - boxes[0].right)).toBe(8);
-    expect(Math.round(boxes[3].left - boxes[2].right)).toBe(8);
-    // The rule between the groups has 8 px on each side.
-    const divider = await composer
-      .locator('.composer-divider')
-      .evaluate((node) => {
-        const box = node.getBoundingClientRect();
-        return { left: box.left, right: box.right };
-      });
-    expect(Math.round(divider.left - boxes[1].right)).toBe(8);
-    expect(Math.round(boxes[2].left - divider.right)).toBe(8);
-    // Tabbing from the field walks the same order.
-    await page.locator('#reply').fill('Resposta sintética');
-    await page.locator('#reply').focus();
-    for (const name of names) {
-      await page.keyboard.press('Tab');
-      await expect(
-        page.getByRole('button', { name, exact: true }),
-      ).toBeFocused();
-    }
-    // The field sits above the tool row; only "Enviar resposta" is primary.
-    const rows = await page.evaluate(() => {
-      const field = globalThis.document
-        .querySelector('#reply')
-        ?.getBoundingClientRect();
-      const bar = globalThis.document
-        .querySelector('.media-composer__toolbar')
-        ?.getBoundingClientRect();
-      return { field: field?.bottom ?? 0, bar: bar?.top ?? 0 };
+    const plus = page.getByRole('button', {
+      name: 'Mais opções de mensagem',
+      exact: true,
     });
-    expect(rows.field).toBeLessThanOrEqual(rows.bar);
-    await expect(composer.locator('button.primary')).toHaveCount(1);
+    const field = page.getByRole('textbox', { name: 'Responder', exact: true });
+    const mic = composer.getByRole('button', {
+      name: 'Gravar áudio',
+      exact: true,
+    });
+    const send = composer.getByRole('button', {
+      name: 'Enviar resposta',
+      exact: true,
+    });
+    const actions = composer.getByRole('group', {
+      name: 'Mais opções de mensagem',
+    });
+    await expect(actions).toBeHidden();
+    await field.fill('Resposta sintética');
+    const [plusBox, fieldBox, micBox, sendBox] = await Promise.all(
+      [plus, field, mic, send].map((item) => item.boundingBox()),
+    );
+    if (!plusBox || !fieldBox || !micBox || !sendBox)
+      throw new Error('The reply and its three controls must be visible');
+    expect(plusBox.x + plusBox.width).toBeLessThanOrEqual(fieldBox.x);
+    expect(fieldBox.x + fieldBox.width).toBeLessThanOrEqual(micBox.x);
+    expect(micBox.x + micBox.width).toBeLessThanOrEqual(sendBox.x);
+    for (const box of [plusBox, micBox, sendBox]) {
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(Math.abs(box.y - fieldBox.y)).toBeLessThanOrEqual(1);
+    }
+    await expect(send).not.toContainText(/\S/u);
     await expect(composer.locator('button.primary')).toHaveAccessibleName(
       'Enviar resposta',
     );
-    // Every tool is a quiet button, 44 px at least.
-    for (const button of await composer
-      .locator('.composer-group button')
-      .all()) {
-      await expect(button).toHaveClass(/quiet/u);
-      const box = await button.boundingBox();
-      expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
-      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
-    }
-  });
-
-  test('a group with no visible tool is not drawn, nor is its divider', async ({
-    page,
-  }) => {
-    // CONV-ACL-01: an own closed conversation remains readable, while its
-    // composer cannot send or offer order tools.
-    const { conversations } = await mockConversationShipping(page);
-    for (const conversation of conversations) conversation.state = 'encerrada';
-    await page.goto('/inbox/shipping-conversation-1');
-    const composer = page.locator(COMPOSER);
-    await expect(
-      composer.getByRole('group', { name: 'Mídia', exact: true }),
-    ).toBeVisible();
-    await expect(
-      composer.getByRole('group', { name: 'Pedido', exact: true }),
-    ).toHaveCount(0);
-    await expect(composer.locator('.composer-divider')).toHaveCount(0);
-  });
-
-  test('the field has the Field anatomy and the outer box is gone', async ({
-    page,
-  }) => {
-    await mockConversationShipping(page);
-    await page.goto('/inbox/shipping-conversation-1');
-    const field = page.locator('#reply');
-    await expect(field).toBeVisible();
-    const tokens = await page.evaluate(() => {
-      const probe = globalThis.document.createElement('div');
-      probe.style.cssText =
-        'border:1px solid var(--color-border-strong);background:var(--color-surface);border-radius:var(--radius-md);';
-      globalThis.document.body.append(probe);
-      const style = globalThis.getComputedStyle(probe);
-      const resolved = {
-        border: style.borderTopColor,
-        fill: style.backgroundColor,
-        radius: style.borderTopLeftRadius,
-      };
-      probe.remove();
-      const own = globalThis.getComputedStyle(
-        /** @type {Element} */ (globalThis.document.querySelector('#reply')),
-      );
-      const recorder = globalThis.getComputedStyle(
-        /** @type {Element} */ (
-          globalThis.document.querySelector('.inbox-composer .audio-recorder')
-        ),
-      );
-      return {
-        resolved,
-        own: {
-          border: own.borderTopColor,
-          width: own.borderTopWidth,
-          fill: own.backgroundColor,
-          radius: own.borderTopLeftRadius,
-          size: own.fontSize,
-          weight: own.fontWeight,
-        },
-        outer: {
-          width: recorder.borderTopWidth,
-          fill: recorder.backgroundColor,
-        },
-      };
-    });
-    expect(tokens.own.border).toBe(tokens.resolved.border);
-    expect(tokens.own.width).toBe('1px');
-    expect(tokens.own.fill).toBe(tokens.resolved.fill);
-    expect(tokens.own.radius).toBe(tokens.resolved.radius);
-    expect(tokens.own.size).toBe('14px');
-    expect(tokens.own.weight).toBe('400');
-    // No box around the whole composer.
-    expect(tokens.outer.width).toBe('0px');
-    expect(tokens.outer.fill).toBe('rgba(0, 0, 0, 0)');
-    // Focus swaps the border for the focus color and adds the halo.
-    await field.focus();
-    const focused = await field.evaluate((node) => {
-      const style = globalThis.getComputedStyle(node);
-      return { shadow: style.boxShadow, border: style.borderTopColor };
-    });
-    expect(focused.shadow).not.toBe('none');
-    expect(focused.border).not.toBe(tokens.resolved.border);
-    // The label stays for the screen reader; the placeholder is unchanged.
-    await expect(page.getByLabel('Responder', { exact: true })).toBeVisible();
-    await expect(field).toHaveAttribute('placeholder', 'Escreva uma mensagem…');
-  });
-
-  test('words appear beside the icons only where the composer is 40rem wide', async ({
-    page,
-  }) => {
-    await mockConversationShipping(page);
-    await page.goto('/inbox/shipping-conversation-1');
-    const composer = page.locator(COMPOSER);
-    await expect(composer).toBeVisible();
-    /** @param {string} width */
-    const labelWidths = async (width) =>
-      composer.evaluate((node, value) => {
-        const box = /** @type {HTMLElement} */ (node);
-        // The padding centers the reading column; the content is the width.
-        box.style.inlineSize = value;
-        box.style.paddingInline = '0';
-        return [...node.querySelectorAll('.composer-label')].map((label) =>
-          Math.round(label.getBoundingClientRect().width),
-        );
-      }, width);
-    // 48rem box, 16 px of padding on each side: 736 px of content, wide.
-    const wide = await labelWidths('48rem');
-    expect(wide).toHaveLength(3);
-    for (const width of wide) expect(width).toBeGreaterThan(20);
-    await expect(
-      composer.getByRole('button', { name: 'Enviar resposta' }),
-    ).toContainText('Enviar resposta');
-    // Attach and record never carry words.
-    await expect(
-      composer.getByRole('group', { name: 'Mídia', exact: true }),
-    ).not.toContainText(/\S/u);
-    // 36rem box: narrow, icons only, the names stay on aria-label and title.
-    const narrow = await labelWidths('36rem');
-    for (const width of narrow) expect(width).toBeLessThanOrEqual(1);
-    for (const name of [
+    await plus.press('Enter');
+    await expect(plus).toHaveAttribute('aria-expanded', 'true');
+    const [attach, billing, freight] = [
+      'Anexar arquivo',
       'Cobranças e recebimentos',
       'Cotar frete',
-      'Enviar resposta',
-    ]) {
-      const button = composer.getByRole('button', { name, exact: true });
-      await expect(button).toHaveAttribute(
-        'title',
-        new RegExp(`^${name}`, 'u'),
-      );
-      const box = await button.boundingBox();
-      expect(box?.width ?? 0).toBeLessThan(60);
+    ].map((name) => actions.getByRole('button', { name, exact: true }));
+    await expect(attach).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(billing).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(freight).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(actions).toBeHidden();
+    await expect(plus).toBeFocused();
+    for (const target of [field, mic, send]) {
+      await page.keyboard.press('Tab');
+      await expect(target).toBeFocused();
     }
+  });
+
+  test('the textbox shares the composer surface and focus outline', async ({
+    page,
+  }) => {
+    await mockConversationShipping(page);
+    await page.goto('/inbox/shipping-conversation-1');
+    const field = page.getByRole('textbox', { name: 'Responder', exact: true });
+    const bar = page.locator('.media-composer__toolbar');
+    await expect(field).toHaveCSS('border-top-width', '0px');
+    await expect(field).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(field).toHaveCSS('font-size', '14px');
+    await expect(bar).toHaveCSS('border-top-width', '1px');
+    await field.focus();
+    await expect(bar).toHaveCSS('outline-style', 'solid');
+    await expect(field).toHaveAttribute('placeholder', 'Escreva uma mensagem…');
   });
 
   test('unavailable: aria-disabled with the reason visible, focusable and inert', async ({
@@ -809,7 +677,11 @@ test.describe('INBOX-RD-05: compositor', () => {
     await expect(field).toHaveAccessibleDescription(reason);
     let chooser = false;
     page.on('filechooser', () => (chooser = true));
-    for (const name of ['Anexar arquivo', 'Gravar áudio', 'Enviar resposta']) {
+    for (const name of [
+      'Mais opções de mensagem',
+      'Gravar áudio',
+      'Enviar resposta',
+    ]) {
       const button = composer.getByRole('button', { name, exact: true });
       await expect(button).toHaveAttribute('aria-disabled', 'true');
       // Not the native attribute: the control keeps the keyboard.
@@ -894,8 +766,7 @@ test.describe('INBOX-RD-05: compositor', () => {
       // The rest is unavailable while recording, with the native attribute.
       for (const name of [
         'Gravar áudio',
-        'Cobranças e recebimentos',
-        'Cotar frete',
+        'Mais opções de mensagem',
         'Enviar resposta',
       ])
         await expect(
@@ -908,7 +779,7 @@ test.describe('INBOX-RD-05: compositor', () => {
             globalThis.document.querySelector(selector)
           ).getBoundingClientRect();
         return {
-          field: rect('#reply').bottom,
+          field: rect('#reply').top,
           status: rect('.composer-status').top,
           bar: rect('.media-composer__toolbar'),
           view: globalThis.innerHeight,
@@ -916,7 +787,7 @@ test.describe('INBOX-RD-05: compositor', () => {
           thread: rect('.thread'),
         };
       });
-      expect(layout.status).toBeGreaterThanOrEqual(layout.field);
+      expect(layout.field).toBeGreaterThanOrEqual(layout.status);
       expect(layout.bar.top).toBeGreaterThanOrEqual(layout.status);
       expect(layout.bar.bottom).toBeLessThanOrEqual(layout.view);
       expect(layout.thread.bottom).toBeLessThanOrEqual(layout.composer.top + 1);
@@ -995,8 +866,12 @@ test.describe('INBOX-RD-05: compositor', () => {
     expect(layout.bar).toBeLessThanOrEqual(layout.view);
     expect(layout.font).toBe('16px');
     expect(layout.fits).toBe(true);
-    const boxes = await edges(page, ['Anexar arquivo', 'Gravar áudio']);
-    expect(Math.round(boxes[1].left - boxes[0].right)).toBe(8);
+    const boxes = await edges(page, [
+      'Mais opções de mensagem',
+      'Gravar áudio',
+      'Enviar resposta',
+    ]);
+    expect(Math.round(boxes[2].left - boxes[1].right)).toBe(8);
     for (const box of boxes) expect(box.width).toBeGreaterThanOrEqual(44);
     await context.close();
   });
@@ -1326,12 +1201,13 @@ test.describe('INBOX-RD-04: ferramentas do compositor ao toque', () => {
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
   }
 
-  test('one tap on Anexar opens the file picker and the bar stays', async ({
+  test('Anexar opens the file picker from the plus menu on touch', async ({
     page,
   }) => {
     await mockConversationShipping(page);
     await page.goto('/inbox/shipping-conversation-1');
     await expect(page.locator('.mobile-nav')).toBeVisible();
+    await tap(page, 'Mais opções de mensagem');
     const chooser = page.waitForEvent('filechooser');
     await tap(page, 'Anexar arquivo');
     await chooser;

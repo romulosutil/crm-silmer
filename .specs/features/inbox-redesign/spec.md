@@ -132,17 +132,15 @@ sintético; leitura do nome acessível de cada item.
 Verificação: inspeção dos selos por estado; medida dos alvos com ponteiro
 fino e com `pointer: coarse`.
 
-### INBOX-RD-05 — Compositor em duas linhas
+### INBOX-RD-05 — Compositor compacto
 
-1. O campo de resposta SHALL usar a anatomia do `Field` da §20: borda
-   `--color-border-strong`, fundo `--color-surface`, raio `--radius-md`,
-   foco com halo e erro na borda.
-2. As ferramentas SHALL ficar numa segunda linha, em dois grupos separados
-   por divisor, nesta ordem: mídia (Anexar arquivo, Gravar áudio) e pedido
-   (Cobranças e pagamentos, Cotar frete), com 8 px entre botões; "Enviar
-   resposta" à direita, como única primária.
-3. Com 40rem ou mais de largura, as ferramentas do pedido e o envio SHALL
-   mostrar ícone e texto; abaixo disso, só ícone, com `aria-label` e `title`.
+1. O campo de resposta SHALL compartilhar uma superfície arredondada com
+   os controles. Ao focar o campo, o contorno dessa superfície indica o foco.
+2. O botão `+` SHALL abrir as opções de anexar arquivo, acessar Cobranças e
+   recebimentos e cotar frete. O campo fica entre o `+` e os ícones de gravar
+   áudio e enviar. `Enviar resposta` permanece a única ação primária.
+3. Os ícones SHALL ter nome acessível e dica. As opções do menu mostram
+   ícone e texto. Esc fecha o menu e devolve o foco ao `+`.
 4. Ação indisponível SHALL usar `aria-disabled="true"`, continuar focável e
    ter o motivo visível e como descrição acessível ("Somente o vendedor
    responsável pode responder.").

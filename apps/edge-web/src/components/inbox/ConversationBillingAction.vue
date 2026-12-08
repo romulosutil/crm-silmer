@@ -51,6 +51,7 @@ import BillingTermsPicker from '../order/billing/BillingTermsPicker.vue';
  * link actions are sent (`issue_link`, `send_link`).
  */
 const props = defineProps({
+  returnFocus: { type: HTMLElement, default: null },
   conversationId: { type: String, required: true },
   conversationVersion: { type: Number, required: true },
   /** Contact name, e.g. "Escola Aurora". */
@@ -711,7 +712,9 @@ async function open(event) {
   switching.value = false;
   status.value = null;
   problem.value = '';
-  dlg.value?.open(/** @type {HTMLElement} */ (event.currentTarget));
+  dlg.value?.open(
+    props.returnFocus ?? /** @type {HTMLElement} */ (event.currentTarget),
+  );
   await nextTick();
   focusInDialog(dlg.value?.element);
   await loadCandidates();

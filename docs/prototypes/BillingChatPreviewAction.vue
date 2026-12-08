@@ -10,10 +10,11 @@ import {
 import { openDialog } from '../../apps/edge-web/src/lib/ui.js';
 import AppIcon from '../../apps/edge-web/src/components/AppIcon.vue';
 
-defineProps({
+const props = defineProps({
   disabled: { type: Boolean, default: false },
   presentation: { type: String, default: 'icon' },
   label: { type: String, default: 'Gerar e enviar cobrança' },
+  returnFocus: { type: HTMLElement, default: null },
 });
 const emit = defineEmits(['sent']);
 const dialog = ref(null);
@@ -167,7 +168,7 @@ async function open(trigger) {
   step.value = 'choose';
   error.value = '';
   notice.value = '';
-  openDialog(dialog.value, trigger);
+  openDialog(dialog.value, props.returnFocus ?? trigger);
 }
 async function navigate(next) {
   step.value = next;
@@ -229,7 +230,11 @@ onBeforeUnmount(() => clearInterval(timer));
       type="button"
       :title="label"
       :aria-label="label"
-      :class="presentation === 'text' ? 'primary' : undefined"
+      aria-haspopup="dialog"
+      :class="{
+        primary: presentation === 'text',
+        quiet: presentation === 'menu',
+      }"
       :disabled="disabled"
       @click="open($event.currentTarget)"
     >
@@ -246,7 +251,7 @@ onBeforeUnmount(() => clearInterval(timer));
         <rect x="2" y="5" width="20" height="14" rx="2" />
         <path d="M2 10h20M6 15h3" />
       </svg>
-      <span :class="presentation === 'text' ? undefined : 'sr-only'">{{
+      <span :class="presentation === 'icon' ? 'sr-only' : undefined">{{
         label
       }}</span>
     </button>

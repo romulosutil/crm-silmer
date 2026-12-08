@@ -451,7 +451,7 @@ test('T18/MED-25: remove and reselect by keyboard restores focus and clears the 
   await remove.focus();
   await page.keyboard.press('Enter');
   await expect(
-    page.getByRole('button', { name: 'Anexar arquivo', exact: true }),
+    page.getByRole('button', { name: 'Mais opções de mensagem', exact: true }),
   ).toBeFocused();
   await expect(page.getByRole('img', { name: 'Prévia do anexo' })).toHaveCount(
     0,
@@ -715,7 +715,7 @@ test('T25/MED-25/31: attachment picker is styled, keyboard operable and sized fo
   await setup(page);
   await page.setViewportSize({ width: 360, height: 800 });
   const attach = page.getByRole('button', {
-    name: 'Anexar arquivo',
+    name: 'Mais opções de mensagem',
     exact: true,
   });
   await expect(attach).toBeVisible();
@@ -723,7 +723,10 @@ test('T25/MED-25/31: attachment picker is styled, keyboard operable and sized fo
   const box = await attach.boundingBox();
   expect(box?.width).toBeGreaterThanOrEqual(44);
   expect(box?.height).toBeGreaterThanOrEqual(44);
-  await attach.focus();
+  await attach.press('Enter');
+  await expect(
+    page.getByRole('button', { name: 'Anexar arquivo' }),
+  ).toBeFocused();
   const picker = page.waitForEvent('filechooser');
   await page.keyboard.press('Enter');
   await (await picker).setFiles('test/fixtures/media-composer.png');
@@ -846,7 +849,10 @@ for (const [code, sendCode, message, retryAllowed] of sendRefusals)
         page.getByRole('img', { name: 'Prévia do anexo' }),
       ).toHaveCount(0);
       await expect(
-        page.getByRole('button', { name: 'Anexar arquivo', exact: true }),
+        page.getByRole('button', {
+          name: 'Mais opções de mensagem',
+          exact: true,
+        }),
       ).toBeFocused();
       expect(sends).toHaveLength(1);
     }

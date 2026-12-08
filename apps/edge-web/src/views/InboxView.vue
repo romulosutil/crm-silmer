@@ -2894,15 +2894,17 @@ async function changeAutomation(path, successMessage) {
   );
 }
 
-async function sendReply() {
-  if (!replySendable.value || !active.value || busy.value || mediaSending.value)
-    return;
-  const conversationId = active.value.id;
-  const draftScope = replyDrafts.value;
-  const draft = reply.value;
-  const text = draft.trim();
-  if (!text) return;
-  const sent = await runCommand(
+/** @param {string} text */
+function sendReplyText(text) {
+  if (
+    !text ||
+    !replySendable.value ||
+    !active.value ||
+    busy.value ||
+    mediaSending.value
+  )
+    return false;
+  return runCommand(
     'messages',
     {
       content: { text },
@@ -2912,8 +2914,15 @@ async function sendReply() {
     },
     'Mensagem aceita para envio.',
     true,
-    conversationId,
+    active.value.id,
   );
+}
+
+async function sendReply() {
+  const conversationId = active.value?.id;
+  const draftScope = replyDrafts.value;
+  const draft = reply.value;
+  const sent = await sendReplyText(draft.trim());
   if (sent) {
     if (replyDrafts.value !== draftScope) return;
     // A reply to A may finish while B is open. Clear only A's submitted draft,
@@ -2924,6 +2933,22 @@ async function sendReply() {
     await nextTick();
     replyInput.value?.focus();
   }
+}
+
+async function sendReplySuggestion() {
+  const suggestion = replySuggestion.value;
+  const conversationId = active.value?.id;
+  const draftScope = replyDrafts.value;
+  if (!suggestion || !conversationId) return;
+  if (
+    !(await sendReplyText(suggestion.text)) ||
+    replyDrafts.value !== draftScope
+  )
+    return;
+  actedOnReplySuggestion.value.set(conversationId, suggestion.key);
+  if (activeId.value !== conversationId) return;
+  await nextTick();
+  replyInput.value?.focus();
 }
 
 async function mediaSent() {
@@ -4258,12 +4283,8 @@ onBeforeUnmount(() => {
             @reopen="openReopenDialog"
           />
 
-          <!-- INBOX-RD-05: field on top; below, the tools in two groups (media,
-               order) and "Enviar resposta", the one primary. Before anyone has
-               the conversation there is no composer: "Assumir atendimento" is
-               in the header (PCX-13). Where the reason is a permission or the
-               conversation's state, the controls are aria-disabled and
-               `#reply-help` says why. -->
+          <!-- INBOX-RD-05: the composer appears after takeover (PCX-13).
+               Permission and connection states keep their accessible reasons. -->
           <div v-if="!needsTakeover" class="inbox-composer">
             <AudioRecorder
               v-if="!needsTakeover"
@@ -4278,11 +4299,10 @@ onBeforeUnmount(() => {
               :reason-id="
                 canReply && personalReplyBlock ? 'reply-line' : 'reply-help'
               "
-              :order-tools="showOrderTools"
               @sending-change="mediaSending = $event"
               @sent="mediaSent"
             >
-              <template #tools="{ disabled: quoteDisabled }">
+              <template #tools="{ disabled: quoteDisabled, trigger }">
                 <ConversationBillingAction
                   v-if="showOrderTools"
                   :key="`billing-${active.id}`"
@@ -4293,6 +4313,7 @@ onBeforeUnmount(() => {
                   :owner-name="ownedByMe ? '' : ownerLabel"
                   :subjects="subjectState.subjects"
                   :linked-order="active.order"
+                  :return-focus="trigger"
                   :disabled="
                     quoteDisabled ||
                     busy ||
@@ -4309,6 +4330,7 @@ onBeforeUnmount(() => {
                   :key="`shipping-${active.id}`"
                   :conversation-id="active.id"
                   :subjects="subjectState.subjects"
+                  :return-focus="trigger"
                   :disabled="
                     quoteDisabled ||
                     busy ||
@@ -4321,6 +4343,71 @@ onBeforeUnmount(() => {
                   @draft="addShippingDraft"
                 />
               </template>
+              <template #suggestion="{ recordingActive }">
+                <div class="sr-only" role="status">
+                  {{
+                    replySuggestion && !recordingActive
+                      ? 'Sugestão do agente disponível.'
+                      : ''
+                  }}
+                </div>
+
+                <section
+                  v-if="replySuggestion && !recordingActive"
+                  class="inbox-reply-suggestion"
+                  aria-labelledby="inbox-reply-suggestion-title"
+                >
+                  <div class="inbox-reply-suggestion-copy">
+                    <h3 id="inbox-reply-suggestion-title">
+                      Sugestão do agente
+                    </h3>
+                    <button
+                      type="button"
+                      class="quiet inbox-reply-suggestion-edit"
+                      :title="
+                        reply.trim()
+                          ? 'Acrescentar ao rascunho'
+                          : 'Editar no campo'
+                      "
+                      :disabled="busy || mediaSending"
+                      @click="reviewReplySuggestion(true)"
+                    >
+                      <span class="sr-only">{{
+                        reply.trim()
+                          ? 'Acrescentar ao rascunho: '
+                          : 'Editar no campo: '
+                      }}</span>
+                      <span>{{ replySuggestion.text }}</span>
+                    </button>
+                  </div>
+                  <div class="inbox-reply-suggestion-actions">
+                    <button
+                      type="button"
+                      class="quiet"
+                      aria-label="Enviar sugestão"
+                      title="Enviar sugestão"
+                      :disabled="busy || mediaSending"
+                      :aria-disabled="replySendable ? undefined : 'true'"
+                      :aria-describedby="
+                        showReplyLine ? 'reply-line' : 'reply-help'
+                      "
+                      @click="sendReplySuggestion"
+                    >
+                      <AppIcon name="send" />
+                    </button>
+                    <button
+                      type="button"
+                      class="quiet"
+                      aria-label="Descartar sugestão"
+                      title="Descartar sugestão"
+                      :disabled="busy || mediaSending"
+                      @click="reviewReplySuggestion(false)"
+                    >
+                      <AppIcon name="close" />
+                    </button>
+                  </div>
+                </section>
+              </template>
               <template #message="{ recordingActive }">
                 <form
                   id="inbox-reply-form"
@@ -4328,42 +4415,6 @@ onBeforeUnmount(() => {
                   @submit.prevent="sendReply"
                 >
                   <label for="reply" class="sr-only">Responder</label>
-
-                  <section
-                    v-if="replySuggestion && !recordingActive"
-                    class="inbox-reply-suggestion"
-                    aria-labelledby="inbox-reply-suggestion-title"
-                  >
-                    <div aria-live="polite">
-                      <h3 id="inbox-reply-suggestion-title">
-                        Sugestão do agente
-                      </h3>
-                      <p>{{ replySuggestion.text }}</p>
-                    </div>
-                    <div class="inbox-reply-suggestion-actions">
-                      <button
-                        type="button"
-                        class="quiet"
-                        :disabled="busy || mediaSending"
-                        @click="reviewReplySuggestion(true)"
-                      >
-                        {{
-                          reply.trim()
-                            ? 'Acrescentar ao rascunho'
-                            : 'Usar no campo'
-                        }}
-                      </button>
-                      <button
-                        type="button"
-                        class="quiet"
-                        :disabled="busy || mediaSending"
-                        @click="reviewReplySuggestion(false)"
-                      >
-                        Dispensar
-                      </button>
-                    </div>
-                  </section>
-
                   <textarea
                     id="reply"
                     ref="replyInput"
@@ -4379,61 +4430,61 @@ onBeforeUnmount(() => {
                     "
                     @keydown="replyKeydown"
                   ></textarea>
-                  <!-- WAP-09/11: the reply's line or the reason sending is blocked. -->
-                  <p
-                    v-if="canReply && personalReplyBlock"
-                    id="reply-line"
-                    class="composer-help composer-line-down"
-                  >
-                    <template v-if="personalReplyBlock === 'holder_only'">
-                      {{ activeLine?.sendHint }}
-                    </template>
-                    <template
-                      v-else-if="personalReplyBlock === 'send_disabled'"
-                    >
-                      O envio pelo CRM está desativado para esta linha. Você
-                      pode preparar a resposta.
-                    </template>
-                    <template v-else>
-                      {{
-                        personalReplyBlock === 'reconnect'
-                          ? 'Reconecte seu WhatsApp para enviar. Acesse'
-                          : 'O envio aguarda a confirmação da conexão. Consulte'
-                      }}
-                      <RouterLink to="/conta#my-whatsapp-title"
-                        >Conta › Meu WhatsApp</RouterLink
-                      >.
-                    </template>
-                  </p>
-                  <p
-                    v-else-if="replyLineHint"
-                    id="reply-line"
-                    class="composer-help"
-                  >
-                    {{ replyLineHint }}
-                  </p>
-                  <p
-                    id="reply-help"
-                    class="composer-help"
-                    :class="{ 'sr-only': canReply }"
-                  >
-                    <template v-if="isTerminal"
-                      >A conversa está encerrada.</template
-                    >
-                    <template v-else-if="!canAct"
-                      >Somente o vendedor responsável pode responder.</template
-                    >
-                    <template v-else-if="!canReply"
-                      >Assuma o atendimento antes de responder.</template
-                    >
-                    <template v-else-if="replySendable && touchInput"
-                      >Toque em Enviar resposta para enviar.</template
-                    >
-                    <template v-else-if="replySendable"
-                      >Enter envia · Shift+Enter quebra a linha.</template
-                    >
-                  </p>
                 </form>
+              </template>
+              <template #help>
+                <!-- WAP-09/11: the reply's line or the reason sending is blocked. -->
+                <p
+                  v-if="canReply && personalReplyBlock"
+                  id="reply-line"
+                  class="composer-help composer-line-down"
+                >
+                  <template v-if="personalReplyBlock === 'holder_only'">
+                    {{ activeLine?.sendHint }}
+                  </template>
+                  <template v-else-if="personalReplyBlock === 'send_disabled'">
+                    O envio pelo CRM está desativado para esta linha. Você pode
+                    preparar a resposta.
+                  </template>
+                  <template v-else>
+                    {{
+                      personalReplyBlock === 'reconnect'
+                        ? 'Reconecte seu WhatsApp para enviar. Acesse'
+                        : 'O envio aguarda a confirmação da conexão. Consulte'
+                    }}
+                    <RouterLink to="/conta#my-whatsapp-title"
+                      >Conta › Meu WhatsApp</RouterLink
+                    >.
+                  </template>
+                </p>
+                <p
+                  v-else-if="replyLineHint"
+                  id="reply-line"
+                  class="composer-help"
+                >
+                  {{ replyLineHint }}
+                </p>
+                <p
+                  id="reply-help"
+                  class="composer-help"
+                  :class="{ 'sr-only': canReply }"
+                >
+                  <template v-if="isTerminal"
+                    >A conversa está encerrada.</template
+                  >
+                  <template v-else-if="!canAct"
+                    >Somente o vendedor responsável pode responder.</template
+                  >
+                  <template v-else-if="!canReply"
+                    >Assuma o atendimento antes de responder.</template
+                  >
+                  <template v-else-if="replySendable && touchInput"
+                    >Toque em Enviar resposta para enviar.</template
+                  >
+                  <template v-else-if="replySendable"
+                    >Enter envia · Shift+Enter quebra a linha.</template
+                  >
+                </p>
               </template>
               <template #send="{ recordingActive }">
                 <button
@@ -4463,7 +4514,6 @@ onBeforeUnmount(() => {
                   @click="replySendable || $event.preventDefault()"
                 >
                   <AppIcon name="send" />
-                  <span class="composer-label">Enviar resposta</span>
                 </button>
               </template>
             </AudioRecorder>

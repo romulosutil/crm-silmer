@@ -53,10 +53,10 @@ entrega atômica: um PR, um commit e um push, a partir de `origin/master`.
   entrar antes, T03 só confere.
 - Done when: INBOX-RD-03 e INBOX-RD-04 com os cenários negativos.
 
-### INBOX-RD-T05: compositor em duas linhas
+### INBOX-RD-T05: compositor compacto
 
-- [ ] Campo com a anatomia do `Field`, ferramentas em dois grupos, 8 px e
-      rótulo de texto a partir de 40rem.
+- [ ] Campo na mesma superfície dos controles, com menu `+` à esquerda e
+      ícones de gravar e enviar à direita.
 - [ ] `aria-disabled` com motivo visível no lugar de `disabled`, sem perder
       rascunho.
 - [ ] Recontar as ações da conversa contra a §16.

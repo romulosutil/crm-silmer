@@ -611,8 +611,14 @@ for (const theme of ['light', 'dark']) {
         }),
       ).toBeVisible();
 
-      // The link is reached by keyboard right after the field.
+      // The link follows the composer controls in the keyboard order.
       await field.focus();
+      await page.keyboard.press('Tab');
+      await expect(
+        page.getByRole('button', { name: 'Gravar áudio', exact: true }),
+      ).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(send).toBeFocused();
       await page.keyboard.press('Tab');
       await expect(account).toBeFocused();
 
@@ -699,7 +705,7 @@ test('WAP-11 recebimento pessoal continua com envio desativado', async ({
     exact: true,
   });
   await expect(send).toHaveAttribute('aria-disabled', 'true');
-  for (const name of ['Anexar arquivo', 'Gravar áudio'])
+  for (const name of ['Mais opções de mensagem', 'Gravar áudio'])
     await expect(page.getByRole('button', { name })).toBeDisabled();
   await expect(
     page.getByRole('button', { name: 'Criar pedido', exact: true }),

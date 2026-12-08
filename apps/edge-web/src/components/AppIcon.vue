@@ -137,6 +137,7 @@ const ICONS = Object.freeze({
   ],
   'volume-muted': ['m11 5-6 4H2v6h3l6 4z', 'm17 9 6 6', 'm23 9-6 6'],
   send: ['m22 2-7 20-4-9L2 9Z', 'M22 2 11 13'],
+  plus: ['M12 5v14', 'M5 12h14'],
   mic: [
     'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z',
     'M5 10v2a7 7 0 0 0 14 0v-2',

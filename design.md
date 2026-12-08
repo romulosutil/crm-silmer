@@ -358,17 +358,12 @@ botão, campo, selo ou painel (§15).
 
 - **Propósito:** escrever e enviar a resposta, com as ferramentas da
   conversa à mão.
-- **Deriva de:** `Field` da §20 para o campo de resposta e `IconButton` para
-  as ferramentas.
-- **Anatomia:** duas linhas. Em cima, o campo "Responder" com borda
-  `--color-border-strong`, fundo `--color-surface`, raio `--radius-md`, foco
-  e erro do `Field`; o texto do campo usa `--text-sm` no notebook e
-  `--text-base` no celular, com peso 400, porque é o texto que o cliente lê.
-  Embaixo, dois grupos separados por divisor: mídia (Anexar arquivo, Gravar
-  áudio) e pedido (Cobranças e pagamentos, Cotar frete), com 8 px entre
-  botões; à direita, "Enviar resposta", a única primária. Com 40rem ou mais
-  de largura, as duas ferramentas do pedido e o envio mostram ícone e texto;
-  abaixo disso, só ícone.
+- **Anatomia.** Uma superfície arredondada reúne os controles e o campo
+  "Responder". O `+` à esquerda abre Anexar arquivo, Cobranças e recebimentos
+  e Cotar frete. À direita, ficam os ícones Gravar áudio e Enviar resposta,
+  a única ação primária. O campo ocupa o espaço entre os controles, com
+  texto de peso 400, usando `--text-sm` no notebook e `--text-base` no celular.
+  A superfície compartilhada recebe o contorno de foco do campo.
 - **Estados:** ocioso (Enviar indisponível até haver texto); gravando
   ("Gravando áudio. Pare para revisar.", "N de 300 segundos", Parar gravação
   e Descartar gravação, o resto indisponível); indisponível (campo e
@@ -385,8 +380,10 @@ botão, campo, selo ou painel (§15).
   para Parar gravação; Esc descarta e devolve o foco a Gravar áudio. O motivo
   da indisponibilidade é a descrição acessível de cada controle.
 - **Usar:** no rodapé da conversa, depois que alguém a assume.
-- **Não usar:** campo sem borda, uma caixa em volta de tudo, uma segunda
-  primária, ferramenta que some sem explicação.
+- **Sugestão de resposta (REC-T02a / REC-07, REC-13).** A faixa secundária
+  encaixa acima do campo e traz ícones para enviar ou descartar a sugestão.
+  Selecionar o texto permite editar ou acrescentar ao rascunho. O envio
+  direto usa o caminho humano do compositor e preserva o rascunho.
 
 #### Selo de status com ícone
 
@@ -589,17 +586,12 @@ coluna rola por dentro.
   possível. Em Perdidos, "Marcada como perdida · motivo · quando" e
   `Reabrir`. Retomar é a própria resposta; fora desses estados a faixa não
   aparece.
-- **Resposta:** visível no rodapé da conversa assim que alguém a assume. Enter envia, Shift+Enter
-  quebra a linha; em teclado de toque Enter só quebra a linha. Hoje é uma
-  caixa única: o campo "Responder" (rótulo só para leitor de tela,
-  placeholder "Escreva uma mensagem…", até 2000 caracteres, sem borda
-  própria) e, numa linha, Anexar arquivo, Cobranças e pagamentos, Cotar
-  frete, Gravar áudio e Enviar resposta, todos só com ícone, nome acessível e
-  dica, com 4 px entre eles. Gravando, aparecem Parar gravação e Descartar
-  gravação. Cotar frete aparece para quem tem a função Vendedor e é o dono da
-  conversa ou administrador; Cobranças e pagamentos também para administrador
-  que pode responder. Controles indisponíveis usam `disabled`. O hint de
-  envio fica sob demanda. INBOX-RD-05 (§21) redesenha o compositor.
+- **Resposta.** O compositor compacto aparece no rodapé assim que alguém
+  assume a conversa. Enter envia e Shift+Enter quebra a linha. Em teclado
+  de toque, Enter só quebra a linha. Anexos, cobranças e frete ficam no
+  menu **+**. A permissão para cada ação do pedido segue a função e a
+  responsabilidade pela conversa. Durante a gravação aparecem as ações de
+  parar e descartar.
 - Conversa encerrada informa Atendimento concluído ou Sem pedido neste
   atendimento; isso não altera status nem dados de pedidos (CP-07..10).
 
@@ -778,13 +770,10 @@ alterada e completam a §3 (baixa carga cognitiva) e a §11 (acessibilidade).
 
 - No máximo uma ação primária e duas secundárias visíveis por região; o resto
   vai para "Mais".
-- **Exceção do compositor (ADR 084, INBOX-RD-05, 11/11/2026):** o
-  compositor da conversa pode ter uma primária ("Enviar resposta") e até
-  quatro ferramentas, em dois grupos separados por divisor: mídia (Anexar
-  arquivo, Gravar áudio) e pedido (Cobranças e pagamentos, Cotar frete).
-  Gravando áudio, Parar gravação e Descartar gravação entram e as demais
-  ficam indisponíveis. A exceção vale só para o compositor; nenhuma outra
-  região a herda, e uma quinta ferramenta exige nova decisão.
+- **Compositor (INBOX-RD-05).** A região principal tem Enviar resposta e
+  dois controles secundários, o `+` e Gravar áudio. Durante a gravação,
+  Parar gravação e Descartar gravação ficam disponíveis para concluir ou
+  cancelar.
 - **Jornadas da conversa:** a casca de jornada da §8 vale para o frete
   (INBOX-RD-06). A jornada de cobrança aguarda o PR 348
   (`codex/order-timeline`, contratos BCS-01–09), que reescreve a cobrança do
@@ -1424,8 +1413,8 @@ tela fora da conta).
   ícone" da §8. No cabeçalho, 8 px entre ações (hoje 4 px) e botões na altura
   de controle: 40 px com mouse e 44 px no toque, inclusive Assumir, Criar
   pedido e o link do pedido.
-- **Compositor (INBOX-RD-05):** o "Compositor" da §8, dentro da exceção ao
-  orçamento da §16. Ação indisponível usa `aria-disabled`, continua focável e
+- **Compositor (INBOX-RD-05):** o "Compositor" da §8 segue o orçamento da
+  §16. Ação indisponível usa `aria-disabled`, continua focável e
   mostra o motivo (§16, "Ação indisponível"); ativá-la não faz nada nem perde
   o rascunho.
 - **Jornada do frete (INBOX-RD-06):** "Cotar frete" abre a "Casca de

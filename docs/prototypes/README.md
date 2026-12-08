@@ -56,8 +56,8 @@ O fluxo de confirmação e os dados financeiros fictícios permanecem iguais.
 ## Versão atual — Inbox da master de 08/11/2026
 
 O protótipo atual usa **o App, a Inbox, os componentes e os tokens reais** da
-master `15edc73b`. Um servidor Vite local acrescenta o botão de cobrança ao
-lado de **Cotar frete**, somente em memória; nenhum arquivo da aplicação é
+master `15edc73b`. Um servidor Vite local acrescenta a cobrança ao menu **+**
+junto de **Cotar frete**, somente em memória; nenhum arquivo da aplicação é
 alterado para habilitar essa prévia.
 
 Na raiz do repositório, execute:
@@ -71,8 +71,8 @@ redireciona para essa versão. O servidor deve permanecer aberto durante a
 avaliação. Para encerrar, use Ctrl+C. `BILLING_PREVIEW_PORT` permite outra
 porta, caso necessário.
 
-1. No chat, escreva um rascunho e clique no botão de cartão **Gerar e enviar
-   cobrança**, ao lado do caminhão **Cotar frete**.
+1. No chat, escreva um rascunho, abra o menu **+** e escolha **Cobranças e
+   recebimentos**.
 2. Confira pedido/destino, escolha sinal ou integral e revise valor, saldo e
    mensagem. Confirme e acompanhe geração, fila, envio e entrega simulados.
    Fechar o diálogo preserva o rascunho e não interrompe a simulação.

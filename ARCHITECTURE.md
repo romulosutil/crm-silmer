@@ -90,7 +90,9 @@ Preserva handoff definitivo e posse. Na
 [ADR 107](docs/adr/107-duas-retomadas-no-modo-agente.md) /
 [RFC 082](docs/rfc/082-cadencia-de-retomada-do-agente.md), REC-T05 registra
 duas etapas por revisão inbound, às 17h e às 9h do próximo dia útil. O
-workflow transmite modelos Meta após reserva no CRM. Piloto depende de
+workflow transmite modelos Meta após a autorização final no CRM. A
+[ADR 108](docs/adr/108-autorizacao-e-recibos-das-retomadas.md) vincula essa
+autorização a uma preparação curta e reconcilia recibos antecipados. Piloto depende de
 opt-in, configuração e canário. [Runbook](docs/runbooks/lead-recovery.md).
 
 ## Cadastro obrigatório somente para exportação Olist em 10/11/2026

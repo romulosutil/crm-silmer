@@ -9,6 +9,7 @@ import {
 import {
   createLeadRecoveryRuntime,
   readLeadRecoveryConfig,
+  RECOVERY_WORKFLOW_VERSION,
 } from '../apps/api/src/lead-recovery-runtime.js';
 import { createLeadRecoveryWorkflow } from '../ops/n8n/workflows/create-lead-recovery-workflow.mjs';
 
@@ -23,11 +24,20 @@ test('uses the São Paulo slot and holds the morning for the next business day',
     '2026-12-28T12:00:00.000Z',
   );
   assert.equal(recoverySlot(new Date('2026-12-14T12:04:59Z'))?.step, 2);
+  assert.equal(
+    recoverySlot(new Date('2028-04-28T20:00:00Z'))?.morningAt.toISOString(),
+    '2028-05-02T12:00:00.000Z',
+  );
   for (const date of [
     '2026-12-11T19:59:59Z',
     '2026-12-11T20:05:00Z',
     '2026-12-12T12:00:00Z',
     '2026-12-25T12:00:00Z',
+    '2028-05-01T20:00:00Z',
+    '2028-02-28T20:00:00Z',
+    '2028-02-29T12:00:00Z',
+    '2028-04-14T20:00:00Z',
+    '2028-06-15T12:00:00Z',
   ])
     assert.equal(recoverySlot(new Date(date)), null);
 });
@@ -39,6 +49,18 @@ test('commercial context supplies a bounded product term and honors opt-out', ()
   );
   assert.equal(recoveryTopic(['Olá, tudo bem?']), null);
   assert.equal(recoveryTopic(['Orçamento de camiseta', 'SAIR']), null);
+  for (const stop of [
+    'SAIR ✅',
+    'Sair, por favor.',
+    'Não tenho mais interesse.',
+    'Por favor, me tirem da lista.',
+    'Não preciso de camisetas, obrigada.',
+  ])
+    assert.equal(
+      recoveryTopic([stop, 'Quero orçamento de camisetas']),
+      null,
+      stop,
+    );
   assert.equal(
     recoveryTopic(['Quero orçamento', 'Não me envie mensagens']),
     null,
@@ -68,6 +90,13 @@ test('a disabled runtime never reads the database and incomplete settings fail c
       executionId: 'execution',
       correlationId: 'correlation',
     }),
+    { prepared: false },
+  );
+  assert.deepEqual(
+    await runtime.dispatch('invalid', {
+      executionId: 'execution',
+      correlationId: 'correlation',
+    }),
     { authorized: false },
   );
   assert.throws(() =>
@@ -93,6 +122,24 @@ test('the inactive workflow authorizes one item at a time, uses templates and ne
   assert.equal(
     workflow.connections['Retomada autorizada?'].main[1][0].node,
     'Revalidar uma conversa por vez',
+  );
+  assert.equal(
+    workflow.connections['Retomada preparada?'].main[0][0].node,
+    'CRM - Autorizar envio agora',
+  );
+  assert.equal(
+    workflow.connections['CRM - Autorizar envio agora'].main[0][0].node,
+    'Retomada autorizada?',
+  );
+  const dispatch = workflow.nodes.find(
+    (node) => node.name === 'CRM - Autorizar envio agora',
+  );
+  assert.ok(
+    dispatch.parameters.headerParameters.parameters.some(
+      (/** @type {{name:string,value:string}} */ { name, value }) =>
+        name === 'X-Silmer-Workflow-Version' &&
+        value === RECOVERY_WORKFLOW_VERSION,
+    ),
   );
   const send = workflow.nodes.find(
     (node) => node.name === 'Meta - Enviar modelo aprovado',

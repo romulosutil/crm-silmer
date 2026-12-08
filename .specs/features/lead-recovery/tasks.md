@@ -104,3 +104,17 @@ e [RFC 082](../../../docs/rfc/082-cadencia-de-retomada-do-agente.md).
 
 O piloto automático da REC-T05 cobre o modo agente. A sugestão específica
 para recuperar silêncio em atendimento humano continua em REC-T02.
+
+## REC-T06 — corrigir falhas reproduzidas na cadência
+
+REC-02, 04–06, 08–11 e 14. [ADR 108](../../../docs/adr/108-autorizacao-e-recibos-das-retomadas.md) e
+[RFC 083](../../../docs/rfc/083-validacao-da-cadencia-de-retomadas.md).
+
+- [x] Bloquear desistências e pedidos de parada reconhecidos e excluir
+      candidatos sem contexto antes da paginação entregue ao workflow.
+- [x] Revalidar a preparação no envio após mudanças de posse, janela,
+      revisão, consentimento ou execução.
+- [x] Reconciliar recibos Meta antecipados pelo identificador externo,
+      preservar a vaga da segunda etapa no limite e calcular os feriados.
+- [x] Cobrir o caminho positivo e os cenários sintéticos que reproduziram
+      os defeitos. O canário na conta oficial continua em REC-T04.

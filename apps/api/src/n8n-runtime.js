@@ -3,6 +3,7 @@ import { createOrderWhatsAppPdfRuntime } from './order-whatsapp-pdf-runtime.js';
 import {
   createLeadRecoveryRuntime,
   RECOVERY_WORKFLOW,
+  RECOVERY_WORKFLOW_VERSION,
 } from './lead-recovery-runtime.js';
 
 import {
@@ -166,7 +167,7 @@ export function createN8nApiRuntime(database, options = {}) {
             input.event_type,
           ) ||
           tech.workflowKey !== RECOVERY_WORKFLOW ||
-          tech.workflowVersion !== '1.0'
+          !['1.0', RECOVERY_WORKFLOW_VERSION].includes(tech.workflowVersion)
         )
           throw new N8nMediaIngressError(
             403,

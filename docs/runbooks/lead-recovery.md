@@ -45,8 +45,9 @@ WhatsApp Business. [Política de mensagens](https://whatsappbusiness.com/policy/
 
 As janelas aceitam reservas de 17h00 a 17h04 e de 9h00 a 9h04 em São Paulo,
 segunda a sexta, excluídos os feriados do calendário comercial do CRM.
-O calendário compartilhado cobre os feriados nacionais e as datas móveis
-listadas para 2026 e 2027.
+Para a cadência de retomada, os feriados fixos e as datas de Carnaval,
+Sexta-feira Santa e Corpus Christi são calculados a cada ano. Feriados
+estaduais e municipais ficam fora desse calendário.
 Conversas com atendimento humano, venda confirmada, perda ativa, envio
 pendente ou incerto e contexto insuficiente ficam fora do piloto.
 
@@ -54,10 +55,18 @@ pendente ou incerto e contexto insuficiente ficam fora do piloto.
 
 O workflow lê `POST /api/v1/integrations/n8n/lead-recovery/candidates` com
 objeto vazio. Chama `/lead-recovery/reserve` com `conversation_id` antes de
-cada tentativa. O CRM exige Basic e o workflow `silmer-lead-recovery-v1`
-na versão `1.0`. Somente uma reserva autorizada devolve o destino e modelo.
-O retorno segue `/api/v1/integrations/n8n/events`; confirmações posteriores de
-entrega seguem pelo webhook Meta existente.
+cada tentativa. A preparação devolve um token cifrado, vinculado à execução,
+ao ciclo e à janela, com validade de 30 segundos. Chama
+`/lead-recovery/dispatch` com `reservation` imediatamente antes da Meta.
+O CRM exige Basic e o workflow `silmer-lead-recovery-v1` na versão `1.1`.
+A autorização final revalida posse, opt-in, contexto, limites e janela.
+Somente essa autorização devolve o destino e modelo uma vez.
+
+O retorno e os recibos da Meta seguem `/api/v1/integrations/n8n/events`.
+Se um recibo chegar antes de o resultado cadastrar o identificador externo,
+o CRM pode guardá-lo e reconciliá-lo na confirmação de envio. A versão 1.0
+continua aceita apenas para resultados vinculados a tentativas já registradas.
+Reimporte o workflow gerado na versão 1.1 antes do canário.
 
 Conte tentativas no ledger com o estado da mesma mensagem. Separe aceitação,
 entrega, leitura, falha ou resultado desconhecido. Uma resposta inbound e
@@ -66,5 +75,5 @@ da aba pode ser consequência do próprio envio automático.
 
 Para interromper a operação, desligue a flag e o workflow. Preserve o
 ledger. Resultado desconhecido fica retido para reconciliação, e nenhuma
-reserva do mesmo ciclo e etapa é devolvida uma segunda vez. A reserva já
-enviada ao transporte pode receber confirmação tardia.
+autorização do mesmo ciclo e etapa é devolvida uma segunda vez. A tentativa
+iniciada no transporte pode receber confirmação tardia.

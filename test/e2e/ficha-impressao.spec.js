@@ -154,7 +154,7 @@ test('FPI-15: an order without final art keeps the reference and factory guard',
   );
 });
 
-test('FPI-15: approved artwork follows the single production row on the same sheet', async ({
+test('FPI-15: approved artwork sits to the right of the single production row on the same sheet', async ({
   page,
 }) => {
   const order = structuredClone(modernSample);
@@ -179,6 +179,23 @@ test('FPI-15: approved artwork follows the single production row on the same she
       (node) => /** @type {HTMLImageElement} */ (node).naturalWidth,
     ),
   ).toBeGreaterThan(100);
+  const controlBox = await page.locator('.production').boundingBox();
+  const artBox = await artwork.boundingBox();
+  if (!controlBox || !artBox)
+    throw new Error('Missing production or art block');
+  expect(artBox.x).toBeGreaterThan(controlBox.x + controlBox.width);
+  expect(Math.abs(artBox.y - controlBox.y)).toBeLessThan(1);
+  expect(
+    await image.evaluate((node) =>
+      Number.parseFloat(getComputedStyle(node).maxHeight),
+    ),
+  ).toBeCloseTo((70 * 96) / 25.4, 2);
+  const pdf = await page.pdf({ preferCSSPageSize: true });
+  const mediaBox = pdf
+    .toString('latin1')
+    .match(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/u);
+  if (!mediaBox) throw new Error('Missing PDF MediaBox');
+  expect(Number(mediaBox[1])).toBeGreaterThan(Number(mediaBox[2]));
   expect(await printedPages(page)).toBe(1);
   expect(requests).toEqual([]);
 
@@ -189,7 +206,7 @@ test('FPI-15: approved artwork follows the single production row on the same she
   expect(await printedPages(page)).toBe(2);
 });
 
-test('FPI-15: colour has its own column and the technique joins the order header, emphasised with the delivery forecast', async ({
+test('FPI-15: colour column is removed and the technique joins the order header, emphasised with the delivery forecast', async ({
   page,
 }) => {
   const order = structuredClone(modernSample);
@@ -202,7 +219,6 @@ test('FPI-15: colour has its own column and the technique joins the order header
   await expect(sizes.locator('thead tr').nth(1).locator('th')).toHaveText([
     'Item',
     'Modelo',
-    'Cor',
     'Malha',
     'Frente',
     'Costas',
@@ -216,8 +232,10 @@ test('FPI-15: colour has its own column and the technique joins the order header
   const first = sizes.locator('.item-start').first().locator('td');
   await expect(first.nth(0)).not.toContainText('Cor');
   await expect(first.nth(0)).toContainText(order.ficha.items[0].estampa);
-  await expect(first.nth(1)).toHaveText('Azul-marinho');
-  await expect(first.nth(2)).toHaveText('Dry fit');
+  await expect(first.nth(1)).toHaveText('Dry fit');
+  await expect(
+    sizes.getByRole('columnheader', { name: 'Cor', exact: true }),
+  ).toHaveCount(0);
   await expect(sizes).not.toContainText('Aplicação');
 
   const header = page.locator('header .details');

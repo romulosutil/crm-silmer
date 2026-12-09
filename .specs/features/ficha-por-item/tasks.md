@@ -114,3 +114,12 @@ Requisitos: [spec.md](spec.md). Decisão:
 - Done when: a amostra aprovada de 26/11/2026 continua numa página no
   Chromium e o novo teste de FPI-15 cobre colunas, cabeçalho e destaque.
 - Tests: `test/e2e/ficha-impressao.spec.js`.
+
+### FPI-T10: ajustar controle e arte no PDF para impressão
+
+- [x] Remover a coluna Cor, preservando as cores específicas das partes.
+- [x] Alinhar controle de produção à esquerda e ampliar arte final à direita
+      (altura máxima de 46mm para 70mm), mantendo A4 paisagem (FPI-15).
+- Tests: `test/e2e/ficha-impressao.spec.js`, incluindo posição dos blocos,
+  orientação real do PDF, grade extensa e continuação da arte.
+- Rollback: reverter o patch; não há alteração de dados persistidos.

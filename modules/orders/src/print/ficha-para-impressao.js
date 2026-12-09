@@ -43,17 +43,20 @@ thead th { background: #eeeeee; }
 .notes h2 { break-after: avoid; }
 .notes ol { padding-left: 22px; }
 .note { white-space: pre-wrap; overflow-wrap: anywhere; }
-.production { margin-top: 10px; }
+.production { margin-top: 0; }
+.production .table-title > div { display: block; }
+.production .table-title .hint { display: block; margin-top: 4px; }
 .production td, .production tbody th { height: 33px; vertical-align: bottom; }
-.production .stage { display: grid; grid-template-columns: minmax(0, 1fr) 80px; gap: 6px; }
+.production .stage { display: grid; grid-template-columns: minmax(0, 1fr) 60px; gap: 6px; }
 .field { min-height: 20px; border-bottom: 1px solid #777; }
 .date { display: flex; justify-content: space-evenly; color: #555; align-items: end; }
 .production-and-art, .approved-art { break-inside: avoid; }
-.approved-art { margin-top: 10px; }
+.production-and-art { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 6mm; align-items: start; margin-top: 10px; }
+.approved-art { min-width: 0; }
 .approved-art h2 { margin-bottom: 4px; }
-.approved-art img { display: block; margin: 0 auto; max-width: 100%; max-height: 46mm; object-fit: contain; }
+.approved-art img { display: block; margin: 0 auto; max-width: 100%; max-height: 70mm; object-fit: contain; }
 .approved-art p { color: #444; }
-.art-continuation { break-before: page; }
+.art-continuation { break-before: page; margin-top: 10px; }
 .art-continuation img { max-height: 170mm; }
 `;
 
@@ -103,7 +106,6 @@ function specifications(item, rows) {
     : '';
   return [
     `<b>${text(item.tipo)}</b>${detail('Detalhe', item.modelo)}${detail('Estampa', item.estampa)}${audience ? `<div>${display(audience[0].toUpperCase() + audience.slice(1))}</div>` : ''}`,
-    text(item.cor),
     text(malhas),
     text(item.cor_frente),
     text(item.cor_costas),
@@ -146,7 +148,7 @@ function itemsTable(items, orderNumber) {
             line === 0
               ? `<th scope="rowgroup" rowspan="${span}" class="item-index">${index + 1}</th>${specifications(item, span)}`
               : line >= span
-                ? '<td colspan="9"></td>'
+                ? '<td colspan="8"></td>'
                 : '';
           return `<tr class="grade-row${line === 0 ? ' item-start' : ''}">${details}<td>${text(size)}</td><td class="quantity">${sizes.length ? display(quantity) : '—'}</td><td aria-label="Conferido à mão"></td></tr>`;
         })
@@ -156,17 +158,17 @@ function itemsTable(items, orderNumber) {
     .join('');
   return `<table aria-label="Itens, especificações e grade">
       <colgroup>
-        <col style="width:4%"><col style="width:18%"><col style="width:9%"><col style="width:11%">
+        <col style="width:4%"><col style="width:22%"><col style="width:13%">
         <col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:7%">
-        <col style="width:11%"><col style="width:6%"><col style="width:5%"><col style="width:8%">
+        <col style="width:12%"><col style="width:7%"><col style="width:6%"><col style="width:8%">
       </colgroup>
       <thead>
-        <tr><th colspan="12" class="table-title"><div><h2>Itens, especificações e grade</h2><span>Pedido ${orderNumber}</span></div></th></tr>
-        <tr><th scope="col">Item</th><th scope="col">Modelo</th><th scope="col">Cor</th><th scope="col">Malha</th>
+        <tr><th colspan="11" class="table-title"><div><h2>Itens, especificações e grade</h2><span>Pedido ${orderNumber}</span></div></th></tr>
+        <tr><th scope="col">Item</th><th scope="col">Modelo</th><th scope="col">Malha</th>
         <th scope="col">Frente</th><th scope="col">Costas</th><th scope="col">Manga dir.</th><th scope="col">Manga esq.</th>
         <th scope="col">Gola e viés</th><th scope="col">Tam.</th><th scope="col" class="quantity">Qtd.</th><th scope="col">Conferido</th></tr>
       </thead>
-      ${body}<tbody><tr class="total"><th scope="row" colspan="10">Total de peças</th><td class="quantity">${display(total)}</td><td></td></tr></tbody>
+      ${body}<tbody><tr class="total"><th scope="row" colspan="9">Total de peças</th><td class="quantity">${display(total)}</td><td></td></tr></tbody>
     </table>`;
 }
 

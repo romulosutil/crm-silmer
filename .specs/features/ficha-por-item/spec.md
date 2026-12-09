@@ -61,15 +61,17 @@ FPI-08 e "Anotações" e divisão em metades de FPI-11). A v9 está selecionada 
   Nome do pedido, Vendedor, Pedido em, **Previsão de entrega** e
   **Aplicação** na mesma linha, as duas últimas em destaque (quadro e tipo
   maior); itens com aplicações diferentes aparecem agrupados ("Silk (itens 1,
-  3) · Sublimação (item 2)"). A grade tem as colunas Modelo, Cor e Malha
-  separadas: a cor não se repete no Modelo e a coluna Malha mostra só a malha.
+  3) · Sublimação (item 2)"). A grade tem as colunas Modelo e Malha
+  separadas, sem coluna Cor; a coluna Malha mostra só a malha
+  (ajuste solicitado em 09/12/2026, FPI-T10).
   A grade deve mostrar o número uma vez por item, mesmo quando ele tem vários
   tamanhos. O PDF
   também deve trazer o total calculado, as observações
   uma vez e uma linha de sete campos de produção à mão por pedido. A grade deve repetir seu
   cabeçalho nas continuações. O conteúdo de fábrica e seus bloqueios seguem
-  FPI-10. A ficha deve preservar a referência textual da estampa. Logo abaixo
-  do controle, deve mostrar a prévia da **Arte final** do pedido em PNG, JPEG,
+  FPI-10. A ficha deve preservar a referência textual da estampa. O controle
+  de produção fica à esquerda; a prévia ampliada da **Arte final** do pedido
+  fica à direita, em PNG, JPEG,
   WebP ou PDF, com até quatro páginas da arte. As páginas seguintes à primeira
   aparecem em folhas de continuação. A ficha informa ausência, indisponibilidade,
   formato sem prévia ou pedido sem estampa. Arquivos de referência ficam fora.

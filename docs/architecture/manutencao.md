@@ -1,5 +1,10 @@
 # Manutenção da arquitetura
 
+Os agentes devem aplicar este procedimento em cada tarefa, conforme o
+[protocolo obrigatório em AGENTS.md](../../AGENTS.md#manutenção-obrigatória-da-arquitetura-viva).
+O handoff registra o impacto e as fontes revisadas, inclusive quando a conclusão
+for ausência de impacto arquitetural.
+
 ## Mudança no código
 
 1. Faça a mudança na tarefa/branch correspondente.

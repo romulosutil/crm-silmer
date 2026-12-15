@@ -16,6 +16,9 @@ mantenha este documento apenas como rota de entrada.
    `.specs/features/crm-mvp/tasks.md`.
 4. Leia somente as seções relevantes do PRD, TDD e topologia.
 5. Execute `git status` e preserve alterações que não pertencem à tarefa.
+6. Siga a [manutenção obrigatória da arquitetura viva](AGENTS.md#manutenção-obrigatória-da-arquitetura-viva)
+   em cada tarefa: consulte o guia de entrada, o catálogo e os guias relevantes
+   antes de editar e avalie o impacto na documentação.
 
 Se o grafo não responder com contexto suficiente, complemente com leitura direta
 dos arquivos. O diretório `historico-datacrazy/` não é fonte normativa.
@@ -52,7 +55,9 @@ dos arquivos. O diretório `historico-datacrazy/` não é fonte normativa.
 ## Fechamento
 
 1. Rode os checks proporcionais ao risco e `git diff --check`.
-2. Confirme rastreabilidade e documentação afetada.
+2. Confirme rastreabilidade e documentação afetada, incluindo o registro da
+   revisão de impacto e as verificações exigidas pelo
+   [protocolo da arquitetura viva](AGENTS.md#manutenção-obrigatória-da-arquitetura-viva).
 3. Faça commit atômico e push no branch solicitado; finalize com o worktree
    limpo. Não rode `graphify update` nem commite `graphify-out/`: o grafo não é
    versionado e só o Hermes, no worker Ubuntu, o gera.

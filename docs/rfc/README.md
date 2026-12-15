@@ -1,5 +1,7 @@
 # Request for Comments
 
+- [085 — Documentação viva da arquitetura](085-documentacao-viva-da-arquitetura.md), aceita na ADR110 / ARCH-DOC-T01.
+
 ## Decisão de 23/11/2026
 
 - [074 — Link de pagamento do CRM e cobranças que somam](074-link-de-pagamento-do-crm-e-cobrancas-que-somam.md),

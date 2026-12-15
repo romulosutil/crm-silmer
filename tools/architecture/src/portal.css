@@ -1,0 +1,250 @@
+:root {
+  color-scheme: light;
+  --ink: #18312c;
+  --muted: #50655f;
+  --paper: #f7f8f3;
+  --line: #d5ded4;
+  --accent: #175c47;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    17px/1.65 system-ui,
+    sans-serif;
+}
+a {
+  color: var(--accent);
+  text-underline-offset: 0.22em;
+}
+a:hover {
+  text-decoration-thickness: 2px;
+}
+:focus-visible {
+  outline: 3px solid #a74308;
+  outline-offset: 4px;
+}
+header {
+  padding: 1.3rem max(5vw, 1rem);
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+.brand {
+  font-size: 1.3rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+.brand span {
+  font-size: 0.85rem;
+  letter-spacing: 0;
+  font-weight: 500;
+  margin-left: 1rem;
+  color: var(--muted);
+}
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.5rem;
+  margin-top: 0.8rem;
+}
+nav a {
+  font-size: 0.9rem;
+}
+main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 3rem 1.5rem 5rem;
+}
+h1 {
+  font-size: clamp(2rem, 4vw, 3.1rem);
+  line-height: 1.13;
+  letter-spacing: -0.035em;
+  margin: 0.4rem 0 1.6rem;
+}
+h2 {
+  font-size: 1.65rem;
+  margin-top: 2.8rem;
+  line-height: 1.25;
+}
+h3 {
+  line-height: 1.25;
+}
+.eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.11em;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.lead {
+  font-size: 1.3rem;
+  max-width: 780px;
+}
+.notice {
+  border-left: 4px solid var(--accent);
+  padding: 1rem 1.5rem;
+  background: #e9efe4;
+  border-radius: 0 0.6rem 0.6rem 0;
+  margin: 1.8rem 0;
+}
+.notice p {
+  margin: 0.4rem 0;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 1rem;
+}
+.card {
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 0.8rem;
+  padding: 1.5rem;
+  color: var(--ink);
+  text-decoration: none;
+  display: block;
+}
+.card:hover {
+  border-color: var(--accent);
+}
+.card h3 {
+  margin: 0.5rem 0;
+}
+.card p {
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+.card > span:last-child {
+  font-size: 0.8rem;
+  color: var(--accent);
+  font-weight: 600;
+}
+.number {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+input {
+  font: inherit;
+  display: block;
+  width: min(100%, 35rem);
+  padding: 0.65rem 0.9rem;
+  border: 1px solid #789286;
+  border-radius: 0.4rem;
+  margin: 0.5rem 0;
+}
+.guides {
+  columns: 2;
+  list-style: none;
+  padding: 0;
+}
+.guides li {
+  padding: 0.5rem 0;
+  break-inside: avoid;
+}
+.table-scroll {
+  overflow: auto;
+  margin: 1rem 0;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.86rem;
+  background: #fff;
+}
+th,
+td {
+  padding: 0.8rem 1rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+  min-width: 130px;
+  overflow-wrap: anywhere;
+}
+th {
+  background: #e9efe4;
+}
+pre {
+  overflow: auto;
+  padding: 1rem;
+  background: #e9eee8;
+  border-radius: 0.5rem;
+  font-size: 0.83rem;
+}
+code {
+  overflow-wrap: anywhere;
+}
+article {
+  max-width: 940px;
+}
+article h1 {
+  font-size: 2rem;
+}
+article img,
+svg {
+  max-width: 100%;
+  height: auto;
+}
+.mermaid {
+  overflow: auto;
+  background: white;
+  border: 1px solid var(--line);
+  padding: 1rem;
+}
+details {
+  margin: 1rem 0;
+}
+summary {
+  cursor: pointer;
+}
+footer {
+  border-top: 1px solid var(--line);
+  padding: 1.5rem 5vw;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.skip {
+  position: absolute;
+  left: 1rem;
+  top: -100px;
+  background: white;
+  padding: 0.8rem;
+  z-index: 99;
+}
+.skip:focus {
+  top: 1rem;
+}
+[hidden] {
+  display: none !important;
+}
+@media (max-width: 600px) {
+  main {
+    padding: 2rem 1rem;
+  }
+  .guides {
+    columns: 1;
+  }
+  .brand span {
+    display: block;
+    margin: 0;
+  }
+  nav {
+    gap: 0.8rem;
+  }
+  h1 {
+    font-size: 2.2rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

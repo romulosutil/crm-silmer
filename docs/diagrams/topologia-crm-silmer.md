@@ -1,5 +1,7 @@
 # Como o CRM Silmer funciona
 
+A [arquitetura viva](../architecture/README.md) complementa este guia histórico com mapa e catálogo gerados. A topologia canônica registra cópia remota em08/12; restore e RPO/RTO continuam sujeitos ao gate próprio. As observações datadas abaixo não são revalidadas pelo build.
+
 **Guia de arquitetura · 24 de novembro de 2026.** Código de referência `40420566` da `master`. O inventário de serviços e a rota da borda foram consultados no EasyPanel nessa data. As setas nos diagramas representam relações confirmadas no código ou nos contratos. A versão em execução de cada serviço exige uma conferência de release própria.
 
 O CRM organiza o trabalho que começa com uma mensagem e pode terminar em um pedido confirmado, uma ficha para a fábrica e um recebimento. A decisão que explica boa parte da arquitetura é **quem tem autoridade para mudar o estado comercial**. O n8n pode pedir o registro de uma mensagem, um vendedor pode assumir a conversa e um provedor pode informar um pagamento. Em cada caso, o CRM valida quem está agindo, a operação permitida e o estado atual antes de gravar no PostgreSQL.

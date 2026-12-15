@@ -1,0 +1,623 @@
+{
+  "schemaVersion": 1,
+  "task": "ARCH-DOC-T01",
+  "requirements": ["INT-3", "ORC-01–08", "PRV-01", "T07.3"],
+  "nodes": [
+    {
+      "id": "cliente",
+      "kind": "actor",
+      "title": "Cliente",
+      "description": "Conversa, compra na loja ou abre link de pagamento.",
+      "source": "ABOUT.md",
+      "views": ["contexto", "fluxos"]
+    },
+    {
+      "id": "equipe",
+      "kind": "actor",
+      "title": "Vendedor e administrador",
+      "description": "Operação humana; capacidades e posse são validadas na API.",
+      "source": "modules/identity-access/src/index.js",
+      "views": ["contexto", "runtime", "seguranca", "fluxos"]
+    },
+    {
+      "id": "fabrica",
+      "kind": "actor",
+      "title": "Operação da fábrica",
+      "description": "Recebe ficha baseada no snapshot autorizado do pedido.",
+      "source": "apps/api/src/order-pdf.js",
+      "views": ["contexto", "fluxos"]
+    },
+    {
+      "id": "crm",
+      "kind": "system",
+      "title": "CRM Silmer",
+      "description": "Monólito modular; fonte oficial de estado e auditoria.",
+      "source": "ARCHITECTURE.md",
+      "views": ["contexto"]
+    },
+    {
+      "id": "whatsapp",
+      "kind": "system",
+      "title": "WhatsApp",
+      "description": "Canal; Evolution é ponte documentada; Meta oficial mantém contrato próprio.",
+      "source": "docs/runbooks/evolution-baileys.md",
+      "views": ["contexto", "fluxos"]
+    },
+    {
+      "id": "loja",
+      "kind": "system",
+      "title": "Loja do site",
+      "description": "Pedido pago entra pelo n8n e segue contrato distinto do atendimento.",
+      "source": "docs/runbooks/loja-do-site.md",
+      "views": ["contexto", "fluxos"]
+    },
+    {
+      "id": "openai",
+      "kind": "system",
+      "title": "OpenAI",
+      "description": "Apoio ao agente pelo n8n, sob minimização e gates de privacidade.",
+      "source": "docs/integrations/openai/README.md",
+      "views": ["contexto", "seguranca"]
+    },
+    {
+      "id": "infinitepay",
+      "kind": "system",
+      "title": "InfinitePay",
+      "description": "Criação e verificação pelo n8n; recibo de transporte não comprova pagamento.",
+      "source": "docs/adr/098-link-de-pagamento-do-crm-e-cobrancas-que-somam.md",
+      "views": ["contexto", "fluxos"]
+    },
+    {
+      "id": "olist",
+      "kind": "system",
+      "title": "Olist",
+      "description": "ERP; geração no pedido confirmado com ACL, revisão comercial e reconciliação.",
+      "source": "docs/runbooks/olist-confirmed.md",
+      "views": ["contexto", "fluxos"]
+    },
+    {
+      "id": "frete",
+      "kind": "system",
+      "title": "Melhor Envio / ViaCEP",
+      "description": "Cotação e endereço consultados na API; CEP mínimo no ViaCEP.",
+      "source": "modules/shipping/src/index.js",
+      "views": ["contexto"]
+    },
+    {
+      "id": "browser",
+      "kind": "service",
+      "title": "Navegador · Vue 3",
+      "description": "Interface recebe projeções autorizadas e eventos SSE; sem acesso direto aos stores.",
+      "source": "apps/edge-web/src/router.js",
+      "views": ["runtime", "seguranca"]
+    },
+    {
+      "id": "edge",
+      "kind": "service",
+      "title": "silmer-edge-web · Nginx",
+      "description": "Borda HTTP; proxy da API e SSE sem buffering.",
+      "source": "docker/nginx.conf",
+      "views": ["runtime", "implantacao", "seguranca"]
+    },
+    {
+      "id": "api",
+      "kind": "service",
+      "title": "silmer-api · Fastify",
+      "description": "Composição de módulos, ACL, transações e renderização PDF no Chromium.",
+      "source": "apps/api/src/server.js",
+      "views": ["runtime", "dados", "implantacao", "seguranca", "fluxos"]
+    },
+    {
+      "id": "worker",
+      "kind": "service",
+      "title": "silmer-worker",
+      "description": "Jobs PostgreSQL, tentativas, integrações, antivírus e reconciliação.",
+      "source": "apps/worker/src/worker.js",
+      "views": ["runtime", "dados", "implantacao", "fluxos"]
+    },
+    {
+      "id": "pg",
+      "kind": "store",
+      "title": "silmer-postgres",
+      "description": "Estado oficial, snapshots, auditoria, outbox e jobs. Um banco do monólito.",
+      "source": "modules/database/README.md",
+      "views": ["runtime", "dados", "implantacao", "seguranca", "fluxos"]
+    },
+    {
+      "id": "n8n",
+      "kind": "service",
+      "title": "n8n · schedule",
+      "description": "Orquestração obrigatória; domínio CRM somente pela API autenticada.",
+      "source": "docs/integrations/n8n/README.md",
+      "views": [
+        "contexto",
+        "runtime",
+        "implantacao",
+        "seguranca",
+        "fluxos",
+        "dados"
+      ]
+    },
+    {
+      "id": "n8ndb",
+      "kind": "store",
+      "title": "n8n-db",
+      "description": "Persistência exclusiva do n8n; não é o banco do CRM.",
+      "source": "EASYPANEL-TOPOLOGY.md",
+      "views": ["dados", "implantacao"]
+    },
+    {
+      "id": "evolution",
+      "kind": "service",
+      "title": "silmer-evolution",
+      "description": "Ponte WhatsApp/Baileys; linha e geração cercam o ingresso.",
+      "source": "docs/runbooks/evolution-baileys.md",
+      "views": ["runtime", "implantacao", "fluxos", "dados"]
+    },
+    {
+      "id": "evodb",
+      "kind": "store",
+      "title": "silmer-evolution-db",
+      "description": "Estado exclusivo do transporte.",
+      "source": "EASYPANEL-TOPOLOGY.md",
+      "views": ["dados", "implantacao"]
+    },
+    {
+      "id": "spool",
+      "kind": "store",
+      "title": "Spool privado",
+      "description": "Bytes transitórios compartilhados por API/worker; não é backup.",
+      "source": "docs/runbooks/rustfs-chat-media.md",
+      "views": ["runtime", "dados"]
+    },
+    {
+      "id": "rustfs",
+      "kind": "store",
+      "title": "RustFS privado · schedule",
+      "description": "Objetos por finalidade; acesso autorizado por API/worker.",
+      "source": "docs/runbooks/rustfs-chat-media.md",
+      "views": ["runtime", "dados", "implantacao", "seguranca"]
+    },
+    {
+      "id": "backup",
+      "kind": "service",
+      "title": "silmer-backup",
+      "description": "Cópia dos bancos e objetos conforme runbook; ciclo remoto registrado em08/12.",
+      "source": "EASYPANEL-TOPOLOGY.md",
+      "views": ["dados", "implantacao"]
+    },
+    {
+      "id": "externo",
+      "kind": "store",
+      "title": "Destino externo de backup",
+      "description": "Cópia externa registrada não comprova restore cronometrado ou RPO/RTO.",
+      "source": "docs/runbooks/easypanel-hardening.md",
+      "views": ["dados", "implantacao"]
+    },
+    {
+      "id": "github",
+      "kind": "system",
+      "title": "GitHub · CI e releases",
+      "description": "PR/gates, SHA/digest e promoção; deploy automático existente é preservado.",
+      "source": ".github/workflows/ci.yml",
+      "views": ["implantacao"]
+    },
+    {
+      "id": "auth",
+      "kind": "component",
+      "title": "Autorização e privacidade",
+      "description": "Sessão/CSRF/origem, capacidades, posse e isolamento de linhas; negação na API.",
+      "source": "modules/identity-access/src/index.js",
+      "views": ["seguranca"]
+    },
+    {
+      "id": "audit",
+      "kind": "component",
+      "title": "Auditoria e idempotência",
+      "description": "Efeitos oficiais rastreáveis; logs técnicos mínimos sem payload comercial.",
+      "source": "modules/audit-privacy/src/index.js",
+      "views": ["seguranca", "dados"]
+    },
+    {
+      "id": "restore",
+      "kind": "component",
+      "title": "Gate de recuperação",
+      "description": "RPO60min/RTO240min são objetivos. Gate versionado blocked; requer ensaio.",
+      "source": "ops/recovery/drill-gate.json",
+      "views": ["dados", "implantacao"]
+    }
+  ],
+  "relations": [
+    {
+      "source": "cliente",
+      "target": "whatsapp",
+      "title": "Envia e recebe mensagens"
+    },
+    {
+      "source": "whatsapp",
+      "target": "n8n",
+      "title": "Canal via transporte"
+    },
+    {
+      "source": "loja",
+      "target": "n8n",
+      "title": "Pedido pago e verificação"
+    },
+    {
+      "source": "n8n",
+      "target": "crm",
+      "title": "Comandos autenticados e idempotentes"
+    },
+    {
+      "source": "equipe",
+      "target": "crm",
+      "title": "Atende e decide pedidos"
+    },
+    {
+      "source": "crm",
+      "target": "fabrica",
+      "title": "Ficha autorizada"
+    },
+    {
+      "source": "n8n",
+      "target": "openai",
+      "title": "Contexto mínimo e resposta"
+    },
+    {
+      "source": "n8n",
+      "target": "infinitepay",
+      "title": "Emissão / payment_check"
+    },
+    {
+      "source": "crm",
+      "target": "olist",
+      "title": "Geração autorizada e conferência"
+    },
+    {
+      "source": "crm",
+      "target": "frete",
+      "title": "Cotação / sugestão de endereço"
+    },
+    {
+      "source": "browser",
+      "target": "edge",
+      "title": "HTTPS e SSE"
+    },
+    {
+      "source": "edge",
+      "target": "api",
+      "title": "Proxy HTTP e SSE"
+    },
+    {
+      "source": "api",
+      "target": "pg",
+      "title": "Transações e consultas"
+    },
+    {
+      "source": "worker",
+      "target": "pg",
+      "title": "Reserva jobs e registra resultado"
+    },
+    {
+      "source": "api",
+      "target": "spool",
+      "title": "Recebe mídia"
+    },
+    {
+      "source": "worker",
+      "target": "spool",
+      "title": "Processa e verifica bytes"
+    },
+    {
+      "source": "api",
+      "target": "rustfs",
+      "title": "Arquivos autorizados"
+    },
+    {
+      "source": "worker",
+      "target": "rustfs",
+      "title": "Mídia verificada"
+    },
+    {
+      "source": "worker",
+      "target": "n8n",
+      "title": "Entrega comando autenticado"
+    },
+    {
+      "source": "n8n",
+      "target": "api",
+      "title": "Entrada / reserva final / callback"
+    },
+    {
+      "source": "n8n",
+      "target": "evolution",
+      "title": "Comando de envio"
+    },
+    {
+      "source": "evolution",
+      "target": "whatsapp",
+      "title": "Ponte de transporte"
+    },
+    {
+      "source": "n8n",
+      "target": "n8ndb",
+      "title": "Persistência própria"
+    },
+    {
+      "source": "evolution",
+      "target": "evodb",
+      "title": "Persistência própria"
+    },
+    {
+      "source": "pg",
+      "target": "backup",
+      "title": "Cópia conforme política"
+    },
+    {
+      "source": "rustfs",
+      "target": "backup",
+      "title": "Objetos conforme política"
+    },
+    {
+      "source": "backup",
+      "target": "externo",
+      "title": "Cópia remota"
+    },
+    {
+      "source": "externo",
+      "target": "restore",
+      "title": "Verificação em ensaio separado"
+    },
+    {
+      "source": "github",
+      "target": "edge",
+      "title": "Build/deploy automático"
+    },
+    {
+      "source": "github",
+      "target": "api",
+      "title": "Build/deploy automático"
+    },
+    {
+      "source": "github",
+      "target": "worker",
+      "title": "Build/deploy automático"
+    },
+    {
+      "source": "api",
+      "target": "auth",
+      "title": "Valida cada operação"
+    },
+    {
+      "source": "api",
+      "target": "audit",
+      "title": "Registra decisão na transação"
+    },
+    {
+      "source": "audit",
+      "target": "pg",
+      "title": "Trilha persistida"
+    },
+    {
+      "source": "equipe",
+      "target": "api",
+      "title": "Operação humana autorizada"
+    },
+    {
+      "source": "api",
+      "target": "fabrica",
+      "title": "Snapshot → PDF Chromium"
+    },
+    {
+      "source": "worker",
+      "target": "olist",
+      "title": "Exportação / reconciliação"
+    },
+    {
+      "source": "whatsapp",
+      "target": "evolution",
+      "title": "Mensagem recebida"
+    },
+    {
+      "source": "evolution",
+      "target": "n8n",
+      "title": "Webhook de entrada / recibo"
+    }
+  ],
+  "modules": {
+    "identity-access": {
+      "responsibility": "Contas, capacidades, sessão, CSRF e revogação",
+      "status": "ativo",
+      "source": "modules/identity-access/src/index.js"
+    },
+    "contacts": {
+      "responsibility": "Contact, identidades, cadastro compartilhado e carteira",
+      "status": "ativo",
+      "source": "modules/contacts/src/index.js"
+    },
+    "inbox-channels": {
+      "responsibility": "Conversas, mensagens, posse, linhas e projeções",
+      "status": "ativo",
+      "source": "modules/inbox-channels/src/index.js"
+    },
+    "n8n-integration": {
+      "responsibility": "Eventos canônicos, epoch, reserva e outbox",
+      "status": "ativo",
+      "source": "modules/n8n-integration/src/index.js"
+    },
+    "orders": {
+      "responsibility": "Pedido, itens, snapshot, ficha, recibo, cobrança e mapas",
+      "status": "ativo",
+      "source": "modules/orders/src/index.js"
+    },
+    "olist": {
+      "responsibility": "ERP, OAuth, quota, exportação e reconciliação",
+      "status": "ativo",
+      "source": "modules/olist/src/index.js"
+    },
+    "shipping": {
+      "responsibility": "Cotação Melhor Envio e contratos de frete",
+      "status": "ativo",
+      "source": "modules/shipping/src/index.js"
+    },
+    "configuration": {
+      "responsibility": "Configuração versionada de negócio",
+      "status": "ativo",
+      "source": "modules/configuration/src/index.js"
+    },
+    "catalog": {
+      "responsibility": "Catálogo e preços oficiais",
+      "status": "ativo",
+      "source": "modules/catalog/src/index.js"
+    },
+    "integration-reliability": {
+      "responsibility": "Jobs, idempotência, tentativas, mídia e reconciliação",
+      "status": "ativo",
+      "source": "modules/integration-reliability/src/index.js"
+    },
+    "audit-privacy": {
+      "responsibility": "Auditoria, minimização e retenção",
+      "status": "ativo",
+      "source": "modules/audit-privacy/src/index.js"
+    },
+    "database": {
+      "responsibility": "Migrações e infraestrutura PostgreSQL",
+      "status": "ativo",
+      "source": "modules/database/src/index.js"
+    },
+    "shared": {
+      "responsibility": "Contratos, logs e métricas transversais",
+      "status": "ativo",
+      "source": "modules/shared/src/index.js"
+    },
+    "work-management": {
+      "responsibility": "Handoff e operação ainda usados; preservar partes históricas",
+      "status": "parcial",
+      "source": "modules/work-management/src/index.js"
+    },
+    "deals-pipeline": {
+      "responsibility": "Código histórico de negócios; não usar como base de novas telas",
+      "status": "legado",
+      "source": "modules/deals-pipeline/src/index.js"
+    },
+    "qualification": {
+      "responsibility": "Código histórico de qualificação; jornada atual passa pelo n8n",
+      "status": "legado",
+      "source": "modules/qualification/src/index.js"
+    }
+  },
+  "documents": [
+    {
+      "title": "Comece por aqui",
+      "path": "docs/architecture/README.md"
+    },
+    {
+      "title": "Guia visual",
+      "path": "docs/diagrams/topologia-crm-silmer.md"
+    },
+    {
+      "title": "Visões e dados",
+      "path": "docs/architecture/visoes.md"
+    },
+    {
+      "title": "Fluxos críticos",
+      "path": "docs/architecture/fluxos.md"
+    },
+    {
+      "title": "Manutenção e inventário",
+      "path": "docs/architecture/manutencao.md"
+    },
+    {
+      "title": "Arquitetura canônica",
+      "path": "ARCHITECTURE.md"
+    },
+    {
+      "title": "Desenho técnico",
+      "path": "TECHNICAL-DESIGN.md"
+    },
+    {
+      "title": "Topologia e operação",
+      "path": "EASYPANEL-TOPOLOGY.md"
+    },
+    {
+      "title": "Regras",
+      "path": "RULES.md"
+    },
+    {
+      "title": "Contrato n8n",
+      "path": "docs/integrations/n8n/README.md"
+    },
+    {
+      "title": "Operação WhatsApp",
+      "path": "docs/runbooks/evolution-baileys.md"
+    },
+    {
+      "title": "Mídia e RustFS",
+      "path": "docs/runbooks/rustfs-chat-media.md"
+    },
+    {
+      "title": "Release EasyPanel",
+      "path": "docs/runbooks/easypanel-release.md"
+    },
+    {
+      "title": "Recuperação",
+      "path": "ops/recovery/RUNBOOK.md"
+    },
+    {
+      "title": "Decisão desta ferramenta",
+      "path": "docs/adr/110-documentacao-viva-da-arquitetura.md"
+    }
+  ],
+  "views": [
+    {
+      "id": "contexto",
+      "title": "Contexto da Silmer",
+      "description": "Pessoas, sistemas externos e autoridade do CRM."
+    },
+    {
+      "id": "runtime",
+      "title": "Aplicação em execução",
+      "description": "Borda, API, worker e stores; não comprova tráfego ativo."
+    },
+    {
+      "id": "modulos",
+      "title": "Módulos do monólito",
+      "description": "Responsabilidades revisadas e dependências extraídas de manifests e imports literais."
+    },
+    {
+      "id": "dados",
+      "title": "Dados e recuperação",
+      "description": "Ownership lógico e persistências; backup não equivale a restore."
+    },
+    {
+      "id": "fluxos",
+      "title": "Fluxos comerciais",
+      "description": "Entrada, envio, pedido, cobrança e ERP; detalhes e negativas no guia."
+    },
+    {
+      "id": "seguranca",
+      "title": "Segurança e privacidade",
+      "description": "Fronteiras de confiança, autorização e minimização."
+    },
+    {
+      "id": "implantacao",
+      "title": "Implantação e operação",
+      "description": "Projetos espectro-mvp/schedule na mesma VPS; evidência temporal separada.",
+      "groups": [
+        {
+          "title": "VPS compartilhada · Hostinger / EasyPanel",
+          "groups": [
+            {
+              "title": "Projeto espectro-mvp",
+              "elements": ["edge", "api", "worker", "pg", "backup"]
+            },
+            {
+              "title": "Projeto schedule",
+              "elements": ["n8n", "n8ndb", "evolution", "evodb", "rustfs"]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

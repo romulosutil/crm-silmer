@@ -1,0 +1,133 @@
+{
+  "schemaVersion": 1,
+  "maxAgeHours": 72,
+  "scope": [
+    "espectro-mvp/silmer-*",
+    "schedule/n8n",
+    "schedule/n8n-*",
+    "schedule/rustfs",
+    "schedule/silmer-*"
+  ],
+  "services": [
+    {
+      "project": "espectro-mvp",
+      "name": "silmer-edge-web",
+      "role": "core",
+      "configuredDigest": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "espectro-mvp",
+      "name": "silmer-api",
+      "role": "core",
+      "configuredDigest": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "espectro-mvp",
+      "name": "silmer-worker",
+      "role": "core",
+      "configuredDigest": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "espectro-mvp",
+      "name": "silmer-postgres",
+      "role": "core",
+      "configuredDigest": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "espectro-mvp",
+      "name": "silmer-backup",
+      "role": "core",
+      "configuredDigest": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "espectro-mvp",
+      "name": "silmer-chat-spool-init",
+      "role": "auxiliary",
+      "configuredDigest": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "schedule",
+      "name": "n8n",
+      "role": "shared",
+      "configuredDigest": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "schedule",
+      "name": "n8n-db",
+      "role": "shared",
+      "configuredDigest": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "schedule",
+      "name": "n8n-runner",
+      "role": "shared",
+      "configuredDigest": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "schedule",
+      "name": "n8n-backup-guard",
+      "role": "shared",
+      "configuredDigest": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "schedule",
+      "name": "rustfs",
+      "role": "shared",
+      "configuredDigest": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "schedule",
+      "name": "silmer-evolution",
+      "role": "shared",
+      "configuredDigest": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "schedule",
+      "name": "silmer-evolution-db",
+      "role": "shared",
+      "configuredDigest": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "schedule",
+      "name": "silmer-waha",
+      "role": "historical",
+      "configuredDigest": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "schedule",
+      "name": "silmer-wppconnect",
+      "role": "historical",
+      "configuredDigest": null,
+      "ports": null,
+      "mounts": null
+    }
+  ]
+}

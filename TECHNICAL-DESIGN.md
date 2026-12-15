@@ -1,5 +1,7 @@
 # TDD — CRM Silmer MVP
 
+A [arquitetura viva](docs/architecture/README.md) gera visões do modelo revisado e catálogo de pacotes/imports, migrações e OpenAPI. O extrator não executa a aplicação nem certifica o ambiente alvo; [ADR110](docs/adr/110-documentacao-viva-da-arquitetura.md).
+
 ## Carteira e Mapa de corte — CAR
 
 O contrato está na [ADR 101](docs/adr/101-carteira-de-pedidos-e-mapa-de-corte.md).

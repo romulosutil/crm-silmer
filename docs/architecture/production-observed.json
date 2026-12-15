@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 1,
+  "observedAt": "2026-12-15T12:22:17.507258Z",
+  "source": "easypanel-ui",
+  "coverage": ["services"],
+  "complete": true,
+  "services": [
+    {
+      "project": "espectro-mvp",
+      "name": "silmer-edge-web",
+      "configuredDigest": null,
+      "runningDigests": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "espectro-mvp",
+      "name": "silmer-api",
+      "configuredDigest": null,
+      "runningDigests": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "espectro-mvp",
+      "name": "silmer-worker",
+      "configuredDigest": null,
+      "runningDigests": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "espectro-mvp",
+      "name": "silmer-postgres",
+      "configuredDigest": null,
+      "runningDigests": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "espectro-mvp",
+      "name": "silmer-backup",
+      "configuredDigest": null,
+      "runningDigests": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "espectro-mvp",
+      "name": "silmer-chat-spool-init",
+      "configuredDigest": null,
+      "runningDigests": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "schedule",
+      "name": "n8n",
+      "configuredDigest": null,
+      "runningDigests": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "schedule",
+      "name": "n8n-db",
+      "configuredDigest": null,
+      "runningDigests": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "schedule",
+      "name": "n8n-runner",
+      "configuredDigest": null,
+      "runningDigests": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "schedule",
+      "name": "n8n-backup-guard",
+      "configuredDigest": null,
+      "runningDigests": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "schedule",
+      "name": "rustfs",
+      "configuredDigest": null,
+      "runningDigests": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "schedule",
+      "name": "silmer-evolution",
+      "configuredDigest": null,
+      "runningDigests": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "schedule",
+      "name": "silmer-evolution-db",
+      "configuredDigest": null,
+      "runningDigests": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "schedule",
+      "name": "silmer-waha",
+      "configuredDigest": null,
+      "runningDigests": null,
+      "ports": null,
+      "mounts": null
+    },
+    {
+      "project": "schedule",
+      "name": "silmer-wppconnect",
+      "configuredDigest": null,
+      "runningDigests": null,
+      "ports": null,
+      "mounts": null
+    }
+  ]
+}

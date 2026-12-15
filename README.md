@@ -1,5 +1,7 @@
 # CRM Silmer
 
+A [arquitetura viva](docs/architecture/README.md) reúne mapa LikeC4, guias e catálogo extraído do código. Gere com `npm ci --prefix tools/architecture` e `npm --prefix tools/architecture run build`; abra com `npm --prefix tools/architecture run preview`.
+
 CRM web próprio da Silmer para organizar conversas comerciais, qualificação,
 vendas, PIX e geração da Ficha de Pedido. O produto substituirá integralmente o
 Datacrazy. O primeiro MVP operacional usa WhatsApp Business no n8n; Instagram

@@ -1,6 +1,7 @@
 import { LiveEventDispatcher } from './live-event-dispatcher.js';
 
 export const EVENT_STREAMS_PER_MINUTE = 60;
+const MAX_PENDING_STREAM_WRITES = 100;
 
 const REGISTRATION_FIELDS = [
   'personType',
@@ -77,39 +78,9 @@ export function registerOperationRoutes(api, operations, contextFor) {
       if (query.topic !== undefined && query.topic !== 'inbox') {
         return reply.code(400).send({ error: { code: 'INVALID_REQUEST' } });
       }
-      const access = await authorizeRead(
-        request,
-        operations,
-        'deal.events.read',
-      );
-      const actorId = access.actor.id;
-      if (activeStreams >= 30) {
-        reply.header('retry-after', '1');
-        return reply
-          .code(429)
-          .send({ error: { code: 'SSE_CAPACITY_EXCEEDED' } });
-      }
-      const headerCursor = request.headers['last-event-id'];
-      const after = headerCursor ?? query.after ?? 0;
-      const afterCursor = Number(after);
-      if (!Number.isSafeInteger(afterCursor) || afterCursor < 0) {
-        return reply.code(400).send({ error: { code: 'INVALID_CURSOR' } });
-      }
-      const aheadReset = await dispatcher.reconcileAhead(afterCursor);
-      let accessScope = operations.readAccessScope
-        ? await operations.readAccessScope(access.actor)
-        : null;
-      reply.hijack();
-      reply.raw.writeHead(200, {
-        'cache-control': 'private, no-cache',
-        connection: 'keep-alive',
-        'content-type': 'text/event-stream; charset=utf-8',
-        vary: 'Origin, Cookie',
-        'x-accel-buffering': 'no',
-      });
-      activeStreams += 1;
       let closed = false;
-      let deliveredCursor = afterCursor;
+      let slotHeld = false;
+      let hijacked = false;
       let unsubscribe = () => {};
       const heartbeat = {
         /** @type {ReturnType<typeof globalThis.setInterval>|undefined} */
@@ -118,50 +89,144 @@ export function registerOperationRoutes(api, operations, contextFor) {
       const close = () => {
         if (closed) return;
         closed = true;
-        activeStreams = Math.max(0, activeStreams - 1);
+        if (slotHeld) {
+          slotHeld = false;
+          activeStreams -= 1;
+        }
         if (heartbeat.current) globalThis.clearInterval(heartbeat.current);
         unsubscribe();
+        request.raw.off('close', close);
+        reply.raw.off('close', close);
       };
-      /** @param {unknown} [cursor] */
-      const expire = (cursor) => {
-        if (closed) return;
-        // The browser rechecks its session and leaves the page if access was
-        // revoked. No domain event or identifier is sent after revocation.
+      const disconnected = () =>
+        closed || request.raw.destroyed || reply.raw.destroyed;
+      const disconnectTransport = () => {
         close();
         try {
-          const id = Number.isSafeInteger(cursor) ? `id: ${cursor}\n` : '';
-          reply.raw.write(`${id}event: session.expired\ndata: {}\n\n`);
-          reply.raw.end();
-        } catch {
           reply.raw.destroy?.();
+        } catch {
+          // The transport may already be gone. Never turn this into logout.
         }
       };
-      const stillAuthorized = async () => {
+      /** @param {string} frame */
+      const writeFrame = (frame) => {
+        if (disconnected()) {
+          close();
+          return false;
+        }
         try {
-          const current = await authorizeRead(
-            request,
-            operations,
-            'deal.events.read',
-          );
-          return current.actor.id === actorId ? current.actor : false;
+          // false means buffered, not delivered. Reconnect uses the browser's
+          // last complete event id and the shared dispatcher's existing reset.
+          if (reply.raw.write(frame) === false) {
+            disconnectTransport();
+            return false;
+          }
+          return true;
         } catch {
+          disconnectTransport();
           return false;
         }
       };
-      let writes = Promise.resolve();
-      /** @param {{cursor: number, payload: object, type: string}} event */
-      const write = (event) => {
-        if (closed) return;
-        if (
-          event.type === 'identity.user.changed' &&
-          /** @type {{userId?: string}} */ (event.payload)?.userId === actorId
-        ) {
-          expire(event.cursor);
-          return;
+      request.raw.on('close', close);
+      reply.raw.on('close', close);
+      try {
+        if (disconnected()) return reply;
+        const access = await authorizeRead(
+          request,
+          operations,
+          'deal.events.read',
+        );
+        if (disconnected()) return reply;
+        const actorId = access.actor.id;
+        if (activeStreams >= 30) {
+          reply.header('retry-after', '1');
+          return reply
+            .code(429)
+            .send({ error: { code: 'SSE_CAPACITY_EXCEEDED' } });
         }
-        writes = writes
-          .then(async () => {
-            if (closed) return;
+        const headerCursor = request.headers['last-event-id'];
+        const after = headerCursor ?? query.after ?? 0;
+        const afterCursor = Number(after);
+        if (!Number.isSafeInteger(afterCursor) || afterCursor < 0) {
+          return reply.code(400).send({ error: { code: 'INVALID_CURSOR' } });
+        }
+        // Reserve synchronously: preparations also consume the stream budget.
+        activeStreams += 1;
+        slotHeld = true;
+        const aheadReset = await dispatcher.reconcileAhead(afterCursor);
+        if (disconnected()) return reply;
+        let accessScope = operations.readAccessScope
+          ? await operations.readAccessScope(access.actor)
+          : null;
+        if (disconnected()) return reply;
+        reply.hijack();
+        hijacked = true;
+        reply.raw.writeHead(200, {
+          'cache-control': 'private, no-cache',
+          connection: 'keep-alive',
+          'content-type': 'text/event-stream; charset=utf-8',
+          vary: 'Origin, Cookie',
+          'x-accel-buffering': 'no',
+        });
+        /** @param {unknown} [cursor] */
+        const expire = (cursor) => {
+          if (closed) return;
+          // Keep session expiry separate from transport backpressure.
+          close();
+          try {
+            const id = Number.isSafeInteger(cursor) ? `id: ${cursor}\n` : '';
+            const accepted = reply.raw.write(
+              `${id}event: session.expired\ndata: {}\n\n`,
+            );
+            if (accepted === false) reply.raw.destroy?.();
+            else reply.raw.end();
+          } catch {
+            reply.raw.destroy?.();
+          }
+        };
+        const stillAuthorized = async () => {
+          try {
+            const current = await authorizeRead(
+              request,
+              operations,
+              'deal.events.read',
+            );
+            return current.actor.id === actorId ? current.actor : false;
+          } catch {
+            return false;
+          }
+        };
+        let writes = Promise.resolve();
+        let pendingWrites = 0;
+        /** @param {() => Promise<void>} work */
+        const enqueueWrite = (work) => {
+          if (closed) return;
+          if (pendingWrites >= MAX_PENDING_STREAM_WRITES) {
+            disconnectTransport();
+            return;
+          }
+          pendingWrites += 1;
+          writes = writes
+            .then(async () => {
+              if (!closed) await work();
+            })
+            .catch(() => expire())
+            .finally(() => {
+              pendingWrites -= 1;
+            });
+        };
+        let deliveredCursor = afterCursor;
+        /** @param {{cursor: number, payload: object, type: string}} event */
+        const write = (event) => {
+          if (closed) return;
+          if (
+            event.type === 'identity.user.changed' &&
+            /** @type {{userId?: string}} */ (event.payload)?.userId === actorId
+          ) {
+            expire(event.cursor);
+            return;
+          }
+          enqueueWrite(async () => {
             const currentActor = await stillAuthorized();
             if (!currentActor) return expire();
             if (
@@ -175,38 +240,48 @@ export function registerOperationRoutes(api, operations, contextFor) {
               : { ...event, type: 'stream.reset', payload: {} };
             if (closed) return;
             if (!(await stillAuthorized())) return expire();
-            reply.raw.write(
-              `id: ${event.cursor}\nevent: ${visible.type}\ndata: ${JSON.stringify(visible.payload)}\n\n`,
-            );
-            deliveredCursor = Number(event.cursor);
-          })
-          .catch(expire);
-      };
-      if (aheadReset) write(aheadReset);
-      unsubscribe = dispatcher.subscribe(write, afterCursor);
-      heartbeat.current = globalThis.setInterval(() => {
-        writes = writes
-          .then(async () => {
-            if (closed) return;
+            if (
+              writeFrame(
+                `id: ${event.cursor}\nevent: ${visible.type}\ndata: ${JSON.stringify(visible.payload)}\n\n`,
+              )
+            )
+              deliveredCursor = Number(event.cursor);
+          });
+        };
+        if (!writeFrame(': connected\n\n')) return reply;
+        if (aheadReset) write(aheadReset);
+        unsubscribe = dispatcher.subscribe(write, afterCursor);
+        if (closed) {
+          unsubscribe();
+          return reply;
+        }
+        heartbeat.current = globalThis.setInterval(() => {
+          enqueueWrite(async () => {
             const currentActor = await stillAuthorized();
             if (!currentActor) return expire();
             if (operations.readAccessScope) {
               const nextScope = await operations.readAccessScope(currentActor);
               if (closed) return;
               if (nextScope !== accessScope) {
+                if (!writeFrame('event: stream.reset\ndata: {}\n\n')) return;
                 accessScope = nextScope;
-                reply.raw.write('event: stream.reset\ndata: {}\n\n');
               }
             }
-            if (!closed) reply.raw.write(': heartbeat\n\n');
-          })
-          .catch(expire);
-      }, 15_000);
-      heartbeat.current.unref?.();
-      request.raw.on('close', close);
-      reply.raw.on('close', close);
-      reply.raw.write(': connected\n\n');
-      return reply;
+            writeFrame(': heartbeat\n\n');
+          });
+        }, 15_000);
+        heartbeat.current.unref?.();
+        return reply;
+      } catch (error) {
+        if (hijacked) {
+          disconnectTransport();
+          return reply;
+        }
+        close();
+        throw error;
+      } finally {
+        if (!slotHeld || disconnected()) close();
+      }
     },
   );
 

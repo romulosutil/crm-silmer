@@ -7,6 +7,11 @@ Contato, conversa e mensagem são resolvidos com idempotência. O retorno
 inclui modo, revisão de entrada e geração da automação. A linha geral pode
 seguir o agente; a linha pessoal tem entrada humana atribuída ao titular.
 SSE sinaliza mudança e a Inbox relê os dados autorizados.
+Cada processo limita a 30 streams, incluindo os que ainda estão preparando
+acesso; cada stream limita a 100 trabalhos pendentes. Fila cheia ou transporte
+sem capacidade encerra a conexão para reconexão pelo último evento recebido.
+O reset solicita releitura autorizada; lentidão não encerra a sessão humana.
+[Limites e recuperação do SSE](../adr/111-limitar-pendencias-e-transporte-sse.md).
 
 Na saída humana: API valida posse/linha e grava mensagem, comando e job na
 transação; responde202. O worker reserva o job com SKIP LOCKED e entrega ao

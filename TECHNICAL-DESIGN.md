@@ -1304,6 +1304,14 @@ obrigatórios. Drills isolados demonstram RPO ≤ 60 minutos e RTO ≤ 240 minut
 do conjunto. Mocks não comprovam esses objetivos.
 [Runbook recovery](ops/recovery/RUNBOOK.md), issue #3 e topologia detalham gates.
 
+O agente existente adquire lock Linux não bloqueante antes do ciclo e mantém o
+descritor aberto no pai e nas ferramentas. Contenção retorna75 sem alterar
+status/frescor. TERM/INT interrompem novas etapas e aguardam filhos; timeout
+nunca conta como sucesso. Fonte, permissões, limites e rollout na
+[ADR113](docs/adr/113-exclusao-mutua-do-ciclo-de-backup.md) e no
+[runbook do agente](ops/backup/README.md). A proteção exige o mesmo estado físico;
+não substitui o drill isolado e só cobre produção após implantação verificada.
+
 Monitor off-host, alertas API/worker/jobs/n8n/backup, roteamento e drills
 permanecem issue #11. Hardening deve ser comprovado no container implantado.
 Health público não substitui monitor off-host.

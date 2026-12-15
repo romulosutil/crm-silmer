@@ -19,6 +19,7 @@
     "modules/**/*.js",
     "scripts/**/*.mjs",
     "test/**/*.js",
+    "ops/backup/agent/**/*.mjs",
     "eslint.config.js"
   ],
   "exclude": ["dist", "graphify-out", "historico-datacrazy", "node_modules"]

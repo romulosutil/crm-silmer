@@ -182,8 +182,8 @@
       "id": "backup",
       "kind": "service",
       "title": "silmer-backup",
-      "description": "Cópia dos bancos e objetos conforme runbook; ciclo remoto registrado em08/12.",
-      "source": "EASYPANEL-TOPOLOGY.md",
+      "description": "Cópia dos bancos e objetos; fonte auditada e lock por ciclo. Implantação tem evidência própria.",
+      "source": "ops/backup/README.md",
       "views": ["dados", "implantacao"]
     },
     {
@@ -566,6 +566,10 @@
     {
       "title": "Decisão desta ferramenta",
       "path": "docs/adr/110-documentacao-viva-da-arquitetura.md"
+    },
+    {
+      "title": "Agente de backup e exclusão mútua",
+      "path": "ops/backup/README.md"
     }
   ],
   "views": [

@@ -1,5 +1,10 @@
+import {
+  connectionLossNotifier,
+  observeConnectionFailure,
+} from './connection-failure.js';
+
 /**
- * @typedef {{ query: (sql: string, values?: unknown[]) => Promise<{ rows: unknown[] }>, release: () => void }} DatabaseClient
+ * @typedef {import('./connection-failure.js').ReleasableConnection & { query: (sql: string, values?: unknown[]) => Promise<{ rows: unknown[] }> }} DatabaseClient
  * @typedef {{ connect: () => Promise<DatabaseClient> }} DatabasePool
  */
 
@@ -20,9 +25,10 @@ export class DatabaseConnectionTimeoutError extends Error {
  * @template {DatabaseClient} Client
  * @param {{ connect: () => Promise<Client> }} pool
  * @param {(client: Client) => Promise<T>} work
+ * @param {{onError?: import('./connection-failure.js').ConnectionLossObserver}} [options]
  * @returns {Promise<T>}
  */
-export async function withTransaction(pool, work) {
+export async function withTransaction(pool, work, options = {}) {
   let client;
   try {
     client = await pool.connect();
@@ -35,9 +41,14 @@ export async function withTransaction(pool, work) {
     }
     throw error;
   }
+  const connection = observeConnectionFailure(
+    client,
+    connectionLossNotifier(options.onError),
+  );
   try {
     await client.query('BEGIN');
     const result = await work(client);
+    if (connection.failure()) throw connection.failure();
     await client.query('COMMIT');
     return result;
   } catch (error) {
@@ -48,6 +59,6 @@ export async function withTransaction(pool, work) {
     }
     throw error;
   } finally {
-    client.release();
+    connection.release();
   }
 }

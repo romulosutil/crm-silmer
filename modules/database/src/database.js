@@ -1,5 +1,9 @@
 import { Pool } from 'pg';
 
+import {
+  connectionLossNotifier,
+  observeConnectionFailure,
+} from './connection-failure.js';
 import { loadMigrations } from './migrations.js';
 import { withTransaction } from './transactions.js';
 
@@ -27,13 +31,14 @@ export async function checkDatabaseReadiness(database, migrations) {
 }
 
 /**
- * @param {{ connectionString: string, applicationName?: string, connectionTimeoutMillis?: number, max?: number }} options
+ * @param {{ connectionString: string, applicationName?: string, connectionTimeoutMillis?: number, max?: number, onError?: import('./connection-failure.js').ConnectionLossObserver }} options
  */
 export function createDatabase({
   connectionString,
   applicationName = 'crm-silmer-api',
   connectionTimeoutMillis = 5000,
   max = 10,
+  onError,
 }) {
   if (!connectionString) {
     throw new Error('DATABASE_URL is required');
@@ -45,13 +50,15 @@ export function createDatabase({
     connectionString,
     max,
   });
+  const notifyConnectionLoss = connectionLossNotifier(onError);
+  pool.on('error', notifyConnectionLoss);
   const migrations = loadMigrations();
   const readiness = async () => checkDatabaseReadiness(pool, await migrations);
   /**
    * @template T
    * @param {(client: import('pg').PoolClient) => Promise<T>} work
    */
-  const transaction = (work) => withTransaction(pool, work);
+  const transaction = (work) => withTransaction(pool, work, { onError });
   return Object.freeze({
     assertReady: async () => {
       if (!(await readiness())) {
@@ -66,15 +73,19 @@ export function createDatabase({
      * @template T @param {(client: import('pg').PoolClient) => Promise<T>} work */
     connection: async (work) => {
       const client = await pool.connect();
+      const connection = observeConnectionFailure(client, notifyConnectionLoss);
+      /** @type {Error|undefined} */
+      let workFailure;
       try {
         const result = await work(client);
-        client.release();
+        if (connection.failure()) throw connection.failure();
         return result;
       } catch (error) {
-        client.release(
-          error instanceof Error ? error : new Error('Connection work failed'),
-        );
+        workFailure =
+          error instanceof Error ? error : new Error('Connection work failed');
         throw error;
+      } finally {
+        connection.release(workFailure);
       }
     },
     query: pool.query.bind(pool),

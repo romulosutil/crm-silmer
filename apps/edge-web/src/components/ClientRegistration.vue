@@ -101,6 +101,14 @@ const summary = ref(null);
 const conflictAlert = ref(null);
 const generalAlert = ref(null);
 const notice = ref(null);
+/** design.md §20 (InlineConfirm): asked before typed values are dropped. */
+const discarding = ref(false);
+const keepEditing = ref(null);
+const cancelButton = ref(null);
+/** The form as it was opened, to tell an untouched form from a draft. */
+let openedWith = '';
+/** @type {HTMLElement|null} where "Manter edição" gives the focus back. */
+let discardOrigin = null;
 
 const PARTIAL_SAVE =
   'Celular e e-mail salvos; o restante do cadastro não foi salvo.';
@@ -336,6 +344,8 @@ async function open() {
   formNotice.value = '';
   conflict.value = false;
   conflictState.value = '';
+  discarding.value = false;
+  openedWith = snapshot();
   editing.value = true;
   await nextTick();
   const radios = /** @type {NodeListOf<HTMLInputElement>} */ (
@@ -344,9 +354,16 @@ async function open() {
   ([...radios].find((radio) => radio.checked) ?? radios[0])?.focus();
 }
 
+/** Everything the person can change in this form. */
+function snapshot() {
+  return JSON.stringify([draft, reviewReason.value, reviewConfirmed.value]);
+}
+
 async function close() {
   cepController?.abort();
   cepSequence += 1;
+  discarding.value = false;
+  discardOrigin = null;
   editing.value = false;
   base.value = null;
   cepStatus.value = '';
@@ -364,7 +381,8 @@ function onEscape(event) {
   if (event.defaultPrevented || event.isComposing) return;
   if (target?.tagName === 'SELECT') return;
   event.preventDefault();
-  void cancel();
+  if (discarding.value) keepDraft();
+  else void cancel();
 }
 
 async function useContactName() {
@@ -372,8 +390,32 @@ async function useContactName() {
   await focusField('legalName');
 }
 
+/** Nothing typed closes at once; a draft is only dropped after an answer. */
 async function cancel() {
   if (saving.value) return;
+  if (snapshot() === openedWith) {
+    await leave();
+    return;
+  }
+  discardOrigin = /** @type {HTMLElement|null} */ (
+    globalThis.document.activeElement
+  );
+  discarding.value = true;
+  await nextTick();
+  /** @type {HTMLElement|null} */ (keepEditing.value)?.focus();
+}
+
+async function keepDraft() {
+  const origin = discardOrigin;
+  discarding.value = false;
+  discardOrigin = null;
+  await nextTick();
+  // "Cancelar" left the page while the question was open.
+  if (origin?.isConnected) origin.focus();
+  else /** @type {HTMLElement|null} */ (cancelButton.value)?.focus();
+}
+
+async function leave() {
   const hadConflict = conflict.value;
   await close();
   if (hadConflict) await fetchCurrent();
@@ -525,7 +567,7 @@ function sameRegistration(left, right) {
 
 async function save() {
   const current = base.value;
-  if (!current || saving.value || conflict.value) return;
+  if (!current || saving.value || conflict.value || discarding.value) return;
   generalError.value = '';
   formNotice.value = '';
   const result = normalizeContactRegistration({
@@ -1287,7 +1329,24 @@ onBeforeUnmount(() => {
         />
       </fieldset>
 
-      <div class="inline-actions">
+      <div
+        v-if="discarding"
+        class="op-inline-confirm registration-discard"
+        role="group"
+        :aria-labelledby="fieldId('discard')"
+      >
+        <p :id="fieldId('discard')">
+          Descartar as alterações deste cadastro? O que você digitou e ainda não
+          salvou será perdido.
+        </p>
+        <button ref="keepEditing" type="button" @click="keepDraft">
+          Manter edição
+        </button>
+        <button type="button" class="danger" @click="leave">
+          Descartar alterações
+        </button>
+      </div>
+      <div v-else class="inline-actions">
         <button
           type="submit"
           class="primary"
@@ -1296,7 +1355,12 @@ onBeforeUnmount(() => {
         >
           {{ saving ? 'Salvando…' : 'Salvar cadastro' }}
         </button>
-        <button type="button" :disabled="saving" @click="cancel">
+        <button
+          ref="cancelButton"
+          type="button"
+          :disabled="saving"
+          @click="cancel"
+        >
           Cancelar
         </button>
       </div>
@@ -1400,6 +1464,24 @@ onBeforeUnmount(() => {
 
 .registration-use-name {
   justify-self: start;
+}
+
+/* 44 px only for fingers: on a notebook it stays an inline link. */
+@media (pointer: coarse) {
+  .registration-use-name {
+    min-block-size: var(--target-min);
+    text-align: start;
+  }
+}
+
+.registration-discard {
+  border: 0;
+  border-radius: var(--radius-md);
+}
+
+/* The question on its own line keeps both answers side by side. */
+.registration-discard p {
+  flex: 1 0 100%;
 }
 
 .registration-notice {

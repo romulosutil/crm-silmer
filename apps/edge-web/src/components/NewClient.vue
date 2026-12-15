@@ -185,7 +185,7 @@ onBeforeUnmount(() => controller?.abort());
   padding: var(--space-2) var(--space-3);
   color: var(--color-text);
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
 }
 

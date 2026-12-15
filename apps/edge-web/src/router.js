@@ -82,7 +82,7 @@ export const router = createRouter({
       path: '/clientes/:clientId?',
       component: ClientsView,
       props: (route) => ({ selectedId: String(route.params.clientId ?? '') }),
-      meta: { title: 'Clientes' },
+      meta: { title: 'Clientes', viewKey: 'clientes' },
     },
     {
       path: '/meus-clientes/:clientId?',

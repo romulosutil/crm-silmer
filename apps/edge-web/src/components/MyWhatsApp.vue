@@ -23,6 +23,9 @@ const root = ref(null);
 const title = ref(null);
 const qrTrigger = ref(null);
 const codeTrigger = ref(null);
+const disconnectTrigger = ref(null);
+const keepButton = ref(null);
+const confirmingDisconnect = ref(false);
 const lastMode = ref('qr');
 // Fallback only for a server that does not report challenge metadata.
 const challengeId = ref('');
@@ -55,6 +58,13 @@ const line = computed(() => state.value?.line);
 const reconnecting = computed(
   () =>
     line.value?.state === 'disconnected' && Boolean(line.value.maskedNumber),
+);
+const canDisconnect = computed(
+  () =>
+    state.value?.available === true &&
+    ['connected', 'awaiting_pairing', 'validating', 'blocked'].includes(
+      line.value?.state,
+    ),
 );
 const operation = computed(
   () => state.value?.operation ?? line.value?.operation,
@@ -226,6 +236,24 @@ async function control(action) {
     }
   }
 }
+// SH-08 / design.md §8 (InlineConfirm): asked in place, focus on "Manter".
+async function askDisconnect() {
+  if (busy.value) return;
+  confirmingDisconnect.value = true;
+  await nextTick();
+  keepButton.value?.focus();
+  // Both answers in view, clear of the phone's bottom navigation.
+  keepButton.value?.parentElement?.scrollIntoView({ block: 'nearest' });
+}
+async function closeDisconnect() {
+  confirmingDisconnect.value = false;
+  await nextTick();
+  disconnectTrigger.value?.focus();
+}
+function confirmDisconnect() {
+  void closeDisconnect();
+  void control('disconnect');
+}
 /** @param {'qr'|'code'} mode */
 async function challenge(mode) {
   if (challengeLocked.value) return;
@@ -334,10 +362,14 @@ async function challenge(mode) {
     }
   }
 }
+// The question describes one state; when the line moves on, it is asked anew.
+watch([() => line.value?.state, canDisconnect], () => {
+  confirmingDisconnect.value = false;
+});
 // Keyboard focus never falls to <body> when the control it was on goes away
 // (challenge closed or expired, cancel, state change after a command).
 watch(
-  [secret, requestingChallenge, () => line.value?.state],
+  [secret, requestingChallenge, () => line.value?.state, canDisconnect],
   () => {
     if (!root.value?.contains(document.activeElement)) return;
     void nextTick(() => {
@@ -499,27 +531,48 @@ onBeforeUnmount(() => {
           <button type="button" @click="closeChallenge">Fechar desafio</button>
         </div>
       </template>
+    </template>
+    <div class="inline-actions">
+      <div
+        v-if="canDisconnect && confirmingDisconnect"
+        class="op-inline-confirm"
+        role="group"
+        aria-labelledby="my-whatsapp-disconnect"
+        @keydown.esc.prevent="closeDisconnect"
+      >
+        <p id="my-whatsapp-disconnect">
+          Desconectar seu WhatsApp?
+          {{
+            line.state === 'connected'
+              ? 'O CRM para de enviar e de receber mensagens por esta linha até você reconectar.'
+              : 'A tentativa de conexão é encerrada e, para usar esta linha, você precisará conectar de novo.'
+          }}
+          Sua carteira e o histórico continuam no CRM.
+        </p>
+        <button ref="keepButton" type="button" @click="closeDisconnect">
+          Manter
+        </button>
+        <button type="button" class="danger" @click="confirmDisconnect">
+          Desconectar WhatsApp
+        </button>
+      </div>
       <button
-        v-if="
-          state.available &&
-          ['connected', 'awaiting_pairing', 'validating', 'blocked'].includes(
-            line.state,
-          )
-        "
+        v-else-if="canDisconnect"
+        ref="disconnectTrigger"
         type="button"
         :aria-disabled="busy ? 'true' : undefined"
-        @click="control('disconnect')"
+        @click="askDisconnect"
       >
         Desconectar
       </button>
-    </template>
-    <button
-      type="button"
-      :aria-disabled="busy ? 'true' : undefined"
-      @click="!busy && refresh()"
-    >
-      Atualizar estado
-    </button>
+      <button
+        type="button"
+        :aria-disabled="busy ? 'true' : undefined"
+        @click="!busy && refresh()"
+      >
+        Atualizar estado
+      </button>
+    </div>
   </section>
 </template>
 
@@ -535,6 +588,19 @@ onBeforeUnmount(() => {
   cursor: not-allowed;
   opacity: 0.55;
   box-shadow: none;
+}
+.op-inline-confirm {
+  flex: 1 1 100%;
+  border-radius: var(--radius-md);
+}
+/* The question takes the row; the two answers stay side by side below it. */
+.op-inline-confirm p {
+  flex-basis: 100%;
+}
+@media (max-width: 768px), (pointer: coarse) {
+  .my-whatsapp button {
+    min-block-size: var(--target-min);
+  }
 }
 .pairing-qr {
   display: block;

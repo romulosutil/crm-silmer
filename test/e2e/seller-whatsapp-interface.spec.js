@@ -555,8 +555,14 @@ test('alternar de aplicativo mantém a desconexão em andamento', async ({
     await route.fulfill({ status: 202, json: {} });
   });
   await page.goto('/conta');
-  const disconnect = page.getByRole('button', { name: 'Desconectar' });
+  const disconnect = page.getByRole('button', {
+    name: 'Desconectar',
+    exact: true,
+  });
   await disconnect.click();
+  // SH-08: the first touch only asks.
+  expect(writes).toBe(0);
+  await page.getByRole('button', { name: 'Desconectar WhatsApp' }).click();
   try {
     await expect.poll(() => writes).toBe(1);
     const refreshed = page.waitForResponse('**/api/v1/me/whatsapp');
@@ -1045,7 +1051,20 @@ test('linha bloqueada explica o motivo e permite desconectar', async ({
     ),
   ).toBeVisible();
   await axeEverywhere(page);
-  await page.getByRole('button', { name: 'Desconectar' }).focus();
+  const disconnect = page.getByRole('button', {
+    name: 'Desconectar',
+    exact: true,
+  });
+  await disconnect.focus();
+  await page.keyboard.press('Enter');
+  // SH-08: asked in place, "Manter" has the focus and Esc gives it back.
+  await expect(page.getByRole('button', { name: 'Manter' })).toBeFocused();
+  await axeEverywhere(page);
+  await page.keyboard.press('Escape');
+  await expect(disconnect).toBeFocused();
+  await page.keyboard.press('Enter');
+  expect(commands).toHaveLength(0);
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await expect(page.getByText('Desconectado', { exact: false })).toBeVisible();
   expect(commands).toEqual([

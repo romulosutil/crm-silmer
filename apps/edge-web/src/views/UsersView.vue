@@ -5,11 +5,13 @@ import {
   nextTick,
   onBeforeUnmount,
   onMounted,
+  reactive,
   ref,
   watch,
 } from 'vue';
 import { brand } from '../brand/index.js';
 import { ApiError, commandKey, request } from '../lib/api-client.js';
+import { openDialog } from '../lib/ui.js';
 
 const props = defineProps({
   announce: { type: Function, required: true },
@@ -30,13 +32,32 @@ const UPDATE_REASON = 'Conta atualizada pelo administrador comercial';
 const DELETE_REASON =
   'Conta sem histórico excluída pelo administrador comercial';
 
+const SKELETON_ROWS = 5;
 const heading = ref(null);
+const listHeading = ref(null);
 const users = ref([]);
 const loading = ref(true);
+const loaded = ref(false);
+const loadError = ref('');
 const busy = ref(false);
 /** Credentials of the account just created, kept only until the panel closes. */
 const handover = ref(null);
 const editing = ref(null);
+const editDialog = ref(null);
+const editNotice = ref(null);
+const editError = ref('');
+const keepEditing = ref(null);
+/** What leaves the edit dialog once the typed changes are discarded.
+ * @type {import('vue').Ref<''|'close'|'disable'>} */
+const discarding = ref('');
+const draft = reactive({
+  accessType: 'seller',
+  email: '',
+  name: '',
+  olistEnabled: false,
+  password: '',
+});
+let pressedOnBackdrop = false;
 const copied = ref(false);
 const confirmingDelete = ref(null);
 const confirmingDisable = ref(null);
@@ -107,16 +128,31 @@ onBeforeUnmount(() => {
   if (fallbackTimer) globalThis.clearInterval(fallbackTimer);
 });
 
+// SH-10: a failed read says so in the list's own region, with the way to try
+// again; it is never an empty list with "0 contas". A list already read stays.
 async function load(silent = false) {
   if (!silent) loading.value = true;
   try {
     const response = await request('/api/v1/users');
     users.value = response.data.users ?? [];
-  } catch (error) {
-    if (!silent) props.showError(publicMessage(error));
+    loaded.value = true;
+    loadError.value = '';
+  } catch {
+    if (!silent)
+      loadError.value = loaded.value
+        ? 'Não foi possível atualizar as contas. A lista pode estar desatualizada.'
+        : 'Não foi possível carregar as contas.';
   } finally {
     if (!silent) loading.value = false;
   }
+}
+
+async function retryLoad() {
+  if (loading.value) return;
+  await load();
+  if (loadError.value) return;
+  await nextTick();
+  listHeading.value?.focus();
 }
 
 function flushLiveRefresh() {
@@ -176,46 +212,48 @@ async function submitCreate(event) {
   }
 }
 
-/** @param {SubmitEvent} event */
-async function submitEdit(event) {
-  const form = /** @type {HTMLFormElement} */ (event.currentTarget);
-  const values = formValues(form);
+/** Only what the person changed: what is sent, and what would be lost. */
+function editChanges() {
   const target = editing.value;
-  props.showError('');
+  /** @type {Record<string, string | boolean | number>} */
+  const changes = {};
+  if (!target) return changes;
+  if (draft.name !== target.name) changes.name = draft.name;
+  if (draft.email !== target.email) changes.email = draft.email;
+  if (draft.password !== '') changes.password = draft.password;
+  if (draft.accessType !== accessType(target))
+    changes.accessType = draft.accessType;
+  if (draft.olistEnabled !== (target.olistEnabled === true)) {
+    changes.olistEnabled = draft.olistEnabled;
+    changes.expectedOlistAuthorizationVersion =
+      target.olistAuthorizationVersion ?? 0;
+  }
+  return changes;
+}
+
+async function submitEdit() {
+  const target = editing.value;
+  if (!target || busy.value) return;
+  const changes = editChanges();
+  if (!Object.keys(changes).length) return closeEdit();
+  const { name } = draft;
+  editError.value = '';
   busy.value = true;
   try {
-    /** @type {Record<string, string | boolean | number>} */
-    const body = { reason: UPDATE_REASON };
-    if (values.name !== target.name) body.name = values.name;
-    if (values.email !== target.email) body.email = values.email;
-    if (values.password !== '') body.password = values.password;
-    if (values.accessType && values.accessType !== accessType(target))
-      body.accessType = values.accessType;
-    const olistEnabled = values.olistEnabled === 'on';
-    const ownDisabledCheckbox =
-      target.id === currentUser.value.id && target.olistEnabled !== true;
-    if (
-      !ownDisabledCheckbox &&
-      olistEnabled !== (target.olistEnabled === true)
-    ) {
-      body.olistEnabled = olistEnabled;
-      body.expectedOlistAuthorizationVersion =
-        target.olistAuthorizationVersion ?? 0;
-    }
-    if (Object.keys(body).length === 1) {
-      editing.value = null;
-      return;
-    }
     await request(`/api/v1/users/${encodeURIComponent(target.id)}`, {
       method: 'PATCH',
       idempotencyKey: commandKey(),
-      body,
+      body: { reason: UPDATE_REASON, ...changes },
     });
-    editing.value = null;
+    await closeEdit();
     await load();
-    props.announce(`Conta de ${values.name} atualizada.`);
+    props.announce(`Conta de ${name} atualizada.`);
   } catch (error) {
-    props.showError(publicMessage(error));
+    // The shell's notice sits behind an open modal: the reason shows here,
+    // with everything typed kept.
+    editError.value = publicMessage(error);
+    await nextTick();
+    editNotice.value?.focus();
   } finally {
     busy.value = false;
   }
@@ -238,7 +276,6 @@ async function changeDisabled(user, disabled) {
         body: { reason: UPDATE_REASON },
       },
     );
-    editing.value = null;
     await load();
     changed = true;
     if (disabled) {
@@ -276,7 +313,6 @@ function rowTrigger(user) {
 function requestDisable(user) {
   disableTrigger = actionMenuTrigger.value ?? rowTrigger(user);
   closeActionMenu();
-  editing.value = null;
   props.showError('');
   confirmingDisable.value = user;
 }
@@ -328,6 +364,8 @@ async function deleteUser() {
     await load();
     confirmingDelete.value = null;
     props.announce(`Conta de ${user.name} excluída.`);
+    await nextTick();
+    listHeading.value?.focus();
   } catch (error) {
     props.showError(publicMessage(error));
   } finally {
@@ -353,14 +391,85 @@ async function copyMarkdown() {
 }
 
 /** @param {Record<string, any>} user */
-function startEdit(user) {
+async function startEdit(user) {
+  const trigger = actionMenuTrigger.value ?? rowTrigger(user);
   closeActionMenu();
   props.showError('');
+  Object.assign(draft, {
+    accessType: accessType(user),
+    email: user.email,
+    name: user.name,
+    olistEnabled: user.olistEnabled === true,
+    password: '',
+  });
+  editError.value = '';
+  discarding.value = '';
   editing.value = user;
+  await nextTick();
+  openDialog(editDialog.value, trigger);
+}
+
+/** Resolves once the dialog closed and the focus is back on the trigger. */
+function closeEdit() {
+  return /** @type {Promise<void>} */ (
+    new Promise((resolve) => {
+      const dialog = editDialog.value;
+      if (!dialog?.open) return resolve();
+      dialog.addEventListener('close', () => resolve(), { once: true });
+      dialog.close();
+    })
+  );
+}
+
+/** SH-10: Esc, the backdrop, "Cancelar" and "Desativar conta" all leave
+ * through here; what was typed is only lost after a second, explicit yes.
+ * @param {'close'|'disable'} next */
+async function leaveEdit(next) {
+  if (busy.value) return;
+  if (discarding.value === '' && Object.keys(editChanges()).length) {
+    discarding.value = next;
+    await nextTick();
+    keepEditing.value?.focus();
+    return;
+  }
+  const user = editing.value;
+  await closeEdit();
+  // The confirmation replaces the dialog, never sits on top of it.
+  if (next === 'disable') requestDisable(user);
+}
+
+async function keepEdit() {
+  discarding.value = '';
+  await nextTick();
+  editDialog.value?.querySelector('input')?.focus();
+}
+
+// Handled on the key, not only on `cancel`: a second Esc in a row closes a
+// native dialog without asking again.
+function escapeEdit() {
+  if (discarding.value) void keepEdit();
+  else void leaveEdit('close');
+}
+
+// Only a press and a release both on the backdrop: dragging a text selection
+// out of a field must not close the dialog.
+/** @param {PointerEvent} event */
+function pressedEdit(event) {
+  pressedOnBackdrop = event.target === editDialog.value;
+}
+/** @param {MouseEvent} event */
+function releasedEdit(event) {
+  if (
+    pressedOnBackdrop &&
+    event.target === editDialog.value &&
+    !discarding.value
+  )
+    void leaveEdit('close');
+  pressedOnBackdrop = false;
 }
 
 /** @param {Record<string, any>} user @param {MouseEvent} event */
-function toggleActionMenu(user, event) {
+async function toggleActionMenu(user, event) {
   if (actionMenuFor.value?.id === user.id) {
     closeActionMenu();
     return;
@@ -369,21 +478,25 @@ function toggleActionMenu(user, event) {
   const trigger = /** @type {HTMLElement} */ (event.currentTarget);
   const bounds = trigger.getBoundingClientRect();
   const menuWidth = 160;
-  const menuHeight = user.canDelete ? 132 : 96;
   const edge = 8;
-  const openBelow = globalThis.innerHeight - bounds.bottom >= menuHeight + edge;
-
-  actionMenuPosition.value = {
-    left: Math.min(
-      Math.max(edge, bounds.right - menuWidth),
-      globalThis.innerWidth - menuWidth - edge,
-    ),
-    top: openBelow
-      ? bounds.bottom + 4
-      : Math.max(edge, bounds.top - menuHeight - 4),
-  };
+  const left = Math.min(
+    Math.max(edge, bounds.right - menuWidth),
+    globalThis.innerWidth - menuWidth - edge,
+  );
+  actionMenuPosition.value = { left, top: bounds.bottom + 4 };
   actionMenuTrigger.value = trigger;
   actionMenuFor.value = user;
+  await nextTick();
+  // Its own height decides the side: the items are taller under a finger.
+  const menuHeight = actionMenu.value?.offsetHeight ?? 0;
+  if (globalThis.innerHeight - bounds.bottom < menuHeight + edge)
+    actionMenuPosition.value = {
+      left,
+      top: Math.max(edge, bounds.top - menuHeight - 4),
+    };
+  // Opened by the keyboard: the menu is teleported to the end of the page,
+  // out of reach of the next Tab.
+  if (event.detail === 0) actionMenu.value?.querySelector('button')?.focus();
 }
 
 function closeActionMenu() {
@@ -489,36 +602,65 @@ function formValues(form) {
     </p>
 
     <div v-else class="users-layout">
-      <section class="surface" aria-labelledby="users-overview">
+      <section class="surface users-list" aria-labelledby="users-overview">
         <div class="count-line">
           <div>
-            <h2 id="users-overview">Usuários do CRM</h2>
+            <h2 id="users-overview" ref="listHeading" tabindex="-1">
+              Usuários do CRM
+            </h2>
           </div>
-          <p v-if="!loading">
+          <p v-if="loaded && !loadError">
             {{ users.length }} contas · {{ activeCount }} ativas ·
             {{ users.length - activeCount }} desativadas
           </p>
+          <span
+            v-else-if="!loadError"
+            class="users-skeleton-count"
+            aria-hidden="true"
+          ></span>
         </div>
 
-        <p v-if="loading" role="status">Carregando contas…</p>
-        <div v-else class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th scope="col">Usuário</th>
-                <th scope="col">Acesso</th>
-                <th scope="col">Situação</th>
-                <th scope="col">Criado em</th>
-                <th scope="col"><span class="sr-only">Ações</span></th>
+        <div v-if="loadError" class="audit-note" role="alert">
+          <p>{{ loadError }}</p>
+          <button
+            type="button"
+            :aria-disabled="loading ? 'true' : undefined"
+            @click="retryLoad"
+          >
+            {{ loading ? 'Consultando…' : 'Tentar novamente' }}
+          </button>
+        </div>
+        <!-- Skeleton (design.md §8): the rows the list is about to fill, so the
+             form below keeps its place. -->
+        <template v-else-if="!loaded">
+          <p class="sr-only" role="status">Carregando contas…</p>
+          <div class="users-skeleton" aria-hidden="true">
+            <span v-for="row in SKELETON_ROWS" :key="row"></span>
+          </div>
+        </template>
+        <!-- The roles keep the table a table for a screen reader where the
+             rows are laid out as cards. -->
+        <div v-if="loaded" class="table-wrap">
+          <table class="data-table" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">Usuário</th>
+                <th scope="col" role="columnheader">Acesso</th>
+                <th scope="col" role="columnheader">Situação</th>
+                <th scope="col" role="columnheader">Criado em</th>
+                <th scope="col" role="columnheader">
+                  <span class="sr-only">Ações</span>
+                </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               <tr
                 v-for="user in users"
                 :key="user.id"
+                role="row"
                 :data-disabled="Boolean(user.disabledAt)"
               >
-                <td>
+                <td role="cell">
                   <div class="user-cell">
                     <span class="avatar" aria-hidden="true">
                       {{ initials(user.name) }}
@@ -529,7 +671,7 @@ function formValues(form) {
                     </div>
                   </div>
                 </td>
-                <td>
+                <td role="cell" data-label="Acesso">
                   <span
                     class="badge"
                     :data-tone="isAdminUser(user) ? 'info' : undefined"
@@ -537,7 +679,7 @@ function formValues(form) {
                     {{ accessLabel(user) }}
                   </span>
                 </td>
-                <td>
+                <td role="cell" data-label="Situação">
                   <span
                     class="badge"
                     :data-tone="user.disabledAt ? 'warning' : 'success'"
@@ -545,8 +687,10 @@ function formValues(form) {
                     {{ user.disabledAt ? 'Desativado' : 'Ativo' }}
                   </span>
                 </td>
-                <td>{{ formatDate(user.createdAt) }}</td>
-                <td class="row-menu-cell">
+                <td role="cell" data-label="Criado em">
+                  {{ formatDate(user.createdAt) }}
+                </td>
+                <td class="row-menu-cell" role="cell">
                   <button
                     class="row-menu-trigger"
                     type="button"
@@ -679,108 +823,142 @@ function formValues(form) {
       </section>
     </div>
 
-    <div v-if="editing" class="overlay" @click.self="editing = null">
-      <div
-        class="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="edit-title"
-      >
+    <dialog
+      ref="editDialog"
+      class="command-dialog"
+      aria-labelledby="edit-title"
+      @cancel.prevent="escapeEdit"
+      @keydown.esc.prevent.stop="escapeEdit"
+      @pointerdown="pressedEdit"
+      @click="releasedEdit"
+      @close="editing = null"
+    >
+      <form v-if="editing" @submit.prevent="submitEdit">
         <h2 id="edit-title">{{ editing.name }}</h2>
-        <form @submit.prevent="submitEdit">
-          <label for="edit-name">Nome</label>
+        <p
+          v-if="editError"
+          ref="editNotice"
+          class="edit-error"
+          role="alert"
+          tabindex="-1"
+        >
+          {{ editError }}
+        </p>
+        <label for="edit-name">Nome</label>
+        <input
+          id="edit-name"
+          v-model="draft.name"
+          name="name"
+          type="text"
+          required
+        />
+        <label for="edit-email">E-mail</label>
+        <input
+          id="edit-email"
+          v-model="draft.email"
+          name="email"
+          type="email"
+          required
+        />
+        <label for="edit-access">Perfil de acesso</label>
+        <select
+          id="edit-access"
+          v-model="draft.accessType"
+          name="accessType"
+          :disabled="busy || editing.id === currentUser.id"
+          :aria-describedby="
+            editing.id === currentUser.id ? 'own-access-help' : undefined
+          "
+        >
+          <option value="seller">Vendedor</option>
+          <option value="finance">Financeiro</option>
+          <option value="admin">Administrador</option>
+        </select>
+        <p
+          v-if="editing.id === currentUser.id"
+          id="own-access-help"
+          class="field-help"
+        >
+          Seu próprio perfil de acesso não pode ser alterado.
+        </p>
+        <label class="olist-checkbox" for="edit-olist">
           <input
-            id="edit-name"
-            name="name"
-            type="text"
-            :value="editing.name"
-            required
-          />
-          <label for="edit-email">E-mail</label>
-          <input
-            id="edit-email"
-            name="email"
-            type="email"
-            :value="editing.email"
-            required
-          />
-          <label for="edit-access">Perfil de acesso</label>
-          <select
-            id="edit-access"
-            name="accessType"
-            :value="accessType(editing)"
-            :disabled="busy || editing.id === currentUser.id"
-            :aria-describedby="
-              editing.id === currentUser.id ? 'own-access-help' : undefined
+            id="edit-olist"
+            v-model="draft.olistEnabled"
+            name="olistEnabled"
+            type="checkbox"
+            :disabled="
+              busy ||
+              (editing.id === currentUser.id && editing.olistEnabled !== true)
             "
-          >
-            <option value="seller">Vendedor</option>
-            <option value="finance">Financeiro</option>
-            <option value="admin">Administrador</option>
-          </select>
-          <p
-            v-if="editing.id === currentUser.id"
-            id="own-access-help"
-            class="field-help"
-          >
-            Seu próprio perfil de acesso não pode ser alterado.
-          </p>
-          <label class="olist-checkbox" for="edit-olist">
-            <input
-              id="edit-olist"
-              name="olistEnabled"
-              type="checkbox"
-              :checked="editing.olistEnabled === true"
-              :disabled="
-                busy ||
-                (editing.id === currentUser.id && editing.olistEnabled !== true)
-              "
-              aria-describedby="edit-olist-help"
-            />
-            Habilitado Olist
-          </label>
-          <p id="edit-olist-help" class="field-help">
-            {{
-              editing.id === currentUser.id && editing.olistEnabled !== true
-                ? 'Outro administrador deve habilitar seu acesso ao Olist.'
-                : 'A alteração vale para as sessões e operações em andamento.'
-            }}
-          </p>
-          <label for="edit-password">Nova senha</label>
-          <input
-            id="edit-password"
-            name="password"
-            type="text"
-            autocomplete="off"
-            placeholder="Deixe em branco para manter a atual"
+            aria-describedby="edit-olist-help"
           />
-          <p class="field-help">
-            Trocar a senha não derruba as sessões abertas: ela vale a partir do
-            próximo login.
+          Habilitado Olist
+        </label>
+        <p id="edit-olist-help" class="field-help">
+          {{
+            editing.id === currentUser.id && editing.olistEnabled !== true
+              ? 'Outro administrador deve habilitar seu acesso ao Olist.'
+              : 'A alteração vale para as sessões e operações em andamento.'
+          }}
+        </p>
+        <label for="edit-password">Nova senha</label>
+        <input
+          id="edit-password"
+          v-model="draft.password"
+          name="password"
+          type="text"
+          autocomplete="off"
+          placeholder="Deixe em branco para manter a atual"
+        />
+        <p class="field-help">
+          Trocar a senha não derruba as sessões abertas: ela vale a partir do
+          próximo login.
+        </p>
+        <div
+          v-if="discarding"
+          class="op-inline-confirm"
+          role="group"
+          aria-labelledby="edit-discard"
+        >
+          <p id="edit-discard">
+            Descartar as alterações desta conta? Nada do que você mudou aqui foi
+            salvo.
           </p>
-          <div class="dialog-footer">
+          <button ref="keepEditing" type="button" @click="keepEdit">
+            Manter edição
+          </button>
+          <button type="button" class="danger" @click="leaveEdit(discarding)">
+            Descartar alterações
+          </button>
+        </div>
+        <div v-else class="dialog-footer">
+          <button
+            v-if="editing.id !== currentUser.id && !editing.disabledAt"
+            class="danger"
+            type="button"
+            :disabled="busy"
+            @click="leaveEdit('disable')"
+          >
+            Desativar conta
+          </button>
+          <span v-else></span>
+          <div class="button-row">
             <button
-              v-if="editing.id !== currentUser.id && !editing.disabledAt"
-              class="danger"
+              class="quiet"
               type="button"
               :disabled="busy"
-              @click="requestDisable(editing)"
+              @click="leaveEdit('close')"
             >
-              Desativar conta
+              Cancelar
             </button>
-            <span v-else></span>
-            <div class="button-row">
-              <button class="quiet" type="button" @click="editing = null">
-                Cancelar
-              </button>
-              <button class="primary" type="submit" :disabled="busy">
-                {{ busy ? 'Salvando…' : 'Salvar alterações' }}
-              </button>
-            </div>
+            <button class="primary" type="submit" :disabled="busy">
+              {{ busy ? 'Salvando…' : 'Salvar alterações' }}
+            </button>
           </div>
-        </form>
-      </div>
-    </div>
+        </div>
+      </form>
+    </dialog>
 
     <div
       v-if="confirmingDisable"
@@ -869,3 +1047,123 @@ function formValues(form) {
     </div>
   </div>
 </template>
+
+<style scoped>
+.users-list {
+  container-type: inline-size;
+}
+.users-list .audit-note {
+  margin-block: 0 var(--space-4);
+}
+.op-inline-confirm {
+  border-radius: var(--radius-md);
+}
+.op-inline-confirm p {
+  flex-basis: 100%;
+}
+.edit-error {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--status-error-text);
+  background: var(--status-error-surface);
+  border-radius: var(--radius-md);
+}
+/* Still boxes with the height of what they stand for. */
+.users-skeleton {
+  display: grid;
+  gap: var(--space-4);
+}
+.users-skeleton span {
+  block-size: 3.25rem;
+}
+.users-skeleton span,
+.users-skeleton-count {
+  background: var(--color-surface-raised);
+  border-radius: var(--radius-sm);
+}
+.users-skeleton-count {
+  inline-size: 14rem;
+  block-size: 1.25rem;
+}
+/* SH-10: the menu is always in view. The account column gives way first,
+   breaking a long e-mail, and the others keep their words whole. */
+.data-table td:first-child {
+  min-inline-size: 10rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.data-table :is(th, td):not(:first-child) {
+  white-space: nowrap;
+}
+/* A button that takes the touch target on phones and tablets. */
+@media (max-width: 768px), (pointer: coarse) {
+  .users-page button,
+  .command-dialog button,
+  .row-menu-popover .small {
+    min-block-size: var(--target-min);
+  }
+  .row-menu-trigger {
+    inline-size: var(--target-min);
+    block-size: var(--target-min);
+  }
+}
+/* SH-10 / PRODUCT.md (mobile-first): where the table does not fit, each
+   account is a card with everything in view, the menu beside the name. */
+@container (max-width: 38rem) {
+  .users-skeleton span {
+    block-size: 6.5rem;
+  }
+  .data-table,
+  .data-table tbody {
+    display: block;
+  }
+  .data-table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .data-table tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: var(--space-3) var(--space-4);
+    padding-block: var(--space-4);
+    border-block-end: 1px solid var(--color-border-subtle);
+  }
+  .data-table tbody tr:first-child {
+    padding-block-start: 0;
+  }
+  .data-table tbody tr:last-child {
+    padding-block-end: 0;
+    border-block-end: 0;
+  }
+  .data-table td,
+  .data-table .row-menu-cell {
+    inline-size: auto;
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+  }
+  .data-table td:first-child {
+    flex: 1 1 calc(100% - var(--target-min) - var(--space-4));
+  }
+  /* Beside the name: the menu leads the facts, which wrap below. */
+  .data-table .row-menu-cell {
+    flex: none;
+    order: 1;
+  }
+  .data-table td[data-label] {
+    order: 2;
+  }
+  .data-table td[data-label]::before {
+    display: block;
+    margin-block-end: var(--space-1);
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    content: attr(data-label);
+  }
+}
+</style>

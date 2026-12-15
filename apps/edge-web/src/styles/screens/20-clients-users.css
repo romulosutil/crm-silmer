@@ -471,7 +471,7 @@ details.exact summary {
 
 .users-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 23rem;
+  grid-template-columns: minmax(0, 1fr) clamp(18rem, 24vw, 23rem);
   align-items: start;
   gap: var(--space-6);
 }
@@ -516,11 +516,7 @@ details.exact summary {
 
 .user-email {
   color: var(--color-text-muted);
-  font-size: 0.8rem;
-}
-
-.data-table tr[data-disabled='true'] td:not(:last-child) {
-  opacity: 0.55;
+  font-size: var(--text-xs);
 }
 
 .row-actions {

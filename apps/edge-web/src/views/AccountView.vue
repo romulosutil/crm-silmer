@@ -17,10 +17,14 @@ const capabilities = computed(() => {
   const values = currentSession.value.capabilities ?? user.value.capabilities;
   return Array.isArray(values) ? values : [];
 });
+// The same label the shell shows (App.vue): the administrator's access comes
+// first, then the function the account was given.
 const functionName = computed(() =>
   capabilities.value.includes('COMMERCIAL_ADMIN')
     ? 'Administrador'
-    : 'Vendedor',
+    : (currentSession.value.functionName ??
+      user.value.functionName ??
+      'não informado'),
 );
 
 let fallbackTimer = 0;

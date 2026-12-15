@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 import AppIcon from './AppIcon.vue';
 import { useLatestRead } from '../lib/dashboard-read.js';
@@ -20,6 +20,7 @@ const { data, loading, error, load } = useLatestRead({
   stale: 'Falha ao atualizar. Os valores são da última leitura deste período.',
 });
 const selectedDay = ref('');
+const dailyScroll = ref(null);
 const report = computed(() =>
   data.value?.period.key === props.period ? data.value : null,
 );
@@ -56,6 +57,37 @@ watch(
   { immediate: true },
 );
 watch(() => props.revision, refresh);
+// SH-09: the series reads to the most recent day, so a chart wider than the
+// screen opens on the selected day. Only when a period first shows: a live
+// refresh keeps where the person scrolled to. Set at once, no animation, and
+// on the chart's own scroller, never on the page.
+let placedAt = -1;
+function showSelectedDay() {
+  const scroller = dailyScroll.value;
+  const bar = scroller?.querySelector('[aria-pressed="true"]');
+  if (!bar) return;
+  scroller.scrollLeft =
+    bar.offsetLeft - (scroller.clientWidth - bar.offsetWidth) / 2;
+  placedAt = scroller.scrollLeft;
+}
+// The web font and a turned phone change the widths after that: the day is
+// placed again only while the chart still is where it was left.
+const chartSize = new globalThis.ResizeObserver(() => {
+  if (dailyScroll.value?.scrollLeft === placedAt) showSelectedDay();
+});
+watch(
+  () => Boolean(report.value),
+  async (shown) => {
+    chartSize.disconnect();
+    if (!shown) return;
+    await nextTick();
+    if (!dailyScroll.value) return;
+    showSelectedDay();
+    chartSize.observe(dailyScroll.value);
+    chartSize.observe(dailyScroll.value.firstElementChild);
+  },
+);
+onBeforeUnmount(() => chartSize.disconnect());
 
 /** @param {any} period */
 function orders(period) {
@@ -153,18 +185,46 @@ const maxDay = computed(() =>
       </div>
       <button type="button" @click="refresh">Tentar novamente</button>
     </div>
-    <div
-      v-if="!report && loading"
-      class="surface sales-summary commercial-skeleton"
-    >
+    <!-- Skeleton (design.md §8): the same three cards, in the same classes, so
+         the regions below keep their place when the sales answer. -->
+    <div v-if="!report && loading" class="commercial-skeleton">
       <p class="sr-only" role="status">Consultando vendas…</p>
-      <div class="skeleton-line skeleton-title" aria-hidden="true"></div>
-      <div class="skeleton-kpis" aria-hidden="true">
-        <span class="skeleton-box"></span>
-        <span class="skeleton-box"></span>
-        <span class="skeleton-box"></span>
+      <div class="surface sales-summary" aria-hidden="true">
+        <div class="commercial-card-head">
+          <span class="skeleton-line skeleton-title"></span>
+          <span class="skeleton-line skeleton-action commercial-link"></span>
+        </div>
+        <div class="sales-kpis">
+          <span
+            v-for="metric in metrics"
+            :key="metric.key"
+            class="skeleton-box"
+            :class="{
+              'skeleton-featured': metric.key === 'soldAmountCents',
+            }"
+          ></span>
+        </div>
       </div>
-      <div class="skeleton-chart" aria-hidden="true"></div>
+      <div class="surface sales-summary" aria-hidden="true">
+        <span class="skeleton-line skeleton-title"></span>
+        <div v-if="props.period === 'hoje'" class="composition-grid">
+          <span v-for="tile in 3" :key="tile" class="skeleton-box"></span>
+        </div>
+        <template v-else>
+          <span class="skeleton-box skeleton-chart"></span>
+          <span class="skeleton-box skeleton-inspector"></span>
+        </template>
+      </div>
+      <div class="surface sales-summary" aria-hidden="true">
+        <span class="skeleton-line skeleton-title"></span>
+        <div class="pairs">
+          <span
+            v-for="metric in metrics"
+            :key="metric.key"
+            class="skeleton-box skeleton-pair"
+          ></span>
+        </div>
+      </div>
     </div>
     <template v-if="report">
       <div class="surface sales-summary">
@@ -260,7 +320,7 @@ const maxDay = computed(() =>
             <span>{{ compactReais(Math.round(maxDay / 2)) }}</span>
             <span>0</span>
           </div>
-          <div class="daily-scroll">
+          <div ref="dailyScroll" class="daily-scroll">
             <div
               class="daily-bars"
               role="group"
@@ -813,18 +873,17 @@ const maxDay = computed(() =>
   min-block-size: var(--target-min);
 }
 .commercial-skeleton {
+  display: grid;
   gap: var(--space-4);
 }
 .skeleton-line {
   inline-size: 10rem;
-  block-size: 1.25rem;
+  max-inline-size: 100%;
   background: var(--color-surface-raised);
   border-radius: var(--radius-sm);
 }
-.skeleton-kpis {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-3);
+.skeleton-title {
+  block-size: 3rem;
 }
 .skeleton-box {
   block-size: 5rem;
@@ -832,21 +891,25 @@ const maxDay = computed(() =>
   border-radius: var(--radius-md);
 }
 .skeleton-chart {
-  block-size: 10rem;
-  background: var(--color-surface-raised);
-  border-radius: var(--radius-md);
+  block-size: 12.5rem;
+}
+.skeleton-inspector {
+  block-size: 4.5rem;
+}
+.skeleton-pair {
+  block-size: 11rem;
 }
 @media (max-width: 600px) {
   .sales-summary {
     padding: var(--space-4);
   }
   .sales-kpis,
-  .composition-grid,
-  .skeleton-kpis {
+  .composition-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .sales-kpi[data-featured='true'],
-  .composition-tile:last-child {
+  .skeleton-featured,
+  .composition-grid > :last-child {
     grid-column: 1 / -1;
   }
   .commercial-link,

@@ -1,10 +1,14 @@
 <script setup>
 import { ref } from 'vue';
 import { ApiError, request } from '../lib/api-client.js';
+import AppIcon from './AppIcon.vue';
 
+// SH-01: the session ended by itself, so the login says why it appeared.
+defineProps({ expired: { type: Boolean, default: false } });
 const emit = defineEmits(['authenticated', 'error']);
 const busy = ref(false);
 const loginHeading = ref(null);
+const emailField = ref(null);
 
 /** @param {SubmitEvent} event */
 async function submitLogin(event) {
@@ -33,14 +37,24 @@ function focusHeading() {
   loginHeading.value?.focus();
 }
 
-/** @param {unknown} error */
+function focusEmail() {
+  emailField.value?.focus();
+}
+
+/**
+ * Says what to do next without telling whether the e-mail has an account.
+ *
+ * @param {unknown} error
+ */
 function publicMessage(error) {
-  if (error instanceof ApiError) {
-    if (error.code === 'INVALID_CREDENTIALS')
-      return 'Não foi possível entrar com os dados informados.';
-    if (error.status === 403)
-      return 'Você não tem permissão para concluir esta ação.';
-  }
+  if (!(error instanceof ApiError) || error.status >= 500)
+    return 'O CRM está indisponível no momento. Tente de novo em alguns instantes.';
+  if (error.code === 'INVALID_CREDENTIALS')
+    return 'Não foi possível entrar com os dados informados.';
+  if (error.status === 429)
+    return 'Muitas tentativas de entrada. Aguarde alguns minutos e tente de novo.';
+  if (error.status === 403)
+    return 'Você não tem permissão para concluir esta ação.';
   return 'Não foi possível concluir. Revise os dados e tente novamente.';
 }
 
@@ -63,7 +77,7 @@ function compact(value) {
   );
 }
 
-defineExpose({ focusHeading });
+defineExpose({ focusEmail, focusHeading });
 </script>
 
 <template>
@@ -71,10 +85,16 @@ defineExpose({ focusHeading });
     <h2 id="access-title" ref="loginHeading" tabindex="-1">
       Boas-vindas de volta
     </h2>
+    <p v-if="expired" id="login-expired" class="auth-notice">
+      <AppIcon name="info" />
+      <span>Sua sessão expirou. Entre para voltar de onde parou.</span>
+    </p>
     <form @submit.prevent="submitLogin">
       <label for="login-email">E-mail</label>
       <input
         id="login-email"
+        ref="emailField"
+        :aria-describedby="expired ? 'login-expired' : undefined"
         name="email"
         type="email"
         autocomplete="username"

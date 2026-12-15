@@ -397,7 +397,13 @@ não preservava execuções dele. Isso limita a investigação dos envios antigo
 não comprova ausência de execução nem permite concluir que o envio falhou.
 
 O poll agora reconcilia até 100 jobs incertos da própria fila, após recuperar
-leases expiradas. A prova exige comando `send_message` em `sent`, mensagem
+até 100 leases expiradas por claim, com ordem de vencimento/ID e `SKIP LOCKED`.
+Os leases restantes continuam `processing`, sem autorização para novo envio.
+Um callback confirmado de job além desse lote conserva sua prova e pode ser
+reconciliado no poll seguinte. A recuperação não drena o backlog inteiro na
+mesma transação; permanecem os limites de 5 s por statement e 10 s por
+transação. O teto de linhas não garante latência ou capacidade da VPS.
+A prova exige comando `send_message` em `sent`, mensagem
 `sent` da mesma conversa e comando, ID externo não nulo e igual nos dois
 registros e evento imutável `message.sent` da mesma mensagem/conversa.
 Somente o job é bloqueado, com `SKIP LOCKED`; callback ainda não confirmado

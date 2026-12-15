@@ -127,9 +127,9 @@ export class PostgresJobQueue {
   }
 
   /**
-   * Claims runnable jobs under row locks. Expired leases are classified before
-   * selecting new work, so a process death after effect start cannot be
-   * mistaken for a safe retry.
+   * Claims runnable jobs under row locks. Up to 100 expired leases are
+   * classified before selecting new work; the remainder stays processing
+   * until another claim, never eligible for an unsafe retry.
    *
    * @param {{workerId: string, now?: string|Date, leaseMs?: number, limit?: number, queue?: string}} input
    */
@@ -705,7 +705,7 @@ export class PostgresJobQueue {
        WHERE j.queue = $1 AND j.status = 'processing'
          AND j.locked_until <= $2
        ORDER BY j.locked_until, j.id
-       FOR UPDATE OF j SKIP LOCKED`,
+       FOR UPDATE OF j SKIP LOCKED LIMIT 100`,
       [queue, now],
     );
     for (const job of expired.rows) {

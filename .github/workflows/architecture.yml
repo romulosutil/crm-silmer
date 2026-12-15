@@ -1,0 +1,70 @@
+name: Architecture
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+  schedule:
+    - cron: '20 11 * * *'
+  workflow_run:
+    workflows: ['CI and immutable images']
+    types: [completed]
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: architecture-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  documentation:
+    name: Architecture model, evidence and portal
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # workflow_run must never execute a triggering run's untrusted artifact.
+          ref: ${{ github.event_name == 'workflow_run' && 'master' || github.sha }}
+      - name: Set up pinned Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: tools/architecture/package-lock.json
+      - name: Install isolated documentation dependencies
+        run: npm ci --prefix tools/architecture
+      - name: Test extraction, drift and privacy boundaries
+        run: npm --prefix tools/architecture test
+      - name: Audit documentation dependencies
+        run: npm audit --prefix tools/architecture --audit-level=high
+      - name: Generate facts, validate model and build static portal
+        run: npm --prefix tools/architecture run build
+      - name: Install documentation browser
+        run: npm --prefix tools/architecture exec -- playwright install --with-deps chromium
+      - name: Verify links, diagrams, keyboard and accessibility
+        run: npm --prefix tools/architecture run test:e2e
+      - name: Upload portal tied to source revision
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: silmer-architecture-${{ github.sha }}
+          path: tools/architecture/dist/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Compare last reviewed production evidence
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch'
+        run: |
+          comparison_status=0
+          node tools/architecture/src/drift-cli.mjs > tools/architecture/.generated/drift.json || comparison_status=$?
+          node --input-type=module <<'JS'
+          import { readFileSync, appendFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync('tools/architecture/.generated/drift.json', 'utf8'));
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Produção observada\nEstado: ${report.status}\nColeta: ${report.observedAt}\nCampos sem evidência: ${report.unknown.length}\n\nEsta comparação usa a última evidência revisada. Não realiza coleta live na VPS.\n`);
+          if (report.status === 'incomplete') console.log('::warning::Inventário parcial: presença observada não comprova release/configuração. Consulte o portal.');
+          JS
+          exit "$comparison_status"

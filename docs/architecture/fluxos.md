@@ -1,0 +1,75 @@
+# Fluxos críticos e falhas
+
+## Mensagem, agente e tomada humana
+
+Evolution recebe a mensagem e o n8n chama o ingresso autenticado do CRM.
+Contato, conversa e mensagem são resolvidos com idempotência. O retorno
+inclui modo, revisão de entrada e geração da automação. A linha geral pode
+seguir o agente; a linha pessoal tem entrada humana atribuída ao titular.
+SSE sinaliza mudança e a Inbox relê os dados autorizados.
+
+Na saída humana: API valida posse/linha e grava mensagem, comando e job na
+transação; responde202. O worker reserva o job com SKIP LOCKED e entrega ao
+n8n. Antes de chamar o transporte, n8n solicita autorização final no CRM.
+O resultado volta por callback e atualiza a projeção. Aceitar o comando não
+significa enviar, entregar, ler ou receber pagamento.
+
+Se a pessoa assumir durante a resposta IA, a geração antiga perde autorização.
+Se a conexão cair depois do início do efeito externo, resultado desconhecido
+exige reconciliação, sem retry criador cego. Reentrega da mesma operação não
+pode duplicar mensagens. [Contrato e recuperação](../integrations/n8n/README.md).
+
+## Pedido, ficha, recibo e mapas
+
+O agente sugere internamente; pessoa autorizada cria o pedido de atendimento.
+Pedido pendente admite preenchimento progressivo. Confirmação, reabertura,
+completude da ficha e autorização são verificadas no servidor.
+A ficha nasce de snapshot e é renderizada com Chromium na API, com rede externa
+bloqueada. Recibo comercial e mapa de corte têm contratos próprios; um download
+não muda silenciosamente o status ou quitação do pedido.
+[Pedidos e regras](../../RULES.md).
+
+## Cobrança e loja
+
+Abrir o link CRM apenas consulta. O clique em Pagar registra a tentativa sob
+bloqueio/limites do pedido; worker/n8n chamam InfinitePay quando a integração
+está habilitada. O callback precisa da verificação/deduplicação prevista.
+Cliques repetidos, cancelamento concorrente e timeout não liberam um segundo
+efeito. Resultado incerto reserva valor até conferência. Pagamento confirmado
+não confirma automaticamente pedido de atendimento.
+
+Pedido da loja é a exceção: n8n registra o pedido pago pelo contrato específico,
+com preços oficiais e confirmação do gateway. Não aplicar a essa origem a
+mesma edição do pedido de atendimento.
+[Link de pagamento](../adr/098-link-de-pagamento-do-crm-e-cobrancas-que-somam.md) ·
+[Loja](../runbooks/loja-do-site.md).
+
+## Olist e frete
+
+O operador solicita a geração no pedido confirmado. A API revalida cadastro,
+permissão e revisão comercial, sem exigir prévia em outro fluxo; o worker resolve
+recursos e exporta sob quota. Mudança comercial que altera fingerprint invalida
+a conferência; mudanças de pagamento/entrega sem efeito nessa revisão não
+descartam uma exportação válida. Resultado incerto exige conferência antes de
+repetir uma escrita.
+Melhor Envio fornece cotação pelo servidor; sugestão não é promessa comercial.
+ViaCEP recebe apenas o CEP necessário.
+[Olist no pedido confirmado](../runbooks/olist-confirmed.md) · [Frete](../runbooks/melhor-envio.md).
+
+## Mídia e recuperação
+
+Upload: API → spool privado → worker/ClamAV → RustFS. O banco mantém estado,
+quota e referências. Arte do pedido, mídia enviada no chat e mídia transitória
+do canal têm políticas diferentes. Não promover ou apagar bytes por dedução
+baseada apenas no fim da jornada.
+
+| Falha                               | Evidência e resposta                                                                                                   |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Borda disponível e API indisponível | Diferenciar health da borda e ready da API/banco/migrations                                                            |
+| Worker/n8n parado                   | Consultar idade do job, heartbeat, tentativa e efeito iniciado; preservar reserva                                      |
+| Callback repetido ou fora de ordem  | Idempotência, revisão e recibos persistidos; não inferir sucesso pelo HTTP202                                          |
+| RustFS indisponível                 | Metadados podem existir sem bytes acessíveis; investigar store/spool sem liberar quota antes da remoção confirmada     |
+| VPS perdida                         | Restaurar bancos, objetos, chaves e registro de exclusões em host limpo; dois projetos no mesmo host podem cair juntos |
+
+[Runbook de mídia](../runbooks/rustfs-chat-media.md) ·
+[Recovery](../../ops/recovery/RUNBOOK.md).

@@ -1,5 +1,7 @@
 # Topologia EasyPanel — CRM Silmer
 
+O [inventário da arquitetura viva](docs/architecture/manutencao.md) complementa esta fonte com snapshot datado e comparação. A listagem observada em15/12 confirma presença; release executada e recovery têm evidências próprias.
+
 ## Controles operacionais conferidos em 08/12/2026
 
 Manutenção INT-3 / OPS-CHK-01: o painel passou a ser usado pelo HTTPS

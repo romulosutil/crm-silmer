@@ -1,5 +1,7 @@
 # Architecture Decision Records
 
+- [110 — Documentação viva da arquitetura](110-documentacao-viva-da-arquitetura.md), RFC085 / ARCH-DOC-T01, decisão de15/12/2026.
+
 ## Painel, ficha e carteira — decisões a partir de 26/11/2026
 
 - [105 — Painel em 30 dias corridos](105-painel-em-30-dias-corridos.md).

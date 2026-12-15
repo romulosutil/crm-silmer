@@ -1,5 +1,7 @@
 # Arquitetura — baseline do CRM Silmer
 
+A navegação e os fatos gerados estão na [arquitetura viva](docs/architecture/README.md), conforme [ADR110](docs/adr/110-documentacao-viva-da-arquitetura.md). Modelo esperado, código e observação de produção mantêm evidências separadas.
+
 O Mapa de corte tem número compartilhado entre o PDF e a carteira. Um vínculo
 único por pedido preserva a geração registrada e garante que o pedido saia da
 seleção. [ADR 103](docs/adr/103-mapas-de-corte-numerados.md)

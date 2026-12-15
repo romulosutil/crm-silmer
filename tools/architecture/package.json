@@ -1,0 +1,28 @@
+{
+  "name": "@silmer/architecture-docs",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.3"
+  },
+  "scripts": {
+    "generate": "node src/generate.mjs",
+    "check": "node src/check.mjs && likec4 validate model --max-warnings 0",
+    "build": "node src/prepare.mjs && npm run generate && npm run check && likec4 build model -o dist/mapa --base ./ --use-hash-history --title \"Silmer \u00b7 Arquitetura\" --no-build-webcomponent && node src/build.mjs",
+    "preview": "node src/serve.mjs",
+    "test": "node --test test/*.test.mjs",
+    "inventory": "node src/inventory-cli.mjs",
+    "drift": "node src/drift-cli.mjs",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.13.0",
+    "@playwright/test": "1.62.1",
+    "likec4": "1.61.1",
+    "marked": "17.0.1",
+    "mermaid": "12.4.1",
+    "sanitize-html": "2.18.2",
+    "yaml": "2.9.1"
+  }
+}

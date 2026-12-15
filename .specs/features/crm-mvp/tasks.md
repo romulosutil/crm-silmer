@@ -1,5 +1,23 @@
 # CRM Silmer MVP — Plano de prontidão
 
+## ARCH-DOC-T01 — arquitetura viva (15/12/2026)
+
+Manutenção autorizada pelo proprietário. INT-3, ORC-01–08, PRV-01 e T07.3.
+[RFC085](../../../docs/rfc/085-documentacao-viva-da-arquitetura.md) /
+[ADR110](../../../docs/adr/110-documentacao-viva-da-arquitetura.md).
+PR: [#549](https://github.com/romulosutil/crm-silmer/pull/549).
+CI e integração: consultar os checks e o estado vinculados ao PR.
+
+- [x] Entregar modelo navegável e guias de contexto, runtime, módulos/dados,
+      fluxos, segurança e operação, preservando fontes canônicas e histórico.
+- [x] Gerar fatos do código e validar cobertura/fontes em PR e master.
+- [x] Entregar inventário sanitizado, comparação, coleta local opcional e
+      verificação diária/pós-release; explicitar limites da observação.
+- [x] Verificar build, negativas, teclado/links, revisão e gates locais; commit/push/PR.
+
+Operação e limites em [arquitetura viva](../../../docs/architecture/README.md).
+Esta tarefa não fecha gates operacionais, cria acesso novo ou muda o runtime.
+
 ## OPS-CHK-01 — controles operacionais do painel (08/12/2026)
 
 Manutenção INT-3 / PRV-01, autorizada pelo mantenedor. Preserva ADR 022.

@@ -7,6 +7,12 @@ HTTP à API Fastify e mantém SSE sem buffering. O worker reserva trabalho
 persistido no PostgreSQL e executa efeitos fora da requisição do navegador.
 API e worker compõem os módulos do mesmo monólito; não são microserviços de domínio.
 
+O shell Vue carrega 12 telas sob demanda e preserva Melhor Envio eager.
+Carregamento, autorização e recuperação de falhas ficam coordenados no shell;
+uma falha mantém a tela anterior e permite nova tentativa sem perder o callback
+Olist em memória. Código de tela não concede acesso aos dados.
+[Decisão e limites](../adr/112-carregamento-de-telas-sob-demanda.md).
+
 A jornada de mensagens passa obrigatoriamente pelo n8n. Evolution/Baileys é a
 ponte documentada; a integração oficial Meta mantém seu contrato e gates.
 WAHA/WPPConnect permanecem identificados como históricos, mesmo quando

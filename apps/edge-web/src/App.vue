@@ -8,11 +8,19 @@ import {
   shallowRef,
   watch,
 } from 'vue';
-import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router';
+import {
+  isNavigationFailure,
+  NavigationFailureType,
+  RouterLink,
+  RouterView,
+  useRoute,
+  useRouter,
+} from 'vue-router';
 import AppIcon from './components/AppIcon.vue';
 import AppToast from './components/AppToast.vue';
 import AuthPanel from './components/AuthPanel.vue';
 import BrandMark from './components/BrandMark.vue';
+import RouteLoadState from './components/RouteLoadState.vue';
 import ThemeSwitcher from './components/ThemeSwitcher.vue';
 import { brand } from './brand/index.js';
 import { ApiError, request } from './lib/api-client.js';
@@ -35,6 +43,17 @@ import { RETURN_QUERY, safeReturnPath } from './lib/return-path.js';
 
 const router = useRouter();
 const route = useRoute();
+// Capture the initial promise before it can reject. A delayed page must not
+// look like the login route while the session response is already available.
+const initialNavigation = router.isReady().then(
+  () => true,
+  () => false,
+);
+const navigationPending = ref(true);
+const pendingRoute = shallowRef(null);
+const failedRoute = shallowRef(null);
+const navigationState = ref(null);
+let latestNavigation = null;
 const SIDEBAR_STORAGE_KEY = 'crm.sidebar.compact';
 const sidebarMedia = globalThis.matchMedia?.('(max-width: 1199px)');
 const sidebarNarrow = ref(sidebarMedia?.matches ?? false);
@@ -87,6 +106,7 @@ const moreOpen = ref(false);
 const logoutBusy = ref(false);
 let lastAnnouncement = '';
 let sessionRefreshInFlight = false;
+let sessionGeneration = 0;
 let financeSessionTimer = 0;
 
 const user = computed(() => session.value?.user ?? session.value ?? {});
@@ -127,12 +147,79 @@ const home = computed(() => {
 });
 const homePath = computed(() => home.value.path);
 const homeLabel = computed(() => home.value.label);
-const canAccessCurrentRoute = computed(() => {
-  if (route.meta.requiresOlist) return canAccessOlist.value;
-  if (isFinance.value) return route.path === '/conta';
-  if (route.meta.requiresHealthErrors) return canAccessHealthErrors.value;
-  return route.meta.requiresAdmin !== true || isAdmin.value;
-});
+/** @param {import('vue-router').RouteLocationNormalizedLoaded|import('vue-router').RouteLocationNormalized} target */
+function canAccessRoute(target) {
+  if (target.meta.requiresOlist) return canAccessOlist.value;
+  if (isFinance.value) return target.path === '/conta';
+  if (target.meta.requiresHealthErrors) return canAccessHealthErrors.value;
+  return target.meta.requiresAdmin !== true || isAdmin.value;
+}
+const canAccessCurrentRoute = computed(() => canAccessRoute(route));
+
+function guardRoute(target) {
+  if (
+    phase.value === 'authenticated' &&
+    !target.meta.public &&
+    target.path !== '/' &&
+    !canAccessRoute(target)
+  ) {
+    announce('Você não tem acesso a essa área.');
+    return homePath.value;
+  }
+}
+
+const removeRouteHooks = [
+  router.beforeEach((to) => {
+    latestNavigation = to;
+    pendingRoute.value = to;
+    failedRoute.value = null;
+    navigationPending.value = true;
+    return guardRoute(to);
+  }),
+  // A session can change while a chunk downloads. Recheck before committing
+  // the route; the template also checks access before mounting the view.
+  router.beforeResolve(guardRoute),
+  router.afterEach((to, _from, failure) => {
+    if (isNavigationFailure(failure, NavigationFailureType.duplicated)) {
+      // Choosing the current page cancels an earlier pending download even
+      // though Vue Router skips beforeEach for this navigation.
+      latestNavigation = to;
+      pendingRoute.value = null;
+      navigationPending.value = false;
+      failedRoute.value = null;
+      return;
+    }
+    if (latestNavigation !== to) return;
+    pendingRoute.value = null;
+    navigationPending.value = false;
+    if (!failure) failedRoute.value = null;
+  }),
+  router.onError((_error, to) => {
+    if (latestNavigation && latestNavigation !== to) return;
+    latestNavigation = to;
+    pendingRoute.value = null;
+    navigationPending.value = false;
+    failedRoute.value = to;
+  }),
+];
+onBeforeUnmount(() => removeRouteHooks.forEach((remove) => remove()));
+
+/** @param {import('vue-router').RouteLocationRaw} target */
+async function changeRoute(target, { replace = true } = {}) {
+  try {
+    await (replace ? router.replace(target) : router.push(target));
+  } catch {
+    // onError owns the accessible recovery state. A page download failure
+    // does not invalidate a successful login or automatically reload OAuth.
+  }
+}
+
+async function retryRoute() {
+  const target = failedRoute.value;
+  if (!target || navigationPending.value) return;
+  navigationPending.value = true;
+  await changeRoute(target.fullPath, { replace: false });
+}
 // One list feeds the sidebar, the rail and the mobile menu, so all of them
 // always offer the same places (Usuários and Sair included on a phone). INBOX-RD-07:
 // each item names its group; a group with no visible item leaves no gap.
@@ -616,6 +703,12 @@ const publicPage = computed(
       router.resolve(globalThis.location?.pathname ?? '/').meta.public ===
         true),
 );
+watch([failedRoute, phase], async ([target]) => {
+  if (!target || (!publicPage.value && phase.value !== 'authenticated')) return;
+  await nextTick();
+  if (failedRoute.value === target && !navigationPending.value)
+    navigationState.value?.focusError();
+});
 if (!publicPage.value) void restoreSession();
 onBeforeUnmount(() => {
   globalThis.document?.removeEventListener(
@@ -634,8 +727,7 @@ async function restoreSession() {
   clearError();
   try {
     const response = await request('/api/v1/sessions/current');
-    await showSession(response.data, false);
-    announce('Sessão restaurada.');
+    if (await showSession(response.data, false)) announce('Sessão restaurada.');
   } catch (error) {
     if (
       error instanceof ApiError &&
@@ -653,11 +745,16 @@ async function restoreSession() {
 async function refreshShellSession() {
   if (phase.value !== 'authenticated' || sessionRefreshInFlight) return;
   sessionRefreshInFlight = true;
+  const generation = sessionGeneration;
   try {
     const response = await request('/api/v1/sessions/current');
+    if (generation !== sessionGeneration || phase.value !== 'authenticated')
+      return;
     session.value = response.data;
     await redirectUnauthorizedAdminRoute();
   } catch (error) {
+    if (generation !== sessionGeneration || phase.value !== 'authenticated')
+      return;
     if (error instanceof ApiError && [401, 403].includes(error.status)) {
       await showSignedOut(false, true);
     } else {
@@ -670,11 +767,16 @@ async function refreshShellSession() {
 
 /** @param {Record<string, any>} value @param {boolean} [announceLogin] */
 async function showSession(value, announceLogin = true) {
+  const generation = ++sessionGeneration;
+  const current = () =>
+    generation === sessionGeneration && phase.value === 'authenticated';
   session.value = value;
   phase.value = 'authenticated';
+  await initialNavigation;
+  if (!current()) return false;
   // LOJ-24: a link opened without a session comes back to its page.
-  if (route.path === '/') {
-    await router.replace(
+  if (route.path === '/' && !failedRoute.value && !pendingRoute.value) {
+    await changeRoute(
       isFinance.value &&
         !(
           canOperateOlist.value &&
@@ -684,20 +786,27 @@ async function showSession(value, announceLogin = true) {
         : (safeReturnPath(route.query[RETURN_QUERY]) ?? homePath.value),
     );
   }
+  if (!current()) return false;
   await redirectUnauthorizedAdminRoute();
+  if (!current()) return false;
   if (liveTopic.value) stream.start(liveTopic.value);
   else stream.close();
   void refreshStoreCount();
   // Baseline: the first time a conversation is seen nothing gets marked.
   void observeInboxFromShell();
   if (announceLogin) announce('Sessão iniciada com segurança.');
+  return true;
 }
 
 async function redirectUnauthorizedAdminRoute() {
-  if (phase.value !== 'authenticated' || canAccessCurrentRoute.value) {
+  if (
+    phase.value !== 'authenticated' ||
+    !route.matched.length ||
+    canAccessCurrentRoute.value
+  ) {
     return;
   }
-  await router.replace(homePath.value);
+  await changeRoute(homePath.value);
   announce('Você não tem acesso a essa área.');
 }
 
@@ -707,6 +816,13 @@ async function redirectUnauthorizedAdminRoute() {
  *   login goes back to it; an explicit logout does not.
  */
 async function showSignedOut(focus = true, keepReturn = false) {
+  sessionGeneration += 1;
+  const requested =
+    pendingRoute.value?.fullPath ??
+    failedRoute.value?.fullPath ??
+    (route.matched.length
+      ? route.fullPath
+      : `${globalThis.location.pathname}${globalThis.location.search}${globalThis.location.hash}`);
   session.value = null;
   phase.value = 'signed-out';
   storeNewCount.value = 0;
@@ -714,10 +830,14 @@ async function showSignedOut(focus = true, keepReturn = false) {
   stream.close();
   activeView.value?.dispose();
   activeView.value = null;
-  await router.isReady();
-  if (route.path !== '/') {
-    const back = keepReturn ? safeReturnPath(route.fullPath) : null;
-    await router.replace(
+  if (
+    route.path !== '/' ||
+    pendingRoute.value ||
+    failedRoute.value ||
+    !route.matched.length
+  ) {
+    const back = keepReturn ? safeReturnPath(requested) : null;
+    await changeRoute(
       back ? { path: '/', query: { [RETURN_QUERY]: back } } : '/',
     );
   }
@@ -798,7 +918,28 @@ function onCursor(cursor) {
     >Pular para o conteúdo</a
   >
 
-  <RouterView v-if="publicPage" />
+  <RouterView v-if="publicPage" v-slot="{ Component }">
+    <main
+      v-if="!Component"
+      class="public-content"
+      :aria-busy="navigationPending ? 'true' : undefined"
+    >
+      <RouteLoadState
+        ref="navigationState"
+        :failed="Boolean(failedRoute)"
+        @retry="retryRoute"
+      />
+    </main>
+    <template v-else>
+      <RouteLoadState
+        v-if="navigationPending || failedRoute"
+        ref="navigationState"
+        :failed="Boolean(failedRoute)"
+        @retry="retryRoute"
+      />
+      <component :is="Component" />
+    </template>
+  </RouterView>
   <div v-else-if="phase !== 'authenticated'" class="public-shell">
     <header class="site-header">
       <a class="brand" href="/" :aria-label="`${brand.productName}, início`">
@@ -969,7 +1110,17 @@ function onCursor(cursor) {
           <ThemeSwitcher class="topbar-theme" />
         </div>
       </header>
-      <main id="main-content" tabindex="-1">
+      <main
+        id="main-content"
+        tabindex="-1"
+        :aria-busy="navigationPending ? 'true' : undefined"
+      >
+        <RouteLoadState
+          v-if="navigationPending || failedRoute"
+          ref="navigationState"
+          :failed="Boolean(failedRoute)"
+          @retry="retryRoute"
+        />
         <RouterView v-slot="{ Component }">
           <component
             v-if="canAccessCurrentRoute"

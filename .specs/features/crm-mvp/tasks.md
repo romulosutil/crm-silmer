@@ -2306,6 +2306,31 @@ A proposta original foi revisada pela OLIST-PLAN-02/ADR 057 e depois pela
 OLIST-PLAN-03/ADR 079. Produto decidido;
 contratos técnicos, implementação, conexão real e ativação continuam pendentes.
 
+## PERF-WEB-01 — Telas sob demanda com recuperação (15/12/2026)
+
+Manutenção autorizada pelo proprietário. INT-3, PCX-17 e CONV-ACL-01;
+[RFC 087](../../../docs/rfc/087-carregamento-de-telas-sob-demanda.md) /
+[ADR 112](../../../docs/adr/112-carregamento-de-telas-sob-demanda.md).
+PR: [#555](https://github.com/romulosutil/crm-silmer/pull/555).
+
+- [x] Medir closure JS transitiva do build antes/depois com as mesmas
+      dependências; implementação final reduz entrada gzip em 79,39%.
+- [x] Carregar 12 telas por rota, preservar Melhor Envio eager, Olist
+      capturado antes do histórico, props/meta e instância da Inbox.
+- [x] Entregar loading, alerta focável e recuperação explícita de JS/CSS;
+      preservar sessão/rascunhos, cancelar continuações após logout e
+      revalidar acesso antes de montar a tela.
+- [x] Validar 91 cenários de navegador, incluindo 18 regressões de atraso,
+      falha, OAuth, ACL, logout/401, CSS paralelo e mobile/temas; teclado e Axe.
+- [x] Validar 3.151 testes gerais, typecheck/lint/build, 11 unitários do loader,
+      auditoria sem vulnerabilidades, documentação e revisão independente.
+- [x] Publicar PR sem auto-merge.
+- [ ] Aguardar CI. Integração só após 20h de 15/12/2026 (São Paulo).
+
+Sem pacote de domínio, fronteira, framework, store ou dependência nova no catálogo;
+fontes, guias e decisão registram a entrega. Build sintético não é prova de
+latência ou publicação em produção.
+
 ## AGT-RR-T01 — Rodízio do agente
 
 AGT-RR-01, AGT-03, AGT-05 e ORC-03. Atribuir no evento de transferência

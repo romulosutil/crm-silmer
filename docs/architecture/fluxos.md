@@ -29,6 +29,11 @@ bloqueada. Recibo comercial e mapa de corte têm contratos próprios; um downloa
 não muda silenciosamente o status ou quitação do pedido.
 [Pedidos e regras](../../RULES.md).
 
+O renderer limita duas operações simultâneas, incluindo o fechamento de cada
+Chromium. A capacidade é liberada também quando o fechamento falha, para que
+erros de limpeza não bloqueiem os PDFs seguintes até reiniciar a API
+(PERF-PDF-01). Isso não altera snapshot, autorização, impressão ou retenção.
+
 ## Cobrança e loja
 
 Abrir o link CRM apenas consulta. O clique em Pagar registra a tentativa sob

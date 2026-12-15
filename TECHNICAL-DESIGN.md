@@ -1148,7 +1148,10 @@ produção. A v8 (ADR 078) segue endereçável para rollback.
 renderizada no Chromium headless incluído na imagem do runtime (ADR 037).
 Responde `application/pdf` como anexo privado sem cache; pendente responde 409.
 O renderer desliga JavaScript, bloqueia requisições externas, limita duas
-renderizações simultâneas e a rota limita dez requisições por minuto. O PDF
+renderizações simultâneas e a rota limita dez requisições por minuto. A vaga
+permanece ocupada até o fechamento do Chromium terminar e é liberada mesmo
+quando esse fechamento falha (PERF-PDF-01); a falha não esgota permanentemente
+a capacidade do processo. O PDF
 não é persistido. A Web Share API compartilha o arquivo quando disponível;
 o WhatsApp é escolhido pela pessoa no aparelho. Na loja, o registro de
 primeiro acesso ocorre após renderização bem-sucedida; `HEAD` não registra.

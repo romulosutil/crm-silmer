@@ -603,6 +603,17 @@ de inserir telefone ou texto misturado no código. A classificação não altera
 resposta HTTP, agrupamento API_5XX, métricas, ACL ou estado de mensagem.
 Não preenche retroativamente causas dos eventos antigos já redigidos.
 
+PERF-DB-01: perdas assíncronas de conexão também geram o evento técnico
+`database_connection_lost` com `DATABASE_CONNECTION_LOST`. O observer nunca
+recebe erro bruto, SQL, cliente ou URL de conexão. Falha do próprio observer
+não derruba o processo nem substitui o erro da operação. A API e o worker
+preservam a rejeição de trabalho que perdeu a conexão, aguardam sua limpeza
+antes de liberar a sessão e não repetem efeitos automaticamente. Uma query
+independente posterior pode obter uma conexão nova; isso não comprova resultado
+de escrita anterior nem dispensa readiness ou reconciliação. Os testes isolados
+terminam apenas os backends sintéticos que criaram; não executar esse ensaio na
+produção para validar o rollout.
+
 ### Contrato do endpoint e amostragem
 
 GET /api/health/operations é público, sem dados pessoais e sem I/O por request.

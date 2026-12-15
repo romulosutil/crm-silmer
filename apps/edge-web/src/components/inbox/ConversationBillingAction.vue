@@ -288,6 +288,25 @@ const targets = computed(() => {
   return [...ids];
 });
 
+/**
+ * With no confirmed order, the pending one this conversation already has:
+ * there is nothing to link, only an order to generate.
+ * @type {import('vue').ComputedRef<{id: string, number: string}|null>}
+ */
+const pendingOrder = computed(() => {
+  if (targets.value.length) return null;
+  const linked = /** @type {any} */ (props.linkedOrder);
+  if (linked?.id && linked.status === 'pendente')
+    return { id: linked.id, number: linked.number ?? '' };
+  const pending = /** @type {any[]} */ (props.subjects).filter(
+    (subject) => subject.orderId && subject.orderStatus === 'pendente',
+  );
+  const subject = pending.find((item) => item.isCurrent) ?? pending[0];
+  return subject
+    ? { id: subject.orderId, number: subject.orderNumber ?? '' }
+    : null;
+});
+
 const LIST_ERROR =
   'Não foi possível carregar os pedidos desta conversa. Feche e abra de novo para tentar.';
 async function loadCandidates() {
@@ -705,6 +724,16 @@ async function toOrder() {
   );
 }
 
+/** The pending order, at the same address as the conversation's header link. */
+async function toPendingOrder() {
+  const id = pendingOrder.value?.id;
+  if (!id) return;
+  dlg.value?.close();
+  await router.push(
+    `/pedidos/${encodeURIComponent(id)}?conversa=${encodeURIComponent(props.conversationId)}`,
+  );
+}
+
 /** @param {MouseEvent} event */
 async function open(event) {
   if (props.disabled) return;
@@ -810,6 +839,19 @@ onBeforeUnmount(() => {
           <p v-else-if="listError" class="bl-warn" role="alert">
             <OrderIcon name="alert" /><span>{{ listError }}</span>
           </p>
+          <template v-else-if="!candidates.length && pendingOrder">
+            <p role="status">
+              As cobranças aparecem depois de gerar o pedido
+              {{ pendingOrder.number }}.
+            </p>
+            <button
+              type="button"
+              class="link-button bl-link-target billing-open-order"
+              @click="toPendingOrder"
+            >
+              Abrir pedido
+            </button>
+          </template>
           <p v-else-if="!candidates.length" role="status">
             Vincule um pedido confirmado a um assunto deste atendimento para
             consultar as cobranças.
@@ -1111,5 +1153,10 @@ onBeforeUnmount(() => {
 <style scoped>
 .conversation-billing-action {
   display: contents;
+}
+
+.billing-open-order {
+  align-self: start;
+  justify-self: start;
 }
 </style>

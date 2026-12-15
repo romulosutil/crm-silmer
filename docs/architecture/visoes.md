@@ -66,3 +66,11 @@ O ciclo de backup remoto de08/12 inclui os dois buckets, conforme a topologia.
 O [gate de recovery](../../ops/recovery/drill-gate.json) continua bloqueado.
 RPO de60min e RTO de240min são objetivos sujeitos a restauração cronometrada.
 O portal exibe o gate persistido sem reinterpretar sucesso de cópia como restore.
+
+## Exclusão do ciclo de backup
+
+O nó `silmer-backup` aponta para a [fonte auditada e seu runbook](../../ops/backup/README.md).
+A ADR113 mantém o serviço/destino existentes e acrescenta lock no mesmo estado
+físico, com retenção pelas ferramentas. O catálogo mudou a fonte explicativa,
+sem nova relação ou módulo. O snapshot de produção não foi renovado: presença
+e hashes observados não comprovam que a correção já está implantada.

@@ -50,7 +50,11 @@ export async function renderOrderPdf(html) {
       tagged: true,
     });
   } finally {
-    await browser?.close();
-    activeRenders -= 1;
+    // Cleanup may fail too; every acquired slot must still be released.
+    try {
+      await browser?.close();
+    } finally {
+      activeRenders -= 1;
+    }
   }
 }

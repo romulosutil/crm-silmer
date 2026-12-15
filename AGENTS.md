@@ -61,6 +61,44 @@ Não introduza outro framework de frontend, store global, estado de domínio em
 `window`, Redis, microserviços ou nova infraestrutura sem autorização explícita
 e decisão registrada. Vue 3 e Vue Router são a baseline aprovada no ADR-001.
 
+## Manutenção obrigatória da arquitetura viva
+
+Em cada tarefa, o agente deve revisar o impacto na arquitetura e manter a
+documentação afetada na mesma entrega, sem depender de solicitação adicional.
+O procedimento detalhado está no
+[guia de manutenção](docs/architecture/manutencao.md), conforme a
+[ADR 110](docs/adr/110-documentacao-viva-da-arquitetura.md).
+
+1. **Antes de editar:** consulte o [guia de entrada](docs/architecture/README.md),
+   as partes relevantes de `docs/architecture/catalog.json` e os guias da área.
+   Confirme responsabilidades e relações nas fontes atuais; o mapa gerado e o
+   Graphify não substituem o código nem a precedência das fontes canônicas.
+2. **Durante a mudança:** revise o catálogo quando mudar módulo,
+   responsabilidade, ativação ou dependência arquitetural; revise nós,
+   relações, grupos e visões quando mudar integração ou implantação. Atualize
+   os guias afetados quando mudar fluxo, propriedade dos dados, segurança,
+   retenção, operação ou recuperação. Atualize também as fontes canônicas
+   correspondentes e registre RFC/ADR quando a decisão for durável.
+3. **Fatos gerados:** pacotes, imports, migrações e OpenAPI são extraídos das
+   fontes. Não edite manualmente `tools/architecture/model/`,
+   `tools/architecture/.generated/` ou `tools/architecture/dist/`; corrija o
+   catálogo, o guia, a fonte ou o gerador responsável.
+4. **Produção observada:** só atualize `production-observed.json` com coleta
+   real, datada e sanitizada. Mudança no código ou build não renova evidência
+   da VPS. Não ajuste datas ou a política esperada para silenciar divergências;
+   desconhecidos e gates de release/restore conservam seus limites próprios.
+5. **Antes de concluir:** para mudanças com impacto arquitetural ou nas fontes
+   da documentação, execute `npm --prefix tools/architecture run build` e
+   `npm --prefix tools/architecture test`. Se alterar renderização, navegação
+   ou interação do portal, execute também
+   `npm --prefix tools/architecture run test:e2e` e confira teclado e links.
+   Falha ou inconsistência relevante deve ser resolvida antes do fechamento.
+6. **Handoff e PR:** registre o impacto revisado, os catálogos/guias atualizados
+   e as verificações executadas. Quando não houver impacto, registre essa
+   conclusão com as fontes consultadas e o motivo; não declare revisão apenas
+   porque o CI ficou verde. O CI gera e valida fatos, mas não revisa sozinho o
+   significado das responsabilidades e dos fluxos.
+
 ## Checkout único e branches curtos
 
 Na máquina do Rômulo existe **um só checkout de trabalho**: `crm-silmer`. O
@@ -136,6 +174,8 @@ responde pelo resultado ponta a ponta.
 - Nenhuma PII ou segredo em log, fixture, diff ou artefato.
 - Migração, idempotência, falha externa e rollback cobertos conforme o risco.
 - Documentação e runbook atualizados junto com a mudança.
+- Revisão da arquitetura viva registrada, com catálogo/guias atualizados ou
+  ausência de impacto justificada e verificações correspondentes.
 - `git diff --check`, checks do projeto, commit e push concluídos.
 
 ### Architectural Context (Graphify)

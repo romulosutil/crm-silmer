@@ -1,5 +1,18 @@
 # CRM Silmer MVP — Plano de prontidão
 
+## ARCH-DOC-T02 — protocolo dos agentes (15/12/2026)
+
+Manutenção documental autorizada pelo proprietário. INT-3 / PRV-01;
+complementa ARCH-DOC-T01 e a ADR 110, sem mudar contratos ou runtime.
+PR: [#550](https://github.com/romulosutil/crm-silmer/pull/550); CI e integração
+registrados nos checks e no estado do PR.
+
+- [x] Tornar obrigatória em AGENTS.md a revisão do catálogo, dos guias e das
+      fontes em cada tarefa, com atualização na mesma entrega.
+- [x] Vincular inicialização e fechamento do CODEX.md ao protocolo, incluindo
+      verificações proporcionais ao impacto e justificativa de ausência de impacto.
+- [x] Validar links, formatação, build/testes da documentação e publicar por PR.
+
 ## ARCH-DOC-T01 — arquitetura viva (15/12/2026)
 
 Manutenção autorizada pelo proprietário. INT-3, ORC-01–08, PRV-01 e T07.3.

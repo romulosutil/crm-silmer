@@ -240,7 +240,11 @@ desenhada primeiro para 390×844.
 - Cabeçalho de página: h1 de 24 px (20 px no celular), uma linha de contexto e
   a ação primária da tela, que no celular ocupa a largura toda. Sem eyebrow.
 - Conexão: verde discreto quando ativa, atenção durante reconexão, erro só
-  quando indisponível.
+  quando indisponível. No celular, o ponto basta só quando está ativa; nos
+  outros estados há texto curto ao lado ("Reconectando…") (UXF-01).
+- Rolagem e foco (UXF-01): o `html` reserva, por `scroll-padding`, a barra
+  superior e a barra inferior. A tela com rodapé fixo próprio informa a altura
+  dele em `--page-bottom-inset`. Não some `scroll-margin` para o mesmo fim.
 - Títulos recebem foco programático na navegação sem desenhar anel; controles
   sempre mostram o anel.
 
@@ -875,6 +879,26 @@ alterada e completam a §3 (baixa carga cognitiva) e a §11 (acessibilidade).
   com "Tentar novamente".
 - Sem permissão, a ação não aparece; a API continua autorizando.
 
+### Continuidade do trabalho — UXF (15/12/2026)
+
+Requisitos em [ux-friction](.specs/features/ux-friction/spec.md).
+
+- **Evento ao vivo não apaga trabalho.** Texto, gravação, arquivo, filtro,
+  foco e rolagem só somem por escolha da pessoa, troca de contexto ou perda de
+  acesso confirmada pelo servidor.
+- **Acesso em dúvida:** a tela relê em silêncio por até 400 ms. Negado, remove;
+  sem resposta, oculta com "Tentar novamente" e devolve o rascunho depois.
+- **Voltar volta para o mesmo lugar:** filtro, posição e foco. Filtro vai para
+  o endereço; termo de busca, que pode ser nome ou telefone, nunca vai.
+- **Trocar de filtro não esvazia a lista:** as linhas anteriores ficam
+  esmaecidas, com `aria-busy` e `inert`, até a resposta.
+- **Ação sem volta confirma antes,** inclusive em menu de lista ("Marcar como
+  entregue") e em desconexão de conta.
+- **Descartar só pergunta se houver o que perder.**
+- **Contagem parcial se declara:** "25 de 60 pedidos carregados".
+- **Falha de envio diz o que se sabe:** "Mensagem não enviada" quando houve
+  recusa; "Não foi possível confirmar o envio" quando o resultado é incerto.
+
 ### Metas de controles na primeira tela
 
 Contagem fora da navegação do app, com dados sintéticos, em 390×844 e
@@ -1279,8 +1303,10 @@ dela continua no modelo anterior.
 - Uma só região `role="status"` por seção, no cabeçalho: "Salvando…" e
   depois "Salvo", com ícone. Não há toast de sucesso.
 - Falha de salvamento vira erro no campo, com o valor digitado preservado e
-  a recuperação na mensagem; conflito de versão diz que o pedido mudou e
-  oferece recarregar.
+  a recuperação na mensagem ("Tentar de novo"); conflito de versão diz que o
+  pedido mudou, oferece recarregar e avisa antes do clique que isso descarta o
+  que foi digitado na seção. "Gerar pedido" espera os salvamentos e não abre
+  com falha ou valor inválido na tela (UXF-02).
 - Mudança que invalida outro dado mostra o efeito ao lado dele, com ação
   nomeada: quantidade alterada marca o subtotal com atenção e "Manter R$
   640,00" (`RULES.md`, revisão humana do subtotal). Quando a mesma mudança

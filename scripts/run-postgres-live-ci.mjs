@@ -8,6 +8,7 @@ const { Client } = pg;
 // Shard 0 runs on the canonical `crm_silmer_test` database and owns every suite
 // that asserts an exact `crm_silmer_test` database name.
 export const SHARD_0_EXACT_DB = [
+  'test/database-connection-postgres-live.test.js',
   'test/migrations-live.test.js',
   'test/phase1-schema-live.test.js',
   'test/identity-postgres-live.test.js',

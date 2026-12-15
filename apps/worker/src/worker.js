@@ -793,6 +793,10 @@ export async function startWorkerFromEnvironment(options = {}) {
   const database = createDatabase({
     applicationName: SERVICES.worker,
     connectionString: requiredEnvironment(environment, 'DATABASE_URL'),
+    onError: () =>
+      logger.error('database_connection_lost', {
+        error_code: 'DATABASE_CONNECTION_LOST',
+      }),
   });
   const scannerDaemon = new ClamAvDaemon({
     onFailure: () =>

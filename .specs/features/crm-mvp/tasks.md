@@ -2262,6 +2262,32 @@ concorrentes e a espera até a reabertura.
 
 [ADR 106](../../../docs/adr/106-rodizio-na-transferencia-do-agente.md) ·
 [Operação](../../../docs/integrations/n8n/README.md#rodízio-na-transferência)
+## PERF-DB-01 — Perda assíncrona de conexão PostgreSQL (15/12/2026)
+
+Manutenção de confiabilidade autorizada pelo proprietário. INT-3 e ORC-08;
+preserva transações, autorização, leases e resultado externo incerto.
+PR: [#554](https://github.com/romulosutil/crm-silmer/pull/554).
+
+- [x] Reproduzir com `createDatabase` real e backends sintéticos próprios:
+      perda de conexão ociosa ou emprestada sem query ativa encerra o processo;
+      query ativa já rejeita sua Promise sem crash.
+- [x] Observar pool e clientes sem divulgar erro bruto; aguardar callback e
+      `finally`, preservar listeners de domínio e rejeitar sucesso aparente.
+- [x] Preservar o erro principal, descartar conexão perdida e conter falha
+      síncrona ou assíncrona do observer, sem retry automático do callback.
+- [x] Concluir regressões reais de desconexão e de leases de mídia: 27 testes
+      PostgreSQL, incluindo aborto do writer e pool de uma conexão; comando
+      `test:database:live` aprovado com 15 testes, inclusive migrations.
+- [x] Validar 3.148 testes gerais, typecheck/lint/build, auditoria sem
+      vulnerabilidades, arquitetura (9 testes + build) e revisão independente;
+      registrar a suíte de desconexão no shard PostgreSQL do CI.
+- [x] Publicar PR sem auto-merge.
+- [ ] Aguardar CI e integrar somente após as 20h de 15/12/2026 (São Paulo).
+
+Sem migração, dependência ou fronteira nova no catálogo. Fonte técnica e guias
+documentam falha/recuperação; testes de processo não certificam disponibilidade
+da VPS nem alteram gates operacionais de monitoramento e recuperação.
+
 ## CLI-ORI-T01 — Origem do cadastro dos clientes (08/12/2026)
 
 Execução e gates em [tarefas](../client-creation-origin/tasks.md), requisitos

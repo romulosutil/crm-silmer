@@ -73,6 +73,21 @@ test('allowlists structured fields and drops PII/content values', () => {
   assert.notEqual(normalizeTraceId(canaries[1]), canaries[1]);
 });
 
+test('PERF-DB-01: connection loss is observable through a closed technical category without raw details', () => {
+  const { logger, records } = capture();
+  logger.error('database_connection_lost', {
+    error_code: 'DATABASE_CONNECTION_LOST',
+    message: canaries[0],
+    query: canaries[2],
+    client: { password: canaries[4] },
+    connectionString: canaries[3],
+  });
+  assert.equal(records[0].event, 'database_connection_lost');
+  assert.equal(records[0].error_code, 'DATABASE_CONNECTION_LOST');
+  assert.equal(records[0].redacted_field_count, 4);
+  assertNoCanaries(records);
+});
+
 test('normalizes untrusted categorical dimensions without logging canaries', () => {
   const { logger, records } = capture();
   logger.error('synthetic_failure', {

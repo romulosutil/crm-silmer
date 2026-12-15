@@ -774,6 +774,10 @@ if (
   try {
     database = createDatabase({
       connectionString: process.env.DATABASE_URL ?? '',
+      onError: () =>
+        logger.error('database_connection_lost', {
+          error_code: 'DATABASE_CONNECTION_LOST',
+        }),
     });
     await database.assertReady();
     api = createServerApi({

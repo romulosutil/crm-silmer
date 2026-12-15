@@ -44,7 +44,7 @@
     "generate:n8n-local-workflow": "node ops/n8n/workflows/create-dev-test-workflow.mjs --local",
     "test": "node --test test/*.test.js",
     "test:database": "node --test test/database.test.js test/migrations.test.js",
-    "test:database:live": "node --test test/migrations-live.test.js",
+    "test:database:live": "node --test --test-concurrency=1 test/migrations-live.test.js test/database-connection-postgres-live.test.js",
     "test:recovery:mocks": "node --test test/topology-recovery.test.js",
     "test:maintenance:images": "node --test test/maintenance-images.test.js",
     "test:maintenance:drill": "node scripts/docker-image-maintenance-drill.mjs --isolated-local",

@@ -1299,6 +1299,15 @@ lê somente memória e responde200/503 com status técnicos. Não usar para rest
 Consultas indexadas, lock_timeout100ms, statement_timeout1s e execução única.
 Nenhuma coleta automática de incidentes. Ver ADR060 e runbook de Saúde e erros.
 
+PERF-DB-01: desconexões assíncronas do pool ocioso e dos clientes emprestados
+são observadas sem encerrar API/worker por evento `error` não tratado. O log
+`database_connection_lost` usa somente `DATABASE_CONNECTION_LOST`, sem mensagem
+do driver, SQL ou credenciais. Transação e sessão dedicada aguardam o callback
+e seu `finally` antes de liberar o cliente; perda capturada impede sucesso
+aparente e descarta a conexão. Listeners de domínio e sinais de aborto das
+leases de mídia continuam ativos. Não há retry automático do callback/efeito,
+e readiness continua dependendo de consulta real ao banco.
+
 A central **Saúde e erros** (ADR 055, OPS-ERR-T01) usa o shell Vue e o
 PostgreSQL existentes. A API exige a conta humana operadora designada,
 ativa e com `COMMERCIAL_ADMIN`, inclusive na consulta e no replay de uma

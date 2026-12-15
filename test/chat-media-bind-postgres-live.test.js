@@ -1676,6 +1676,103 @@ if (connectionString) {
     });
     assert.deepEqual(await f.evidence(), before);
   });
+  test('PERF-QUEUE-01: a confirmed callback beyond the recovery batch waits safely for the next poll', async () => {
+    const f = await sendForReconciliation();
+    await f.confirm();
+    const prefix = `synthetic-recovery-${randomUUID()}`;
+    const ids = Array.from(
+      { length: 100 },
+      (_, index) => `${prefix}-${index + 1}`,
+    );
+    // A synthetic backlog from another job type shares the same queue. Its
+    // leases are strictly older than the authenticated send being observed.
+    await pool.query(
+      `WITH receipt AS (
+         INSERT INTO crm.webhook_receipts
+           (id,provider,payload_sha256,payload_envelope,key_version,
+            received_at,expires_at,correlation_id)
+         VALUES ($1,'meta',repeat('a',64),$2,1,now()-interval '1 minute',
+                 now()+interval '1 day',$1)
+         RETURNING id
+       ), events AS (
+         INSERT INTO crm.channel_events
+           (id,webhook_receipt_id,provider,channel,provider_account_id,
+            external_event_id,external_message_id,message_type,occurred_at,
+            fingerprint,event_envelope,event_key_version,received_at,
+            disposition,processing_status,correlation_id)
+         SELECT n.id,r.id,'meta','whatsapp',$1,n.id,n.id,'text',
+                now()-interval '1 minute',repeat('b',64),$2,1,
+                now()-interval '1 minute','process','pending',$1
+         FROM receipt r CROSS JOIN unnest($3::text[]) AS n(id)
+         RETURNING id
+       ), jobs AS (
+         INSERT INTO crm.outbox_jobs
+           (id,job_type,idempotency_key,channel_event_id,status,queue,priority,
+            available_at,created_at,updated_at,attempt_count,max_attempts,
+            effect_policy,locked_by,locked_until,heartbeat_at)
+         SELECT id,'channel_event.process',id,id,'processing','external_effects',
+                100,now()-interval '1 minute',now()-interval '1 minute',
+                now()-interval '1 minute',1,3,'internal','synthetic-dead-worker',
+                now()-interval '3 seconds',now()-interval '1 minute'
+         FROM events RETURNING id
+       )
+       INSERT INTO crm.processing_attempts
+         (id,job_id,attempt_no,worker_id,state,provider,started_at,
+          effect_started_at,heartbeat_at)
+       SELECT id,id,1,'synthetic-dead-worker','sending','n8n',
+              now()-interval '1 minute',now()-interval '1 minute',
+              now()-interval '1 minute'
+       FROM jobs`,
+      [
+        prefix,
+        {
+          algorithm: 'AES-256-GCM',
+          ciphertext: 'fixture',
+          iv: 'fixture',
+          keyVersion: 1,
+          tag: 'fixture',
+          version: 1,
+        },
+        ids,
+      ],
+    );
+    await pool.query(
+      "UPDATE crm.outbox_jobs SET locked_until=now()-interval '1 second' WHERE id=$1",
+      [f.job.id],
+    );
+    const evidence = await f.evidence();
+    assert.deepEqual(await f.poll(), []);
+    const waiting = await f.state();
+    assert.equal(waiting.job.status, 'processing');
+    assert.equal(waiting.job.attempt_count, 1);
+    assert.equal(waiting.reconciliation, null);
+    assert.deepEqual(await f.evidence(), evidence);
+    assert.deepEqual(
+      (
+        await pool.query(
+          `SELECT status,attempt_count FROM crm.outbox_jobs WHERE id=ANY($1::text[])`,
+          [ids],
+        )
+      ).rows,
+      ids.map(() => ({ status: 'outcome_unknown', attempt_count: 1 })),
+    );
+
+    assert.deepEqual(await f.poll(), []);
+    const completed = await f.state();
+    assert.equal(completed.job.status, 'completed');
+    assert.equal(completed.job.attempt_count, 1);
+    assert.equal(completed.reconciliation.status, 'resolved');
+    const after = await f.evidence();
+    assert.deepEqual(after.effects, evidence.effects);
+    assert.deepEqual(after.countsAndQuota, evidence.countsAndQuota);
+    assert.equal(after.attempts.length, 1);
+    assert.equal(after.attempts[0].attempt.id, evidence.attempts[0].attempt.id);
+    assert.equal(after.attempts[0].attempt.state, 'outcome_unknown');
+    assert.equal(after.attempts[0].attempt.retry_safe, false);
+    assert.deepEqual(await f.poll(), []);
+    assert.deepEqual(await f.state(), completed);
+    assert.deepEqual(await f.evidence(), after);
+  });
   for (const missingProof of [
     'failure-receipt',
     'failure-outcome',

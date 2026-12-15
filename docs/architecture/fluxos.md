@@ -7,6 +7,11 @@ Contato, conversa e mensagem são resolvidos com idempotência. O retorno
 inclui modo, revisão de entrada e geração da automação. A linha geral pode
 seguir o agente; a linha pessoal tem entrada humana atribuída ao titular.
 SSE sinaliza mudança e a Inbox relê os dados autorizados.
+Cada processo limita a 30 streams, incluindo os que ainda estão preparando
+acesso; cada stream limita a 100 trabalhos pendentes. Fila cheia ou transporte
+sem capacidade encerra a conexão para reconexão pelo último evento recebido.
+O reset solicita releitura autorizada; lentidão não encerra a sessão humana.
+[Limites e recuperação do SSE](../adr/114-limitar-pendencias-e-transporte-sse.md).
 
 Na saída humana: API valida posse/linha e grava mensagem, comando e job na
 transação; responde202. O worker reserva o job com SKIP LOCKED e entrega ao
@@ -73,7 +78,7 @@ baseada apenas no fim da jornada.
 | Borda disponível e API indisponível | Diferenciar health da borda e ready da API/banco/migrations                                                            |
 | Worker/n8n parado                   | Consultar idade do job, heartbeat, tentativa e efeito iniciado; preservar reserva                                      |
 | Callback repetido ou fora de ordem  | Idempotência, revisão e recibos persistidos; não inferir sucesso pelo HTTP202                                          |
-| RustFS indisponível                 | Conferir `/health/ready` no endpoint S3; investigar armazenamento e spool preservando a quota até a remoção confirmada  |
+| RustFS indisponível                 | Conferir `/health/ready` no endpoint S3; investigar armazenamento e spool preservando a quota até a remoção confirmada |
 | VPS perdida                         | Restaurar bancos, objetos, chaves e registro de exclusões em host limpo; dois projetos no mesmo host podem cair juntos |
 
 [Runbook de mídia](../runbooks/rustfs-chat-media.md) ·

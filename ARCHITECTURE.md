@@ -79,6 +79,9 @@ incluindo IA. Filtros SQL precedem contagens e paginação, leituras auxiliares
 seguem a conversa, SSE revalida acesso e a interface limpa conteúdo após perda
 de posse. Pedido mantém ACL comercial independente, sem expor conversa oculta.
 Sem migração ou infraestrutura nova; publicação precisa do gate de CI.
+Os limites de fila e transporte da [ADR 114](docs/adr/114-limitar-pendencias-e-transporte-sse.md)
+contam preparações no teto de 30 streams e admitem 100 trabalhos por conexão;
+leitores lentos reconectam para releitura autorizada, sem logout por backpressure.
 
 ## Recuperação após Sem retorno (11/11/2026)
 
@@ -497,6 +500,7 @@ resultado incerto e devolução têm conciliação explícita. Não altera os do
 status comerciais, checkout da loja ou bot. Contrato
 [COB-01–16](.specs/features/order-billing/spec.md), entrega COB-DEL-01 e
 [operação/rollback](docs/runbooks/order-billing.md).
+
 ## Origem do cadastro dos clientes (08/12/2026)
 
 A [ADR 109](docs/adr/109-origem-do-cadastro-dos-clientes.md) registra origem

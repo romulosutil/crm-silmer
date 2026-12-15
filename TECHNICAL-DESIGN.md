@@ -224,6 +224,13 @@ em IA, encerradas e arquivadas. Aplicar antes de LIMIT e count; vincular cursore
 a leitor/abrangência. Detalhe e auxiliares (mídia, assuntos, contexto, handoff,
 assistência ao pedido) repetem a ACL; histórico do Contato filtra conversas.
 SSE revalida sessão e posse, substituindo evento oculto por reset sem payload.
+Cada processo reserva até 30 streams, incluindo preparações assíncronas. Cada
+conexão admite até 100 trabalhos pendentes (eventos e heartbeats); exceder o
+limite ou receber `false` de `raw.write` encerra somente o transporte. O navegador
+reconecta pelo último evento recebido e relê a projeção autorizada após reset,
+sem expirar a sessão por lentidão. Slots, timers e assinatura são liberados uma
+única vez, inclusive em falha ou desconexão durante a preparação.
+[ADR 114](docs/adr/114-limitar-pendencias-e-transporte-sse.md).
 Transferência remove conteúdo na UI e replay revalida antes de devolver recibo.
 A leitura comercial do Pedido permanece, com vínculo/metadados da conversa
 ocultos para quem não pode lê-la. Sem migração. [Runbook](docs/runbooks/conversation-visibility.md).

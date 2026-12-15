@@ -2623,6 +2623,10 @@ paths:
             session.expired encerra acesso revogado. Heartbeat a cada 15 segundos.
             Last-Event-ID tem precedência sobre after; cursor não negativo e inteiro seguro.
             Payloads minimizados não transportam PII, prompts ou segredos.
+            Até 30 streams por processo, incluindo preparação, e 100 trabalhos pendentes
+            por conexão (eventos e heartbeats). Fila cheia ou backpressure encerra somente
+            o transporte; reconexão usa o último evento recebido e stream.reset solicita
+            releitura autorizada, sem session.expired por lentidão.
           content:
             text/event-stream: { schema: { type: string } }
         '400': { $ref: '#/components/responses/InvalidRequest' }

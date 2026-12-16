@@ -1,5 +1,18 @@
 # CRM Silmer MVP — Plano de prontidão
 
+## PERF-PDF-01 — liberar capacidade após falha de limpeza (15/12/2026)
+
+Correção autorizada pelo proprietário após análise da arquitetura.
+INT-3 / ORD-06 / RCP-06, preservando RCP-08 e ADR 037.
+PR: [#551](https://github.com/romulosutil/crm-silmer/pull/551).
+
+- [x] Reproduzir em teste sintético o esgotamento após duas falhas de fechamento.
+- [x] Garantir liberação da vaga em falha de lançamento, renderização e limpeza,
+      preservando limite de duas operações até terminar o fechamento.
+- [x] Revisar arquitetura viva e TDD: muda a garantia de limpeza, sem mudar
+      responsabilidades, relações ou catálogo de módulos.
+- [x] Concluir gates locais e revisão QA; commit/push e PR seguem o fluxo linear.
+
 ## ARCH-DOC-T02 — protocolo dos agentes (15/12/2026)
 
 Manutenção documental autorizada pelo proprietário. INT-3 / PRV-01;

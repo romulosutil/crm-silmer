@@ -2,19 +2,44 @@ import { h } from 'vue';
 import { createRouter, createWebHistory } from 'vue-router';
 import { performanceTitle } from './lib/assistant-performance.js';
 import { captureOlistCallback } from './lib/olist-callback.js';
-import AccountView from './views/AccountView.vue';
-import AssistantPerformanceView from './views/AssistantPerformanceView.vue';
-import ClientsView from './views/ClientsView.vue';
-import DashboardView from './views/DashboardView.vue';
-import HealthErrorsView from './views/HealthErrorsView.vue';
-import InboxView from './views/InboxView.vue';
+import { loadRoute } from './lib/route-loader.js';
 import MelhorEnvioView from './views/MelhorEnvioView.vue';
-import OlistView from './views/OlistView.vue';
-import OrdersView from './views/OrdersView.vue';
-import OrderView from './views/OrderView.vue';
-import PublicPaymentView from './views/PublicPaymentView.vue';
-import TeamPerformanceView from './views/TeamPerformanceView.vue';
-import UsersView from './views/UsersView.vue';
+const AccountView = loadRoute(
+  'AccountView',
+  () => import('./views/AccountView.vue'),
+);
+const AssistantPerformanceView = loadRoute(
+  'AssistantPerformanceView',
+  () => import('./views/AssistantPerformanceView.vue'),
+);
+const ClientsView = loadRoute(
+  'ClientsView',
+  () => import('./views/ClientsView.vue'),
+);
+const DashboardView = loadRoute(
+  'DashboardView',
+  () => import('./views/DashboardView.vue'),
+);
+const HealthErrorsView = loadRoute(
+  'HealthErrorsView',
+  () => import('./views/HealthErrorsView.vue'),
+);
+const InboxView = loadRoute('InboxView', () => import('./views/InboxView.vue'));
+const OlistView = loadRoute('OlistView', () => import('./views/OlistView.vue'));
+const OrdersView = loadRoute(
+  'OrdersView',
+  () => import('./views/OrdersView.vue'),
+);
+const OrderView = loadRoute('OrderView', () => import('./views/OrderView.vue'));
+const PublicPaymentView = loadRoute(
+  'PublicPaymentView',
+  () => import('./views/PublicPaymentView.vue'),
+);
+const TeamPerformanceView = loadRoute(
+  'TeamPerformanceView',
+  () => import('./views/TeamPerformanceView.vue'),
+);
+const UsersView = loadRoute('UsersView', () => import('./views/UsersView.vue'));
 
 const PublicRoute = { name: 'PublicRoute', render: () => h('span') };
 

@@ -824,6 +824,18 @@ Fastify na API e PostgreSQL para domínio e filas. Node.js `24.20.0` e npm
 `11.19.0` são fixados. Outros frameworks, store global, microserviços e Redis
 não fazem parte da baseline.
 
+PERF-WEB-01 / [ADR 112](docs/adr/112-carregamento-de-telas-sob-demanda.md):
+12 telas usam imports dinâmicos do Vue Router. Melhor Envio continua eager para
+preservar sua captura OAuth no setup. O shell aguarda navegação inicial antes
+do redirecionamento de login, invalida continuações antigas da sessão e
+revalida acesso após o download e na montagem. Props, metadados e `viewKey`
+da Inbox permanecem iguais. Falha mantém a tela anterior e oferece alerta
+focável, retry e recarga explícita, sem reload automático.
+Retry de módulo pode usar apenas URL validada do mesmo asset/hash/origem com
+query técnica; CSS paralelo é reparado antes da montagem. Não há import de
+URL de usuário, código de release posterior, blob ou eval. Olist mantém seu
+callback em memória, capturado antes de `createWebHistory`, sem storage.
+
 | Processo | Responsabilidade                                          |
 | -------- | --------------------------------------------------------- |
 | edge-web | SPA compilada, headers, proxy API/SSE; TLS pelo EasyPanel |

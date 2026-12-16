@@ -20,6 +20,31 @@ O extrator lê SQL como texto e OpenAPI como YAML; não importa o CRM nem acessa
 banco. Nenhum teste muda produção. `check` pressupõe `generate`, já incluído no
 build. O catálogo cobre todos os módulos, incluindo os legados com rótulo próprio.
 
+## Medição de carregamento das telas (15/12/2026)
+
+PERF-WEB-01 / [ADR 112](../adr/112-carregamento-de-telas-sob-demanda.md).
+Builds isolados com Node 24.20.0, Vite 8.3.5 e as mesmas dependências.
+Somamos cada asset JS único da entrada e seus imports estáticos transitivos;
+para cada tela, acrescentamos a closure estática própria sem duplicar assets.
+Gzip é calculado por arquivo. CSS e fontes ficam fora da comparação.
+Baseline do commit `3ff44503`; resultado da implementação com feedback/retry,
+não somente da troca de imports. As 12 telas são imports dinâmicos no manifesto.
+
+| JS carregado        | Baseline gzip (bytes) | Após gzip (bytes) | Redução |
+| ------------------- | --------------------- | ----------------- | ------- |
+| Entrada/login       | 335.338               | 69.124            | 79,39%  |
+| Entrada + Dashboard | 335.338               | 92.891            | 72,30%  |
+| Entrada + Pedido    | 335.338               | 193.989           | 42,15%  |
+| Entrada + Inbox     | 335.338               | 152.812           | 54,43%  |
+| Entrada + pagamento | 335.338               | 73.059            | 78,21%  |
+| Entrada + Olist     | 335.338               | 103.444           | 69,15%  |
+
+Sem compressão, a closure da entrada passou de 1.109.372 para 188.964 bytes.
+Esses números são uma evidência datada de build. Não comprovam tempo de
+resposta, picos, CPU, memória, banda ou implantação na VPS. Após mudanças de
+telas/dependências, repetir o build com manifesto temporário e calcular a
+closure; não substituir a medição por tamanho isolado de `index.js`.
+
 ## Observar produção sem copiar segredos
 
 O snapshot `production-observed.json` usa schema fechado: data UTC, origem,

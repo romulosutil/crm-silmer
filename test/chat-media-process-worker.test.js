@@ -23,7 +23,7 @@ import {
 
 const BYTES = Buffer.from('synthetic');
 const SHA = createHash('sha256').update(BYTES).digest('hex');
-/** @param {{recording?: boolean,validationReason?: string,outputValidationReason?: string,putFailure?: boolean,dbFailure?: boolean,headExisting?: boolean,prepared?: boolean,existingVariant?: boolean,afterPrepare?: Function,leaseLost?: boolean,cleanupFailure?: boolean,delayed?: boolean,reservation?: number,bucketAlias?: string,failFailure?: boolean,failCas?: boolean}} [options] */
+/** @param {{recording?: boolean,validationReason?: string,outputValidationReason?: string,putFailure?: boolean,dbFailure?: boolean,headExisting?: boolean,prepared?: boolean,existingVariant?: boolean,afterPrepare?: Function,beforeHead?: () => void | Promise<void>,leaseLost?: boolean,cleanupFailure?: boolean,delayed?: boolean,reservation?: number,bucketAlias?: string,failFailure?: boolean,failCas?: boolean}} [options] */
 async function fixture(options = {}) {
   const root = await mkdtemp(join(tmpdir(), 'crm-process-'));
   const source = randomUUID();
@@ -130,6 +130,7 @@ async function fixture(options = {}) {
   });
   const store = {
     async head() {
+      await options.beforeHead?.();
       if (!options.headExisting && calls.puts === 0)
         throw new MediaObjectMissingError();
       return {
@@ -254,6 +255,38 @@ test('T28/MED-06 prepared retry validates again before uploading missing object'
   } finally {
     await f.cleanup();
   }
+});
+
+test('MED-19/T36 storage outage keeps the accepted file for validation after recovery', async (t) => {
+  let available = false;
+  const f = await fixture({
+    beforeHead() {
+      if (!available) throw new MediaStorageUnavailableError();
+    },
+  });
+  t.after(f.cleanup);
+  const initial = f.row();
+  assert.deepEqual(await f.handler(f.job, f.context), {
+    outcome: 'failed',
+    errorCode: 'MEDIA_PROCESS_UNAVAILABLE',
+    retryable: true,
+    retrySafe: true,
+  });
+  assert.deepEqual(f.calls.failures, ['storage_unavailable']);
+  assert.equal(f.calls.puts, 0);
+  assert.equal(f.calls.ready, 0);
+  assert.equal(f.row().reservation_bytes, initial.reservation_bytes);
+  assert.deepEqual(await readdir(f.root), [initial.spool_key]);
+
+  available = true;
+  const retry = { ...f.job, attemptId: randomUUID() };
+  assert.equal((await f.handler(retry, f.context)).outcome, 'sent');
+  assert.deepEqual(f.calls.uploadedBytes, BYTES);
+  assert.equal(f.calls.validations, 2);
+  assert.equal(f.calls.puts, 1);
+  assert.equal(f.calls.ready, 1);
+  assert.equal(f.row().object_key, initial.object_key);
+  assert.equal(f.row().reservation_bytes, BYTES.length);
 });
 test('T28/MED-06 recording crash variant validates source and output exactly once', async () => {
   const f = await fixture({ recording: true, existingVariant: true });

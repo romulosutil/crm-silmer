@@ -672,3 +672,10 @@ Publicação coordenada pelo [runbook](../../../docs/runbooks/rustfs-chat-media.
 **Requisito** MED-36. Mostrar uma orientação por falha de upload ou consulta
 de validação e explicar no histórico a ausência de documento recebido.
 Validar conflito, recusa de PDF, nova seleção, teclado e download indisponível.
+
+## T36 — Recuperar validação após indisponibilidade do RustFS
+
+**Requisitos** MED-19 e MED-32. Verificar a prontidão do endpoint S3 após
+recuperação ou deploy. Cobrir a resposta 503, o falso sucesso com HTTP 200 e a
+nova tentativa do worker com a mesma mídia e a reserva preservada.
+[Diagnóstico e recuperação](../../../docs/runbooks/rustfs-chat-media.md#rustfs-em-execução-e-sem-prontidão).

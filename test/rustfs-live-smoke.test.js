@@ -3,10 +3,12 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 
 import {
+  checkRustfsReadiness,
   runRustfsLiveSmoke,
   validateRustfsSmokeEnvironment,
 } from '../scripts/rustfs-live-smoke.mjs';
 
+const { Headers, Response } = globalThis;
 const env = {
   RUN_RUSTFS_LIVE_SMOKE: 'yes',
   MEDIA_S3_ENDPOINT: 'https://s3.example.test',
@@ -19,6 +21,51 @@ const env = {
     'compatibility-canary/07000000-0000-4000-8000-000000000001',
   RUSTFS_RUNNING_IMAGE_DIGEST: `sha256:${'a'.repeat(64)}`,
 };
+
+test('MED-19 readiness uses the authenticated-traffic listener without credentials and detects recovery', async () => {
+  const fetchImpl = /** @type {typeof fetch} */ (
+    async (input, options) => {
+      assert.equal(String(input), 'https://s3.example.test/health/ready');
+      assert.equal(options?.redirect, 'error');
+      assert.equal(new Headers(options?.headers).has('authorization'), false);
+      return Response.json(
+        { service: 'rustfs-endpoint', ready },
+        {
+          status: ready ? 200 : 503,
+        },
+      );
+    }
+  );
+  let ready = false;
+  await assert.rejects(checkRustfsReadiness({ env, fetchImpl }), /HTTP 503/u);
+  ready = true;
+  await checkRustfsReadiness({ env, fetchImpl });
+});
+
+for (const body of [
+  '{"service":"rustfs-endpoint","ready":false}',
+  '{"service":"other","ready":true}',
+  '<html>synthetic proxy detail</html>',
+]) {
+  test(`MED-19 rejects misleading HTTP 200 readiness response ${body}`, async () => {
+    await assert.rejects(
+      checkRustfsReadiness({ env, fetchImpl: async () => new Response(body) }),
+      /readiness was not confirmed/u,
+    );
+  });
+}
+
+test('MED-19 readiness sanitizes transport errors', async () => {
+  await assert.rejects(
+    checkRustfsReadiness({
+      env,
+      fetchImpl: async () => {
+        throw new Error('synthetic private provider details');
+      },
+    }),
+    { message: 'RustFS readiness probe could not reach the endpoint' },
+  );
+});
 
 /** @param {{rangeStatus?: number, anonymousStatus?: number, crossStatus?: number, crossObjectGetStatus?: number, corrupt?: boolean, transportFailure?: boolean, lifecycle?: boolean}} [fault] */
 function harness(fault = {}) {

@@ -108,6 +108,10 @@ que entrem no migrador os arquivos da revisão candidata.
   FROM crm.operational_worker_health ORDER BY queue;
   ```
 
+- Com mídia de chat ativa, confira também a [prontidão do endpoint S3 do
+  RustFS](rustfs-chat-media.md#rustfs-em-execução-e-sem-prontidão) usado pelo
+  worker. O readiness da API não verifica essa dependência.
+
 ## Falha, nova execução e rollback
 
 - Se a migration falhar, o job fica vermelho e a branch conserva o SHA

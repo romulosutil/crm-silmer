@@ -68,7 +68,7 @@ baseada apenas no fim da jornada.
 | Borda disponível e API indisponível | Diferenciar health da borda e ready da API/banco/migrations                                                            |
 | Worker/n8n parado                   | Consultar idade do job, heartbeat, tentativa e efeito iniciado; preservar reserva                                      |
 | Callback repetido ou fora de ordem  | Idempotência, revisão e recibos persistidos; não inferir sucesso pelo HTTP202                                          |
-| RustFS indisponível                 | Metadados podem existir sem bytes acessíveis; investigar store/spool sem liberar quota antes da remoção confirmada     |
+| RustFS indisponível                 | Conferir `/health/ready` no endpoint S3; investigar armazenamento e spool preservando a quota até a remoção confirmada  |
 | VPS perdida                         | Restaurar bancos, objetos, chaves e registro de exclusões em host limpo; dois projetos no mesmo host podem cair juntos |
 
 [Runbook de mídia](../runbooks/rustfs-chat-media.md) ·

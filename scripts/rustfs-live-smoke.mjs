@@ -19,12 +19,13 @@ function required(env, name) {
 }
 
 /** @param {Record<string, string|undefined>} env */
-export function validateRustfsSmokeEnvironment(env) {
-  requireCondition(
-    env.RUN_RUSTFS_LIVE_SMOKE === 'yes',
-    'Explicit live smoke authorization is required',
-  );
-  const endpoint = new URL(required(env, 'MEDIA_S3_ENDPOINT'));
+function rustfsEndpoint(env) {
+  let endpoint;
+  try {
+    endpoint = new URL(required(env, 'MEDIA_S3_ENDPOINT'));
+  } catch {
+    throw new Error('MEDIA_S3_ENDPOINT must be a valid origin');
+  }
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(
     endpoint.hostname,
   );
@@ -41,6 +42,43 @@ export function validateRustfsSmokeEnvironment(env) {
       !endpoint.password,
     'Endpoint must be an origin without credentials, path or query',
   );
+  return { endpoint: endpoint.origin, loopback };
+}
+
+/** @param {{env?: Record<string, string|undefined>, fetchImpl?: typeof fetch}} [options] */
+export async function checkRustfsReadiness({
+  env = process.env,
+  fetchImpl = globalThis.fetch,
+} = {}) {
+  const { endpoint } = rustfsEndpoint(env);
+  let response;
+  try {
+    response = await fetchImpl(`${endpoint}/health/ready`, {
+      headers: { accept: 'application/json' },
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    throw new Error('RustFS readiness probe could not reach the endpoint');
+  }
+  if (response.status !== 200) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error(`RustFS is not ready (HTTP ${response.status})`);
+  }
+  const health = await response.json().catch(() => null);
+  requireCondition(
+    health?.service === 'rustfs-endpoint' && health.ready === true,
+    'RustFS readiness was not confirmed by the response',
+  );
+}
+
+/** @param {Record<string, string|undefined>} env */
+export function validateRustfsSmokeEnvironment(env) {
+  requireCondition(
+    env.RUN_RUSTFS_LIVE_SMOKE === 'yes',
+    'Explicit live smoke authorization is required',
+  );
+  const { endpoint, loopback } = rustfsEndpoint(env);
   const bucket = required(env, 'MEDIA_S3_BUCKET');
   const deniedBucket = required(env, 'RUSTFS_SMOKE_DENIED_BUCKET');
   requireCondition(
@@ -63,7 +101,7 @@ export function validateRustfsSmokeEnvironment(env) {
     'Runtime image digest must be sha256, not an image tag',
   );
   return {
-    endpoint: endpoint.origin,
+    endpoint,
     bucket,
     deniedBucket,
     deniedObjectKey,
@@ -334,10 +372,14 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  runRustfsLiveSmoke()
+  const readinessOnly = process.argv.includes('--readiness');
+  const check = readinessOnly ? checkRustfsReadiness : runRustfsLiveSmoke;
+  check()
     .then(() => {
       console.log(
-        'RustFS synthetic compatibility smoke passed; sanitized evidence saved.',
+        readinessOnly
+          ? 'RustFS readiness confirmed.'
+          : 'RustFS synthetic compatibility smoke passed; sanitized evidence saved.',
       );
     })
     .catch((error) => {

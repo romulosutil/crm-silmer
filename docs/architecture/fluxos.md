@@ -14,6 +14,13 @@ n8n. Antes de chamar o transporte, n8n solicita autorização final no CRM.
 O resultado volta por callback e atualiza a projeção. Aceitar o comando não
 significa enviar, entregar, ler ou receber pagamento.
 
+Antes de reservar trabalho novo, cada claim recupera até 100 leases vencidos
+da própria fila, sob locks e na mesma transação. O restante continua em
+processamento até o próximo lote. Efeito já iniciado ou tentativa ausente
+permanece incerto; callback confirmado além do lote aguarda reconciliação sem
+novo envio. O limite reduz trabalho por transação, sem garantir sua duração.
+[Recuperação e confirmação](../runbooks/inbox-delivery-feedback.md).
+
 Se a pessoa assumir durante a resposta IA, a geração antiga perde autorização.
 Se a conexão cair depois do início do efeito externo, resultado desconhecido
 exige reconciliação, sem retry criador cego. Reentrega da mesma operação não

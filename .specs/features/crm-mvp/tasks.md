@@ -2267,3 +2267,29 @@ concorrentes e a espera até a reabertura.
 Execução e gates em [tarefas](../client-creation-origin/tasks.md), requisitos
 [CLI-ORI-01–08](../client-creation-origin/spec.md), RFC 084 / ADR 109.
 Implementação local não satisfaz o gate operacional de revisão dos legados.
+
+## PERF-QUEUE-01 — Recuperação limitada de leases (15/12/2026)
+
+Manutenção de confiabilidade autorizada pelo proprietário. INT-3, ORC-05 e
+ORC-08. Preserva outbox, transação, fencing e reconciliação existentes.
+PR: [#553](https://github.com/romulosutil/crm-silmer/pull/553).
+
+- [x] Reproduzir recuperação sem limite e bloqueio de progresso: em PostgreSQL
+      17 isolado, 1.000 leases `sending` com atraso sintético de 12 ms por
+      recuperação atingiram o timeout de 10 s, sem claim e com rollback completo.
+- [x] Limitar a 100 recuperações por claim, preservando ordem, `SKIP LOCKED`,
+      fila e classificação antes de selecionar trabalho novo na mesma transação.
+- [x] No mesmo ensaio, recuperar 100 e reservar trabalho novo sem timeout;
+      o restante permanece protegido em `processing`. Tempos de laboratório
+      não comprovam latência, incidentes ou capacidade da VPS.
+- [x] Concluir regressões PostgreSQL de progresso, matriz de efeitos,
+      concorrência, rollback e callback confirmado além do primeiro lote.
+- [x] Validar revisão independente, 120 testes de integração PostgreSQL,
+      3.140 testes gerais, typecheck/lint/build e arquitetura (9 testes + build).
+- [x] Publicar PR sem auto-merge.
+- [ ] Aguardar CI e integrar somente após as 20h de 15/12/2026 (São Paulo).
+
+Sem migração, dependência, processo ou fronteira nova; catálogo permanece
+igual. Guias, fonte técnica e runbook documentam recuperação por lotes e a
+possibilidade de reconciliação no poll seguinte. O teto de linhas não garante
+que toda recuperação termine antes do timeout, que permanece inalterado.

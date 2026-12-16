@@ -858,6 +858,17 @@ Toda mensagem válida inicia o workflow; a UI não dispara o bot. O n8n nunca
 acessa o banco do CRM. O CRM determina autorização, gates e versão atual.
 Falhas n8n/Meta/IA ficam visíveis. Não há fallback silencioso Meta→CRM.
 
+Cada `claim` recupera até 100 leases expirados da própria fila, na ordem de
+vencimento/ID e com `SKIP LOCKED`, antes de reservar trabalho novo na mesma
+transação. Os restantes continuam `processing` e não são elegíveis para
+reenvio; o próximo poll recupera outro lote. `claimed` pode repetir somente
+antes do efeito e com orçamento; `sending` ou tentativa ausente continuam
+incertos e exigem reconciliação. Callback confirmado além do lote conserva
+sua prova e pode ser reconciliado no poll seguinte, sem nova tentativa.
+O limite de linhas não garante duração: permanecem os bounds de lock de
+1,5 s, statement de 5 s e transação de 10 s. Verificação e rastreabilidade:
+PERF-QUEUE-01 no [plano do MVP](.specs/features/crm-mvp/tasks.md#perf-queue-01--recuperação-limitada-de-leases-15122026).
+
 ## 3. Fronteiras e dados
 
 | Módulo ativo            | Responsabilidade                                                   |

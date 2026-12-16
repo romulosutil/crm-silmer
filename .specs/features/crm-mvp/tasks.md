@@ -1,5 +1,28 @@
 # CRM Silmer MVP — Plano de prontidão
 
+## PERF-SSE-01 — filas e capacidade do SSE (15/12/2026)
+
+Manutenção de confiabilidade autorizada pelo proprietário. INT-3 e
+CONV-ACL-01; preserva ADR 088 e 095. [RFC 086](../../../docs/rfc/086-limitar-pendencias-e-transporte-sse.md) /
+[ADR 111](../../../docs/adr/111-limitar-pendencias-e-transporte-sse.md).
+PR: [#552](https://github.com/romulosutil/crm-silmer/pull/552).
+
+- [x] Reproduzir fila sem limite, escrita sem backpressure e 31 aberturas
+      simultâneas aceitas quando o limite declarado é 30.
+- [x] Reservar capacidade antes das preparações assíncronas e liberar slots,
+      timers e assinaturas em erro ou desconexão, sem duplicar liberação.
+- [x] Limitar eventos e heartbeats a 100 trabalhos pendentes por conexão;
+      encerrar transporte lento preservando reconexão, reset e ACL atual.
+- [x] Validar regressões, revisão independente e gates locais, incluindo HTTP
+      real em loopback e build/testes da documentação.
+- [x] Publicar o PR sem auto-merge.
+- [ ] Aguardar gates remotos; integração somente após as 20h de 15/12/2026,
+      no horário de São Paulo.
+
+Sem mudança de módulos, dependências ou fronteiras do catálogo; guias e
+contrato HTTP documentam os limites e a recuperação. Testes sintéticos não
+atestam picos, latência ou capacidade da VPS.
+
 ## ARCH-DOC-T02 — protocolo dos agentes (15/12/2026)
 
 Manutenção documental autorizada pelo proprietário. INT-3 / PRV-01;
@@ -2262,6 +2285,7 @@ concorrentes e a espera até a reabertura.
 
 [ADR 106](../../../docs/adr/106-rodizio-na-transferencia-do-agente.md) ·
 [Operação](../../../docs/integrations/n8n/README.md#rodízio-na-transferência)
+
 ## CLI-ORI-T01 — Origem do cadastro dos clientes (08/12/2026)
 
 Execução e gates em [tarefas](../client-creation-origin/tasks.md), requisitos

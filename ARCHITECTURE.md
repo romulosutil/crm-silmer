@@ -79,6 +79,9 @@ incluindo IA. Filtros SQL precedem contagens e paginação, leituras auxiliares
 seguem a conversa, SSE revalida acesso e a interface limpa conteúdo após perda
 de posse. Pedido mantém ACL comercial independente, sem expor conversa oculta.
 Sem migração ou infraestrutura nova; publicação precisa do gate de CI.
+Os limites de fila e transporte da [ADR 111](docs/adr/111-limitar-pendencias-e-transporte-sse.md)
+contam preparações no teto de 30 streams e admitem 100 trabalhos por conexão;
+leitores lentos reconectam para releitura autorizada, sem logout por backpressure.
 
 ## Recuperação após Sem retorno (11/11/2026)
 

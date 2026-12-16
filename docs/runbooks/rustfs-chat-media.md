@@ -1,5 +1,33 @@
 # Ativação de mídia do chat no RustFS
 
+## RustFS em execução e sem prontidão
+
+Se a validação do anexo retornar `storage_unavailable`, consulte `/health/ready`
+na mesma origem S3 usada pelo worker. `/health` verifica se o processo responde
+e pode retornar 200 com armazenamento e IAM desconectados. O comando abaixo
+usa `MEDIA_S3_ENDPOINT` e termina com erro em caso de resposta diferente de
+200, corpo inválido ou `ready` diferente de `true`.
+[Sondas do RustFS](https://docs.rustfs.com/en/operations/status-check).
+
+```sh
+node scripts/rustfs-live-smoke.mjs --readiness
+```
+
+Em 16/12/2026, o endpoint respondeu 503 com armazenamento e IAM desconectados,
+enquanto a API do CRM respondeu 200. Reiniciar `schedule/rustfs` no EasyPanel
+com a imagem e os volumes existentes restaurou ambos os componentes e o HTTP
+200 de prontidão. O motivo de o processo ter entrado nesse estado não foi
+confirmado. Em uma recorrência, registre a prontidão, a tarefa em execução e
+os sinais de disco antes de reiniciar. Se o 503 persistir, investigue os
+volumes e o IAM antes de repetir o restart.
+
+Após a recuperação, confira a prontidão novamente e valide um JPG sintético
+em conversa de teste, até a prévia ficar pronta. Para um rascunho já carregado,
+use **Atualizar validação** para consultar o mesmo anexo enquanto o worker
+executa as tentativas da fila. Se as tentativas já se esgotaram, remova o
+rascunho no compositor e selecione o arquivo novamente. Preserve os objetos
+vinculados e a quota até a remoção confirmada. MED-19/MED-32, tarefa T36.
+
 ## Documentos enviados pelo clipe
 
 MED-35/T34 acrescenta DOC, PDF, CSV e XLS de até 16 MiB ao compositor do

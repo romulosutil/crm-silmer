@@ -2189,7 +2189,7 @@ button.op-add-item:hover:not(:disabled) {
   .op-sizes[data-priced] :is(.op-sizes-head, .op-size-row) {
     /* PED-06: "PP infantil" fits whole, on two lines at the narrowest. */
     grid-template-columns:
-      minmax(4.75rem, 0.6fr) 4.25rem minmax(0, 1fr)
+      minmax(4.75rem, 0.6fr) 4rem minmax(0, 1fr)
       var(--target-min);
   }
 

@@ -8,6 +8,15 @@ seleção. [ADR 103](docs/adr/103-mapas-de-corte-numerados.md)
 O PDF original é guardado cifrado na emissão e recuperado com a autorização
 atual de todos os pedidos do mapa. [ADR 104](docs/adr/104-pdf-original-do-mapa-de-corte.md)
 
+## Exclusão mútua do backup — 15/12/2026
+
+[ADR113](docs/adr/113-exclusao-mutua-do-ciclo-de-backup.md) /
+[RFC088](docs/rfc/088-exclusao-mutua-do-ciclo-de-backup.md), OPS-BACKUP-LOCK-01:
+o agente existente usa lock Linux antes do ciclo, com descritor herdado pelas
+ferramentas e encerramento coordenado. Contenção não renova frescor; não há
+novo serviço ou destino. Fonte auditada, rollout e limites no
+[runbook](ops/backup/README.md). Implantação/restore têm evidências próprias.
+
 ## Acesso à linha pessoal na liberação de 20/11/2026
 
 A API autoriza o titular e verifica a conta administrativa designada ao

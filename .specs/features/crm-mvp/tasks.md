@@ -1,5 +1,22 @@
 # CRM Silmer MVP — Plano de prontidão
 
+## OPS-BACKUP-LOCK-01 — exclusão mútua do backup (15/12/2026)
+
+Manutenção INT-3 / OPS-CHK-01 / T07.3 autorizada pelo proprietário.
+[RFC088](../../../docs/rfc/088-exclusao-mutua-do-ciclo-de-backup.md) /
+[ADR113](../../../docs/adr/113-exclusao-mutua-do-ciclo-de-backup.md).
+
+- [x] Identificar fontes do agente implantado por hashes e incorporar recorte público.
+- [x] Adquirir lock antes do ciclo, negar contenção sem renovar frescor e conservar FD nos filhos.
+- [x] Coordenar TERM/INT e classificar timeout como falha mesmo com exit0.
+- [x] Validar imagem real:6 ferramentas conservam FD3 após SIGKILL do pai;47 testes
+      focados, validação geral, tipos/lint/build, arquitetura e revisão independente.
+- [x] Publicar [PR556](https://github.com/romulosutil/crm-silmer/pull/556) com gate nativo/scan.
+- [ ] Aguardar CI no SHA final; integrar após20h e verificar implantação no alvo ocioso.
+
+[Proveniência, procedimento e limites](../../../ops/backup/README.md).
+Não fecha gates próprios de monitoramento/restore/RPO/RTO.
+
 ## ARCH-DOC-T02 — protocolo dos agentes (15/12/2026)
 
 Manutenção documental autorizada pelo proprietário. INT-3 / PRV-01;

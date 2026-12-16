@@ -1,0 +1,65 @@
+name: Backup agent native lock
+
+on:
+  pull_request:
+    paths:
+      - 'ops/backup/agent/**'
+      - 'test/backup-agent*'
+      - '.github/workflows/backup-agent.yml'
+      - '.node-version'
+  push:
+    branches: [master]
+    paths:
+      - 'ops/backup/agent/**'
+      - 'test/backup-agent*'
+      - '.github/workflows/backup-agent.yml'
+      - '.node-version'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-agent-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  native-lock:
+    name: Backup agent / native FD lock
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out approved source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Use project Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+      - name: Unit and synthetic signal regression
+        run: node --test test/backup-agent*.test.js
+      - name: Native tools retain the kernel lock after parent SIGKILL
+        run: |
+          bash ops/backup/agent/e2e-lock/run.sh --isolated-local \
+            --output "$RUNNER_TEMP/backup-native-evidence" \
+            --export-image "$RUNNER_TEMP/backup-native-image.tar"
+      - name: Scan the same local image archive with Trivy
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          input: ${{ runner.temp }}/backup-native-image.tar
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL
+      - name: Remove the private local image archive
+        if: always()
+        run: rm -f -- "$RUNNER_TEMP/backup-native-image.tar"
+      - name: Preserve sanitised native-lock evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: backup-native-lock-${{ github.sha }}
+          path: ${{ runner.temp }}/backup-native-evidence
+          if-no-files-found: warn
+          retention-days: 14

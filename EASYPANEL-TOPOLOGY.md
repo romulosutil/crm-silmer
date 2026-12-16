@@ -2,6 +2,16 @@
 
 O [inventário da arquitetura viva](docs/architecture/manutencao.md) complementa esta fonte com snapshot datado e comparação. A listagem observada em15/12 confirma presença; release executada e recovery têm evidências próprias.
 
+## Fonte e proteção do backup — 15/12/2026
+
+O agente `espectro-mvp/silmer-backup` teve as seis fontes de `/app` identificadas
+por SHA-256 em leitura no painel; elas correspondem ao commit `f1b6cd76`.
+A correção OPS-BACKUP-LOCK-01 acrescenta exclusão por ciclo sem mudar o serviço,
+mounts ou destino. [Proveniência, contrato e implantação](ops/backup/README.md).
+Essa versão só poderá ser integrada/implantada após20h de15/12, com gates e
+nenhum ciclo antigo ativo. Fonte no Git não comprova rollout na VPS; a observação
+histórica de um ciclo bem-sucedido não certifica restore ou alertas.
+
 ## Controles operacionais conferidos em 08/12/2026
 
 Manutenção INT-3 / OPS-CHK-01: o painel passou a ser usado pelo HTTPS

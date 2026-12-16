@@ -50,7 +50,7 @@ function receipt() {
 /** @param {string} next */
 function advance(next) {
   close();
-  emit('stage', next);
+  emit('stage', next, trigger.value);
 }
 
 /** @param {SubmitEvent} event */
@@ -123,6 +123,7 @@ function saveInitialStage(event) {
         v-else-if="order.productionEditable && stage"
         type="button"
         class="order-row-menu-item quiet"
+        :aria-haspopup="stage.next === 'delivered' ? 'dialog' : undefined"
         :disabled="stageBusy"
         @click="advance(stage.next)"
       >

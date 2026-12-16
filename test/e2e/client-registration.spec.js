@@ -649,7 +649,12 @@ test('CP-28 a missing or unavailable CEP leaves the address to be typed, never o
     section.getByRole('button', { name: 'Salvar cadastro' }),
   ).toBeVisible();
 
+  // An address is typed here, so Esc asks before it is dropped.
   await street.press('Escape');
+  await expect(
+    section.getByRole('button', { name: 'Manter edição' }),
+  ).toBeFocused();
+  await section.getByRole('button', { name: 'Descartar alterações' }).click();
   await expect(open).toBeFocused();
   expect(mock.registrationWrites).toHaveLength(0);
 });

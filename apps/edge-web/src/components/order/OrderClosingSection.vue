@@ -109,6 +109,12 @@ const amountValid = computed(() =>
       props.order.pricing.totalCents > 0
     : parseBrl(amountText.value) !== null,
 );
+// OLC-T01: the order is recorded with pieces + freight, so that sum is what
+// the dialog asks to confirm; `pricing` knows only the pieces.
+const freightCents = computed(() => props.order.amounts?.freightCents ?? 0);
+const totalToGenerate = computed(
+  () => props.order.amounts?.totalCents ?? props.order.pricing?.totalCents,
+);
 // PED-RD-06: "Valor do pedido" shows only what the order has today (the
 // calculated total or the amount already recorded), read-only; the typing
 // stays in the dialog. Frete is gated by OLC-T01 and not drawn here.
@@ -259,11 +265,18 @@ function blockerErrors(fields) {
  * steps are done it opens the dialog "Gerar o pedido", the only place where
  * the amount and the payment method are typed.
  *
+ * PED-01: first the page saves what is still on its way. Whether the order
+ * may be generated, and over which version, is read only after that.
+ *
  * @param {EventTarget|null} [trigger] the button that asked for it
- * @returns {Promise<'busy'|'section'|'step'|'dialog'>}
+ * @returns {Promise<'busy'|'section'|'unsaved'|'step'|'dialog'>}
  */
 async function requestGenerate(trigger) {
   if (busy.value || !canCommand.value) return 'busy';
+  if (sectionOpenElsewhere.value) return 'section';
+  if (!(await editing.prepareGenerate())) return 'unsaved';
+  await nextTick();
+  if (busy.value || confirmOpen.value || !canCommand.value) return 'busy';
   if (sectionOpenElsewhere.value) return 'section';
   if (nextStep.value) {
     void editing.goToSection(nextStep.value.section);
@@ -530,13 +543,35 @@ async function reopen() {
           class="op-generate op-generate--inline"
           :class="{ primary: nextStep === null }"
           type="button"
-          :aria-disabled="generateBlocked || undefined"
-          aria-describedby="closing-readiness"
+          :aria-busy="editing.savingBeforeGenerate.value || undefined"
+          :aria-disabled="
+            generateBlocked || editing.savingBeforeGenerate.value || undefined
+          "
+          :aria-describedby="
+            editing.generateError.value
+              ? 'closing-unsaved'
+              : 'closing-readiness'
+          "
           @click="requestGenerate($event.currentTarget)"
         >
-          <OrderIcon name="ficha" />Gerar pedido
+          <OrderIcon name="ficha" />{{
+            editing.savingBeforeGenerate.value
+              ? 'Salvando alterações…'
+              : 'Gerar pedido'
+          }}
         </button>
+        <!-- Hidden with the button above when the fixed footer says this. -->
+        <p
+          v-if="editing.generateError.value"
+          id="closing-unsaved"
+          role="alert"
+          class="op-field-error op-closing-unsaved"
+        >
+          {{ editing.generateError.value }}
+        </p>
+        <!-- "Tudo pronto" would contradict a change that was not saved. -->
         <AppHint
+          v-show="!editing.generateError.value"
           id="closing-readiness"
           role="status"
           class="op-readiness"
@@ -699,10 +734,13 @@ async function reopen() {
 
         <div v-if="calculatedPricing" class="op-field">
           <span>Total calculado do pedido</span>
-          <output class="op-num">{{
-            amountLabel(order.pricing.totalCents)
-          }}</output>
-          <p class="op-hint">
+          <output class="op-num">{{ amountLabel(totalToGenerate) }}</output>
+          <p v-if="freightCents > 0" class="op-hint">
+            Peças {{ amountLabel(order.pricing.totalCents) }} + frete
+            {{ amountLabel(freightCents) }}. Para mudar o total, revise os itens
+            ou o frete antes de gerar.
+          </p>
+          <p v-else class="op-hint">
             Soma dos subtotais revisados por tamanho. Para mudar o total, revise
             os itens antes de gerar.
           </p>

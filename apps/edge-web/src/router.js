@@ -62,7 +62,9 @@ export const router = createRouter({
     {
       path: '/pedidos',
       component: OrdersView,
-      meta: { title: 'Pedidos' },
+      // PED-02: the filters live in the query. `viewKey` keeps the list alive
+      // while they change; the view follows a link that names another filter.
+      meta: { title: 'Pedidos', viewKey: 'pedidos' },
     },
     {
       // PGE-01: two ways in — the list and the conversation drawer. The
@@ -80,7 +82,7 @@ export const router = createRouter({
       path: '/clientes/:clientId?',
       component: ClientsView,
       props: (route) => ({ selectedId: String(route.params.clientId ?? '') }),
-      meta: { title: 'Clientes' },
+      meta: { title: 'Clientes', viewKey: 'clientes' },
     },
     {
       path: '/meus-clientes/:clientId?',

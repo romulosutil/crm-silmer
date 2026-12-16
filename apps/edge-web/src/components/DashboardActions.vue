@@ -29,6 +29,8 @@ const emit = defineEmits(['changed']);
 const liveEvent = inject('liveEvent', ref(null));
 const heading = ref(null);
 const detailHeading = ref(null);
+const backButton = ref(null);
+const SKELETON_ROWS = 6;
 const firstField = ref(null);
 const region = ref(null);
 const loading = ref(true);
@@ -58,6 +60,10 @@ const items = ref([]);
 let controller;
 let refreshTimer = 0;
 let mounted = true;
+// SH-07: the filter and the chosen item live on this history entry, so coming
+// back from the conversation or the order lands on the same row. Only the
+// filter key and the item id: never a name or a phone.
+let returningTo = restorePlace();
 const filtered = computed(() => filterActions(items.value, filter.value));
 const selected = computed(
   () => items.value.find((item) => item.id === selectedId.value) ?? null,
@@ -98,6 +104,25 @@ const orderTo = computed(() =>
     ? `/pedidos/${encodeURIComponent(selected.value.targetId)}`
     : null,
 );
+
+function restorePlace() {
+  const place = globalThis.history.state?.dashboardActions;
+  if (ACTION_FILTERS.some((option) => option.key === place?.filter))
+    filter.value = place.filter;
+  return typeof place?.itemId === 'string' ? place.itemId : '';
+}
+/** Written as the person chooses, not on leaving: by the time a "Voltar" of
+ * the browser reaches a route guard, the entry is already another one.
+ * @param {string} itemId */
+function rememberPlace(itemId) {
+  globalThis.history.replaceState(
+    {
+      ...globalThis.history.state,
+      dashboardActions: { filter: filter.value, itemId },
+    },
+    '',
+  );
+}
 
 /** @param {string} key */
 function filterCount(key) {
@@ -153,6 +178,10 @@ async function load({ force = false, focus = false } = {}) {
     loaded.value = true;
     error.value = '';
     refreshPending.value = false;
+    const returned = filtered.value.some((item) => item.id === returningTo);
+    if (returned) selectedId.value = returningTo;
+    else if (returningTo) rememberPlace('');
+    returningTo = '';
     if (!items.value.some((item) => item.id === selectedId.value)) {
       selectedId.value = filtered.value[0]?.id ?? '';
       detailOpen.value = false;
@@ -160,6 +189,12 @@ async function load({ force = false, focus = false } = {}) {
     if (focus) {
       await nextTick();
       heading.value?.focus();
+    } else if (returned) {
+      await nextTick();
+      // A person who already moved the focus elsewhere wins.
+      const active = globalThis.document.activeElement;
+      if (active === globalThis.document.body || active?.tagName === 'H1')
+        focusRow('center');
     }
   } catch (cause) {
     if (controller !== current || !mounted || cause?.name === 'AbortError')
@@ -177,11 +212,12 @@ async function choose(item) {
   if (saving.value) return;
   preserveDraft();
   selectedId.value = item.id;
+  rememberPlace(item.id);
   detailOpen.value = true;
   mode.value = 'overview';
   if (!conflict.value) commandError.value = '';
   await nextTick();
-  detailHeading.value?.focus();
+  focusDetail();
   if (refreshPending.value) void load();
 }
 /** @param {string} key */
@@ -189,11 +225,13 @@ async function chooseFilter(key) {
   if (saving.value) return;
   preserveDraft();
   filter.value = key;
+  returningTo = '';
   detailOpen.value = false;
   mode.value = 'overview';
   if (!conflict.value) commandError.value = '';
   if (!filtered.value.some((item) => item.id === selectedId.value))
     selectedId.value = filtered.value[0]?.id ?? '';
+  rememberPlace('');
   if (refreshPending.value) await load();
 }
 async function back() {
@@ -204,13 +242,26 @@ async function back() {
   if (!conflict.value) commandError.value = '';
   if (refreshPending.value) await load();
   await nextTick();
-  focusRow();
+  focusRow('center');
 }
-function focusRow() {
+/** @param {ScrollLogicalPosition} [block] */
+function focusRow(block = 'nearest') {
   const row = [
     ...(region.value?.querySelectorAll('[data-action-id]') ?? []),
   ].find((element) => element.dataset.actionId === selectedId.value);
-  (row ?? heading.value)?.focus();
+  reveal(row ?? heading.value, block);
+}
+/** On the phone the detail takes the place of the queue: the way back and the
+ * title both show under the top bar (`scroll-padding` in styles.css). */
+function focusDetail() {
+  reveal(detailHeading.value);
+  if (backButton.value?.getClientRects().length)
+    backButton.value.scrollIntoView({ block: 'nearest' });
+}
+/** @param {HTMLElement|null} element @param {ScrollLogicalPosition} [block] */
+function reveal(element, block = 'nearest') {
+  element?.focus({ preventScroll: true });
+  element?.scrollIntoView({ block });
 }
 
 function preserveDraft() {
@@ -253,7 +304,7 @@ async function cancel() {
   if (!conflict.value) commandError.value = '';
   if (refreshPending.value) await load();
   await nextTick();
-  detailHeading.value?.focus();
+  focusDetail();
 }
 async function refreshConflict() {
   if (loading.value || saving.value) return;
@@ -298,7 +349,7 @@ async function mutate(url, body, success) {
   if (completed && mounted) {
     await load({ force: true });
     await nextTick();
-    if (detailOpen.value && selected.value) detailHeading.value?.focus();
+    if (detailOpen.value && selected.value) focusDetail();
     else focusRow();
   }
 }
@@ -446,11 +497,20 @@ onBeforeUnmount(() => {
         }}</span>
       </button>
     </div>
-    <p v-if="loading && !loaded" class="dashboard-data-loading" role="status">
+    <p v-if="loading && !loaded" class="sr-only" role="status">
       Carregando providências…
     </p>
     <div class="dashboard-action-workspace">
       <div class="dashboard-action-queue">
+        <!-- Skeleton (design.md §8): the rows the queue is about to fill, so
+             nothing below moves when it answers. -->
+        <div
+          v-if="loading && !loaded"
+          class="dashboard-action-skeleton"
+          aria-hidden="true"
+        >
+          <span v-for="row in SKELETON_ROWS" :key="row"></span>
+        </div>
         <section
           v-for="group in groups"
           :key="group.key"
@@ -518,6 +578,7 @@ onBeforeUnmount(() => {
       </div>
       <div class="dashboard-action-detail-column">
         <button
+          ref="backButton"
           type="button"
           class="quiet dashboard-action-back"
           :aria-disabled="saving ? 'true' : undefined"
@@ -525,6 +586,11 @@ onBeforeUnmount(() => {
         >
           <AppIcon name="back" />Voltar às providências
         </button>
+        <div
+          v-if="loading && !loaded"
+          class="dashboard-action-detail dashboard-action-detail-skeleton"
+          aria-hidden="true"
+        ></div>
         <section
           v-if="loaded"
           class="dashboard-action-detail"

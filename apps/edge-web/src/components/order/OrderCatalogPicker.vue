@@ -167,6 +167,7 @@ function onKeys(event) {
   <div
     ref="root"
     class="catalog-picker"
+    :data-kind="kind"
     :data-open="open || undefined"
     @focusout="onFocusOut"
     @keydown="onKeys"
@@ -184,7 +185,7 @@ function onKeys(event) {
       @click="show"
     >
       <span :class="{ 'catalog-picker-placeholder': !value }">{{
-        value || (kind === 'size' ? 'Tamanho' : 'Selecionar')
+        value || (kind === 'size' ? 'Novo' : 'Selecionar')
       }}</span>
       <OrderIcon name="chevron" aria-hidden="true" />
     </button>
@@ -325,6 +326,28 @@ function onKeys(event) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/*
+ * PED-06: the size is read whole ("GG infantil"), on two lines when the
+ * column asks for it; the first one stays level with quantity and subtotal.
+ */
+.catalog-picker[data-kind='size'] .catalog-picker-trigger {
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding-inline: var(--space-1);
+  padding-block: calc((var(--control-height) - 1.25em) / 2 - 1px);
+  font-size: var(--text-sm);
+  line-height: 1.25;
+}
+.catalog-picker[data-kind='size'] .catalog-picker-trigger span {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+.catalog-picker[data-kind='size'] .catalog-picker-trigger svg {
+  inline-size: 0.75em;
+  margin-block-start: 0.125em;
 }
 .catalog-picker-trigger svg,
 .catalog-picker-option svg {

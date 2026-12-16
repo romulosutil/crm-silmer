@@ -15,11 +15,17 @@ import AuthPanel from './components/AuthPanel.vue';
 import BrandMark from './components/BrandMark.vue';
 import ThemeSwitcher from './components/ThemeSwitcher.vue';
 import { brand } from './brand/index.js';
-import { ApiError, request } from './lib/api-client.js';
+import {
+  ApiError,
+  createSessionCheck,
+  onAccessDenied,
+  request,
+} from './lib/api-client.js';
 import { LiveEventStream } from './lib/event-stream.js';
 import { canReadHealthErrors } from './lib/health-errors.js';
 import {
   INBOX_UNREAD_STORAGE_KEY,
+  dropMissingUnread,
   emptyUnreadState,
   isConversationUnread,
   markConversationRead,
@@ -86,8 +92,30 @@ const lastUpdatedAt = ref(0);
 const moreOpen = ref(false);
 const logoutBusy = ref(false);
 let lastAnnouncement = '';
-let sessionRefreshInFlight = false;
 let financeSessionTimer = 0;
+
+// SH-01: the session can end while the tab is open. Only the session route
+// says so; everything else (a 401/403 on any request, a refused event stream,
+// the tab coming back) just asks for a confirmation through `sessionCheck`.
+const SESSION_RECHECK_AFTER_HIDDEN_MS = 60_000;
+const sessionExpired = ref(false);
+/** Changes at every login and logout: older answers no longer count. */
+let sessionEpoch = 0;
+/** @type {Promise<boolean>|null} */
+let sessionRefresh = null;
+/** @type {{userId: unknown}|null} who was signed in when the session ended */
+let expiredSession = null;
+let hiddenSince =
+  globalThis.document?.visibilityState === 'hidden' ? Date.now() : 0;
+const sessionCheck = createSessionCheck({
+  verify: () => refreshShellSession(true),
+});
+function checkSession() {
+  if (phase.value !== 'authenticated' || logoutBusy.value || publicPage.value)
+    return;
+  sessionCheck.request();
+}
+const stopAccessDenied = onAccessDenied(checkSession);
 
 const user = computed(() => session.value?.user ?? session.value ?? {});
 const sidebarUserName = computed(() => user.value.name || 'Conta autenticada');
@@ -286,6 +314,15 @@ const connectionLabel = computed(() => {
     return 'Atualização automática pausada';
   return 'Preparando atualização…';
 });
+// SH-02: on a phone the live state needs words too (design.md §15); these fit
+// beside the logo at 320 px. The full label stays for screen readers.
+const connectionShortLabel = computed(() => {
+  if (isFinance.value) return 'Atualização manual';
+  if (connection.value === 'conectado') return '';
+  if (connection.value === 'reconectando') return 'Reconectando…';
+  if (connection.value === 'indisponível') return 'Atualização pausada';
+  return 'Conectando…';
+});
 const connectionDetail = computed(() => {
   if (isFinance.value)
     return 'Recarregue a página para ver os dados mais recentes';
@@ -319,7 +356,9 @@ const stream = new LiveEventStream({
       announce('Conteúdo atualizado automaticamente.');
   },
   onReset() {
-    clearUnreadState();
+    // SH-04: the server also sends a reset for activity this person may not
+    // see, so the marks stay and the next reading checks them.
+    unreadNeedsCheck = true;
     void refreshShellSession();
     activeView.value?.reset();
     liveEvent.value = { receivedAt: Date.now(), reset: true };
@@ -332,6 +371,7 @@ const stream = new LiveEventStream({
     activeView.value?.reset();
     liveEvent.value = { receivedAt: Date.now(), reset: true };
   },
+  onFailure: checkSession,
   onState(value) {
     connection.value = value;
     if (value === 'conectado' && lastUpdatedAt.value === 0) {
@@ -454,6 +494,9 @@ const inboxUnreadLabel = computed(() =>
 );
 let unreadFetchTimer = 0;
 let unreadFetchSeq = 0;
+/** SH-04: a reset arrived and the marks were not compared with the server yet. */
+let unreadNeedsCheck = false;
+const UNREAD_CHECK_MAX_PAGES = 5;
 
 /** @param {import('./lib/inbox-unread.js').UnreadState} next */
 function commitUnreadState(next) {
@@ -503,6 +546,7 @@ provide('inboxUnread', {
 
 function clearUnreadState() {
   unreadFetchSeq += 1;
+  unreadNeedsCheck = false;
   if (unreadFetchTimer) globalThis.clearTimeout(unreadFetchTimer);
   unreadFetchTimer = 0;
   unreadState.value = emptyUnreadState();
@@ -513,6 +557,51 @@ function clearUnreadState() {
   }
 }
 
+/** Responder, everyone this person may see: the scope the marks come from. */
+const UNREAD_SCOPE = Object.freeze({
+  bucket: 'respond',
+  consult: 'open',
+  ownerScope: 'all',
+  orderReadyOnly: false,
+  ownerFilter: '',
+});
+
+/**
+ * SH-04: after a reset, drops only the marks of conversations that left
+ * Responder or this person's reach. The first page cannot prove that, so the
+ * reading goes on until every mark was found or the list ended; a list longer
+ * than the limit leaves the remaining marks as they are.
+ *
+ * @param {number} sequence
+ * @param {import('./lib/inbox-unread.js').UnreadState} before
+ * @param {any} firstPage
+ */
+async function checkUnreadMarks(sequence, before, firstPage) {
+  /** @type {Set<string>} */
+  const visible = new Set();
+  let page = firstPage;
+  for (let pages = 1; ; pages += 1) {
+    // An answer without a list proves nothing; the next reading checks again.
+    if (!Array.isArray(page?.items)) return;
+    for (const item of page.items) visible.add(String(item?.id));
+    const pending = Object.keys(unreadState.value.unread).some(
+      (id) => !visible.has(id),
+    );
+    if (!pending || !page.nextCursor) break;
+    if (pages >= UNREAD_CHECK_MAX_PAGES) {
+      unreadNeedsCheck = false;
+      return;
+    }
+    const response = await request(
+      inboxListUrl(UNREAD_SCOPE, 100, page.nextCursor),
+    );
+    if (sequence !== unreadFetchSeq || phase.value !== 'authenticated') return;
+    page = response.data;
+  }
+  unreadNeedsCheck = false;
+  commitUnreadState(dropMissingUnread(unreadState.value, before, visible));
+}
+
 async function observeInboxFromShell() {
   if (
     phase.value !== 'authenticated' ||
@@ -521,21 +610,11 @@ async function observeInboxFromShell() {
   )
     return;
   const sequence = ++unreadFetchSeq;
+  const before = unreadState.value;
   try {
-    const response = await request(
-      // One default page is enough to notice an arrival: Responder is
-      // ordered by the most recent message.
-      inboxListUrl(
-        {
-          bucket: 'respond',
-          consult: 'open',
-          ownerScope: 'all',
-          orderReadyOnly: false,
-          ownerFilter: '',
-        },
-        50,
-      ),
-    );
+    // One default page is enough to notice an arrival: Responder is
+    // ordered by the most recent message.
+    const response = await request(inboxListUrl(UNREAD_SCOPE, 50));
     if (sequence !== unreadFetchSeq || phase.value !== 'authenticated') return;
     const openId = String(route.params.conversationId ?? '') || null;
     const result = observeConversations(
@@ -545,6 +624,8 @@ async function observeInboxFromShell() {
     );
     commitUnreadState(result.state);
     announceArrival(result.arrived);
+    if (unreadNeedsCheck)
+      await checkUnreadMarks(sequence, before, response.data);
   } catch {
     // A failed read keeps the last marks; the next event tries again.
   }
@@ -559,8 +640,15 @@ function scheduleUnreadObserve() {
 }
 
 function onVisibilityChange() {
-  if (globalThis.document.visibilityState === 'visible')
-    scheduleUnreadObserve();
+  if (globalThis.document.visibilityState !== 'visible') {
+    hiddenSince ||= Date.now();
+    return;
+  }
+  // SH-01: the session may have ended while nobody was looking.
+  const away = hiddenSince ? Date.now() - hiddenSince : 0;
+  hiddenSince = 0;
+  if (away >= SESSION_RECHECK_AFTER_HIDDEN_MS) checkSession();
+  scheduleUnreadObserve();
 }
 globalThis.document?.addEventListener('visibilitychange', onVisibilityChange);
 
@@ -625,6 +713,8 @@ onBeforeUnmount(() => {
   if (unreadFetchTimer) globalThis.clearTimeout(unreadFetchTimer);
   inboxReplyDrafts.value.clear();
   stream.close();
+  stopAccessDenied();
+  sessionCheck.reset();
   if (storeCountTimer) globalThis.clearTimeout(storeCountTimer);
   if (financeSessionTimer) globalThis.clearInterval(financeSessionTimer);
 });
@@ -641,7 +731,7 @@ async function restoreSession() {
       error instanceof ApiError &&
       [400, 401, 403, 404].includes(error.status)
     ) {
-      await showSignedOut(false, true);
+      await showSignedOut({ focus: false, keepReturn: true });
       announce('Entre para continuar.');
       return;
     }
@@ -650,38 +740,75 @@ async function restoreSession() {
   }
 }
 
-async function refreshShellSession() {
-  if (phase.value !== 'authenticated' || sessionRefreshInFlight) return;
-  sessionRefreshInFlight = true;
+/**
+ * Reads the session again; the calls that arrive meanwhile share the answer.
+ *
+ * @param {boolean} [quiet] an automatic confirmation: a failure is not news
+ * @returns {Promise<boolean>} true when the server said whether it is valid
+ */
+function refreshShellSession(quiet = false) {
+  if (phase.value !== 'authenticated' || logoutBusy.value)
+    return Promise.resolve(false);
+  if (sessionRefresh) return sessionRefresh;
+  const current = readShellSession(quiet).finally(() => {
+    if (sessionRefresh === current) sessionRefresh = null;
+  });
+  sessionRefresh = current;
+  return current;
+}
+
+/** @param {boolean} quiet */
+async function readShellSession(quiet) {
+  const epoch = sessionEpoch;
   try {
     const response = await request('/api/v1/sessions/current');
-    session.value = response.data;
+    if (epoch !== sessionEpoch) return false;
+    const value = response.data;
+    if (quiet && JSON.stringify(value) === JSON.stringify(session.value))
+      return true;
+    // Another tab signed in as someone else: the marks are not theirs.
+    if ((value?.user ?? value)?.id !== user.value.id) clearUnreadState();
+    session.value = value;
     await redirectUnauthorizedAdminRoute();
+    return true;
   } catch (error) {
+    if (epoch !== sessionEpoch) return false;
     if (error instanceof ApiError && [401, 403].includes(error.status)) {
-      await showSignedOut(false, true);
-    } else {
-      announce('Não foi possível atualizar seu acesso. Tentaremos novamente.');
+      await showSignedOut({ expired: true, keepReturn: true });
+      announce('Entre para continuar.');
+      return true;
     }
-  } finally {
-    sessionRefreshInFlight = false;
+    if (!quiet)
+      announce('Não foi possível atualizar seu acesso. Tentaremos novamente.');
+    return false;
   }
+}
+
+/** Nothing asked under the previous session may act on the next one. */
+function startSessionEpoch() {
+  sessionEpoch += 1;
+  sessionRefresh = null;
+  sessionCheck.reset();
 }
 
 /** @param {Record<string, any>} value @param {boolean} [announceLogin] */
 async function showSession(value, announceLogin = true) {
+  startSessionEpoch();
+  sessionExpired.value = false;
   session.value = value;
+  // SH-01: the page where a session ended belongs to that person; someone
+  // else signing in on the same browser starts from their own home.
+  const samePerson =
+    expiredSession === null || expiredSession.userId === user.value.id;
+  expiredSession = null;
   phase.value = 'authenticated';
   // LOJ-24: a link opened without a session comes back to its page.
   if (route.path === '/') {
+    const back = samePerson ? safeReturnPath(route.query[RETURN_QUERY]) : null;
     await router.replace(
-      isFinance.value &&
-        !(
-          canOperateOlist.value &&
-          safeReturnPath(route.query[RETURN_QUERY]) === '/olist'
-        )
+      isFinance.value && !(canOperateOlist.value && back === '/olist')
         ? homePath.value
-        : (safeReturnPath(route.query[RETURN_QUERY]) ?? homePath.value),
+        : (back ?? homePath.value),
     );
   }
   await redirectUnauthorizedAdminRoute();
@@ -702,11 +829,20 @@ async function redirectUnauthorizedAdminRoute() {
 }
 
 /**
- * @param {boolean} [focus]
- * @param {boolean} [keepReturn] LOJ-24: keep the page asked for, so the
- *   login goes back to it; an explicit logout does not.
+ * @param {{focus?: boolean, keepReturn?: boolean, expired?: boolean}} [options]
+ *   `keepReturn` (LOJ-24): keep the page asked for, so the login goes back to
+ *   it; an explicit logout does not. `expired` (SH-01): the session ended on
+ *   its own, so the login says why it is there and takes the focus.
  */
-async function showSignedOut(focus = true, keepReturn = false) {
+async function showSignedOut({
+  focus = true,
+  keepReturn = false,
+  expired = false,
+} = {}) {
+  startSessionEpoch();
+  const epoch = sessionEpoch;
+  sessionExpired.value = expired;
+  expiredSession = expired ? { userId: user.value.id } : null;
   session.value = null;
   phase.value = 'signed-out';
   storeNewCount.value = 0;
@@ -721,15 +857,20 @@ async function showSignedOut(focus = true, keepReturn = false) {
       back ? { path: '/', query: { [RETURN_QUERY]: back } } : '/',
     );
   }
+  if (epoch !== sessionEpoch) return;
   clearError();
   if (focus) {
     await nextTick();
-    authPanel.value?.focusHeading();
+    if (expired) authPanel.value?.focusEmail();
+    else authPanel.value?.focusHeading();
   }
 }
 
 async function logout() {
   logoutBusy.value = true;
+  // The person chose to leave: a refusal from here on is not an expiry.
+  startSessionEpoch();
+  stream.close();
   let serverConfirmed = true;
   try {
     await request('/api/v1/sessions/current', { method: 'DELETE' });
@@ -783,6 +924,17 @@ async function showError(message, focus = true) {
   errorSummary.value?.focus();
 }
 
+/**
+ * A view that failed because the session ended must not cover the login with
+ * its own error or take the focus from it.
+ *
+ * @param {string} message @param {boolean} [focus]
+ */
+function showViewError(message, focus = true) {
+  if (phase.value !== 'authenticated') return Promise.resolve();
+  return showError(message, focus);
+}
+
 function clearError() {
   errorMessage.value = '';
 }
@@ -833,6 +985,7 @@ function onCursor(cursor) {
       <AuthPanel
         v-else
         ref="authPanel"
+        :expired="sessionExpired"
         @authenticated="showSession"
         @error="showError"
       />
@@ -959,7 +1112,10 @@ function onCursor(cursor) {
             :title="connectionDetail"
             :aria-label="`${connectionLabel}. ${connectionDetail}`"
           >
-            {{ connectionLabel }}
+            <span class="connection-label">{{ connectionLabel }}</span>
+            <span class="connection-label-short" aria-hidden="true">{{
+              connectionShortLabel
+            }}</span>
             <span class="sr-only">{{ connectionDetail }}</span>
           </span>
           <span
@@ -977,7 +1133,7 @@ function onCursor(cursor) {
             :key="route.meta.viewKey ?? route.fullPath"
             :session="session"
             :announce="announce"
-            :show-error="showError"
+            :show-error="showViewError"
             :on-cursor="onCursor"
             @active-view="activeView = $event"
           />

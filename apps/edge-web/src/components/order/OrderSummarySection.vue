@@ -15,6 +15,8 @@ import OrderSheetHead from './OrderSheetHead.vue';
 const SECTION = 'summary';
 const NAME = 'nome';
 const DELIVERY = 'data_entrega_confirmada';
+// PED-08: said before the click, because the reload drops every draft here.
+const RELOAD_WARNING = 'Recarregar descarta o que você digitou nesta seção.';
 
 const props = defineProps({
   order: { type: Object, required: true },
@@ -26,7 +28,7 @@ const saveState = ref('');
 /** What was typed and not yet saved, by field; it survives an error. */
 const drafts = reactive(/** @type {Record<string, string>} */ ({}));
 const errors = reactive(
-  /** @type {Record<string, {message: string, conflict: boolean}>} */ ({}),
+  /** @type {Record<string, {message: string, conflict: boolean, refused?: string, retry?: (() => void)|null}>} */ ({}),
 );
 
 // PFI-10: a confirmed order is read-only; to change it the seller reopens it.
@@ -96,7 +98,15 @@ const saveQueue = createSaveQueue({
     });
   },
   onFailure(job, failure) {
-    errors[job.key] = failure;
+    errors[job.key] = {
+      ...failure,
+      // PED-04: a refused value waits for "Tentar de novo", which sends the
+      // value still in the field.
+      refused: String(job.mark ?? ''),
+      retry: failure.conflict
+        ? null
+        : () => commit(job.key, shown(job.key), true),
+    };
   },
   onState(state) {
     saveState.value = state;
@@ -109,8 +119,9 @@ const saveQueue = createSaveQueue({
  * focus: nothing here does.
  *
  * @param {string} key @param {string} raw
+ * @param {boolean} [again] "Tentar de novo": the refused value goes once more
  */
-function commit(key, raw) {
+function commit(key, raw, again = false) {
   const value = raw.trim();
   // A refused version is not sent again until "Recarregar pedido".
   if (errors[key]?.conflict) return;
@@ -120,6 +131,8 @@ function commit(key, raw) {
     delete errors[key];
     return;
   }
+  // Leaving the field does not take "Tentar de novo" away before it is used.
+  if (!again && errors[key]?.refused === value) return;
   delete errors[key];
   saveQueue.enqueue({
     after: () => {
@@ -149,18 +162,43 @@ async function reloadOrder(event) {
   field?.querySelector?.('input')?.focus();
 }
 
+/** @param {{retry?: (() => void)|null}} error @param {Event} event */
+function retryWrite(error, event) {
+  // The button leaves with the error: the focus goes to its field first.
+  /** @type {HTMLElement|null} */ (event.currentTarget)
+    ?.closest('.op-summary-field')
+    ?.querySelector('input')
+    ?.focus();
+  error.retry?.();
+}
+
 /** The error under a field, with its way out (design.md §20, SaveStatus). */
 const FieldError = (context) =>
   context.error
     ? h('p', { class: 'op-field-error', id: context.id, role: 'alert' }, [
-        h('span', context.error.message),
+        h(
+          'span',
+          context.error.conflict
+            ? `${context.error.message} ${RELOAD_WARNING}`
+            : context.error.message,
+        ),
         context.error.conflict
           ? h(
               'button',
               { class: 'link-button', onClick: reloadOrder, type: 'button' },
               'Recarregar pedido',
             )
-          : null,
+          : context.error.retry
+            ? h(
+                'button',
+                {
+                  class: 'link-button',
+                  onClick: (event) => retryWrite(context.error, event),
+                  type: 'button',
+                },
+                'Tentar de novo',
+              )
+            : null,
       ])
     : null;
 FieldError.props = ['error', 'id'];

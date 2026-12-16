@@ -248,10 +248,27 @@
   outline-color: var(--color-focus);
 }
 
+/* While the queue is read, the banner already has the height it gets with the
+   reading time and the link, so the sales below keep their place. */
+.next-step[data-state='loading'] {
+  min-block-size: 6.4rem;
+}
+
+@media (max-width: 768px) {
+  .next-step[data-state='loading'] {
+    min-block-size: 7.9rem;
+  }
+}
+
 @media (max-width: 600px) {
   .next-step {
     padding: var(--space-4);
     gap: var(--space-3);
+  }
+
+  .next-step[data-state='loading'] {
+    align-items: start;
+    min-block-size: 12.5rem;
   }
 
   .next-step-actions,
@@ -891,6 +908,24 @@
   color: var(--color-text);
   background: var(--color-surface-raised);
   border-color: var(--color-border);
+}
+
+/* Still boxes with the row's height: no animation to reduce. */
+.dashboard-action-skeleton {
+  display: grid;
+  gap: var(--space-1);
+  margin-block-end: var(--space-5);
+}
+
+.dashboard-action-skeleton span {
+  block-size: calc(var(--target-min) + var(--space-8));
+  background: var(--color-surface-raised);
+  border-radius: var(--radius-md);
+}
+
+.dashboard-action-detail-skeleton {
+  min-block-size: 15rem;
+  background: var(--color-surface-raised);
 }
 
 .dashboard-action-avatar {

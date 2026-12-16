@@ -1,6 +1,6 @@
 <script setup>
 import { computed, h, inject, nextTick, reactive, ref, watch } from 'vue';
-import { createSaveQueue } from '../../lib/order-items-inline.js';
+import { createSaveQueue, MESSAGES } from '../../lib/order-items-inline.js';
 import OrderIcon from './OrderIcon.vue';
 import OrderSheetHead from './OrderSheetHead.vue';
 
@@ -15,6 +15,8 @@ import OrderSheetHead from './OrderSheetHead.vue';
 const SECTION = 'observations';
 const MAX_OBSERVATIONS = 5;
 const MAX_LENGTH = 200;
+// PED-08: said before the click, because the reload drops every draft here.
+const RELOAD_WARNING = 'Recarregar descarta o que você digitou nesta seção.';
 
 const props = defineProps({
   order: { type: Object, required: true },
@@ -27,7 +29,7 @@ const saveState = ref('');
 const rows = ref(/** @type {{uid: number, text: string}[]} */ ([]));
 const blank = ref('');
 const errors = reactive(
-  /** @type {Record<string, {message: string, conflict: boolean}>} */ ({}),
+  /** @type {Record<string, {message: string, conflict: boolean, refused?: string, retry?: (() => void)|null}>} */ ({}),
 );
 let nextUid = 1;
 /** Saves sent and not yet answered, queued ones included. */
@@ -76,6 +78,14 @@ watch(
   () => {
     if (inFlight > 0) return;
     if (JSON.stringify(values()) === JSON.stringify(observations.value)) return;
+    // PED-08: a line whose save failed is never replaced under the seller, and
+    // sending the whole list again would undo the other change: it is a
+    // conflict, and only "Recarregar pedido" drops what was typed.
+    if (Object.keys(errors).length > 0) {
+      for (const key of Object.keys(errors))
+        errors[key] = { conflict: true, message: MESSAGES.conflict };
+      return;
+    }
     rows.value = toRows(observations.value);
   },
 );
@@ -94,8 +104,13 @@ const saveQueue = createSaveQueue({
     sending();
     return editing.save(SECTION, job.value);
   },
-  onFailure(job, failure) {
+  onFailure(job, refused) {
     inFlight = Math.max(0, inFlight - 1);
+    const failure = {
+      ...refused,
+      refused: job.text,
+      retry: refused.conflict ? null : (job.retry ?? null),
+    };
     if (
       job.uid !== undefined &&
       rows.value.some((row) => row.uid === job.uid)
@@ -119,6 +134,9 @@ function send(job) {
   const queued = saveQueue.enqueue({
     after: () => {
       inFlight = Math.max(0, inFlight - 1);
+      // The whole list went: a line that had failed before is saved with it.
+      if (JSON.stringify(values()) === JSON.stringify(job.value))
+        for (const key of Object.keys(errors)) delete errors[key];
     },
     key: `line-${job.uid}`,
     mark: JSON.stringify(job.value),
@@ -126,12 +144,6 @@ function send(job) {
   });
   // An equal save is already on its way: it answers for this one too.
   if (!queued) inFlight -= 1;
-}
-
-/** @param {number} uid */
-function clearError(uid) {
-  delete errors[uid];
-  delete errors.list;
 }
 
 function hasConflict() {
@@ -161,8 +173,9 @@ async function focusAt(index) {
  * differs from what the order holds is sent.
  *
  * @param {number} uid @param {boolean} [follow] whether Enter moves the focus on
+ * @param {boolean} [again] "Tentar de novo": the refused text goes once more
  */
-function commitLine(uid, follow = false) {
+function commitLine(uid, follow = false, again = false) {
   const index = rows.value.findIndex((row) => row.uid === uid);
   if (index === -1) return;
   // A refused version is not sent again until "Recarregar pedido".
@@ -174,8 +187,23 @@ function commitLine(uid, follow = false) {
     return;
   }
   row.text = text;
-  clearError(uid);
-  send({ uid, value: values() });
+  // Leaving the line does not take "Tentar de novo" away before it is used.
+  if (!again && errors[uid]?.refused === text) return;
+  delete errors[uid];
+  // Nothing changed: a removal that failed keeps its "Tentar de novo".
+  if (
+    inFlight === 0 &&
+    JSON.stringify(values()) === JSON.stringify(observations.value)
+  ) {
+    if (follow) focusAt(index + 1);
+    return;
+  }
+  send({
+    retry: () => commitLine(uid, false, true),
+    text,
+    uid,
+    value: values(),
+  });
   if (follow) focusAt(index + 1);
 }
 
@@ -189,6 +217,7 @@ function removeLine(uid, follow = true) {
   send({
     restore: () =>
       rows.value.splice(Math.min(index, rows.value.length), 0, removed),
+    retry: () => removeLine(uid),
     uid,
     value: values(),
   });
@@ -208,6 +237,9 @@ function commitBlank(follow = false) {
       rows.value = rows.value.filter((one) => one.uid !== row.uid);
       if (blank.value === '') blank.value = text;
     },
+    // The line stays on the list with its error: it is the line that retries.
+    retry: () => commitLine(row.uid, false, true),
+    text,
     uid: row.uid,
     value: values(),
   });
@@ -225,18 +257,43 @@ async function reloadOrder() {
   focusAt(0);
 }
 
+/** @param {{retry?: (() => void)|null}} error @param {Event} event */
+function retryWrite(error, event) {
+  // The button leaves with the error: the focus goes to its line first.
+  /** @type {HTMLElement|null} */ (event.currentTarget)
+    ?.closest('.op-obs-row')
+    ?.querySelector('input')
+    ?.focus();
+  error.retry?.();
+}
+
 /** The error of a line or of the list, with its way out (design.md §20). */
 const FieldError = (context) =>
   context.error
     ? h('p', { class: 'op-field-error', id: context.id, role: 'alert' }, [
-        h('span', context.error.message),
+        h(
+          'span',
+          context.error.conflict
+            ? `${context.error.message} ${RELOAD_WARNING}`
+            : context.error.message,
+        ),
         context.error.conflict
           ? h(
               'button',
               { class: 'link-button', onClick: reloadOrder, type: 'button' },
               'Recarregar pedido',
             )
-          : null,
+          : context.error.retry
+            ? h(
+                'button',
+                {
+                  class: 'link-button',
+                  onClick: (event) => retryWrite(context.error, event),
+                  type: 'button',
+                },
+                'Tentar de novo',
+              )
+            : null,
       ])
     : null;
 FieldError.props = ['error', 'id'];

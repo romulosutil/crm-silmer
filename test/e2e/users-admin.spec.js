@@ -288,6 +288,11 @@ for (const interaction of ['edit', 'menu', 'delete']) {
         .getByRole('dialog')
         .getByRole('button', { name: 'Cancelar' })
         .click();
+      // SH-10: the typed name is only lost after a second, explicit yes.
+      await page
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Descartar alterações' })
+        .click();
     } else if (interaction === 'delete') {
       await page
         .getByRole('alertdialog')

@@ -9,6 +9,26 @@ html {
   background: var(--color-canvas);
   -webkit-text-size-adjust: 100%;
 }
+/* WCAG 2.4.11: what receives the focus never stops under the sticky top bar
+   or, on the phone, under the bottom navigation. A page with a fixed bar of
+   its own adds that height with `html:has(<bar>) { --page-bottom-inset: … }`;
+   it has to be set on `html`, the element that scrolls. */
+html {
+  --page-bottom-inset: 0px;
+}
+html:has(.app-topbar) {
+  scroll-padding-block-start: calc(
+    var(--topbar-block-size) + env(safe-area-inset-top, 0px) + var(--space-2)
+  );
+}
+@media (max-width: 768px) {
+  html:has(.mobile-nav) {
+    scroll-padding-block-end: calc(
+      var(--mobile-nav-block-size) + env(safe-area-inset-bottom, 0px) +
+        var(--page-bottom-inset) + var(--space-3)
+    );
+  }
+}
 body {
   min-block-size: 100vh;
   margin: 0;
@@ -193,6 +213,14 @@ b {
   margin-inline: auto;
   padding-block: var(--space-6);
 }
+/* The logo is a full target for a finger; the margin gives the extra height
+   back, so the header stays where it is. */
+@media (max-width: 768px), (pointer: coarse) {
+  .site-header .brand {
+    min-block-size: var(--target-min);
+    margin-block: calc((1.375rem - var(--target-min)) / 2);
+  }
+}
 .environment {
   display: inline-flex;
   align-items: center;
@@ -245,6 +273,20 @@ b {
 .auth-panel h2 {
   margin-block-end: var(--space-6);
   font-size: var(--text-xl);
+}
+.auth-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-5);
+  padding: var(--space-3);
+  color: var(--status-info-text);
+  font-size: var(--text-sm);
+  background: var(--status-info-surface);
+  border-radius: var(--radius-md);
+}
+.auth-notice .app-icon {
+  flex: none;
 }
 .auth-panel button.primary {
   margin-block-start: var(--space-2);
@@ -397,6 +439,15 @@ button.link-button {
   background: none;
   border: 0;
   box-shadow: none;
+}
+/* Fingers need 44px. Inside a paragraph the action is part of the sentence and
+   keeps the line's height (WCAG 2.5.8, inline exception). */
+@media (max-width: 768px), (pointer: coarse) {
+  button.link-button:not(p *) {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--target-min);
+  }
 }
 button.danger {
   color: var(--status-error-text);
@@ -727,6 +778,9 @@ html[data-theme='dark'] .sidebar-account-avatar {
 }
 .connection-state[data-state='indisponível']::before {
   background: currentColor;
+}
+.connection-label-short {
+  display: none;
 }
 @keyframes connection-pulse {
   50% {
@@ -1103,6 +1157,7 @@ html[data-theme='dark'] .sidebar-account-avatar {
   }
   .topbar-brand {
     display: inline-flex;
+    flex: none;
     align-items: center;
     min-block-size: var(--target-min);
     border-radius: var(--radius-sm);
@@ -1116,24 +1171,39 @@ html[data-theme='dark'] .sidebar-account-avatar {
   .topbar-theme {
     display: none;
   }
+  /* Connected is a quiet dot; any other state says itself in short words, so
+     it never depends on the colour alone (design.md §15). */
+  .topbar-tools,
   .connection-state {
+    min-inline-size: 0;
+  }
+  .connection-state[data-state='conectado'] {
+    justify-content: center;
     inline-size: var(--target-min);
     min-block-size: var(--target-min);
-    justify-content: center;
     padding: 0;
-    font-size: 0;
-    gap: 0;
     background: transparent;
     border: 0;
   }
-  .connection-state[data-state='reconectando'],
-  .connection-state[data-state='conectando'],
-  .connection-state[data-state='indisponível'] {
-    background: transparent;
-  }
-  .connection-state::before {
+  .connection-state[data-state='conectado']::before {
     inline-size: 0.625rem;
     block-size: 0.625rem;
+  }
+  .connection-state::before {
+    flex: none;
+  }
+  .connection-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .connection-state:not([data-state='conectado']) .connection-label-short {
+    display: inline;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   #main-content {
     padding-block-end: calc(

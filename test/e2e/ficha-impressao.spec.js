@@ -64,6 +64,16 @@ async function printedPages(page) {
   return (buffer.toString('latin1').match(/\/Type\s*\/Page\b/gu) ?? []).length;
 }
 
+/** @param {import('@playwright/test').Page} page */
+async function expectProductionAtFoot(page) {
+  const sheet = await page.locator('.order-sheet').boundingBox();
+  const notes = await page.locator('.notes').boundingBox();
+  const control = await page.locator('.production').boundingBox();
+  if (!sheet || !notes || !control) throw new Error('Missing print sections');
+  expect(control.y - (notes.y + notes.height)).toBeGreaterThan(24);
+  expect(control.y + control.height).toBeCloseTo(sheet.y + sheet.height, 0);
+}
+
 test('FPI-15: the reference order includes its grade and production control on one sheet', async ({
   page,
 }) => {
@@ -101,6 +111,7 @@ test('FPI-15: the reference order includes its grade and production control on o
   const production = page.getByRole('table', { name: 'Controle de produção' });
   await expect(production.locator('tbody tr')).toHaveCount(1);
   await expect(production.locator('.field')).toHaveCount(7);
+  await expectProductionAtFoot(page);
   expect(await printedPages(page)).toBe(1);
 });
 
@@ -154,7 +165,7 @@ test('FPI-15: an order without final art keeps the reference and factory guard',
   );
 });
 
-test('FPI-15: approved artwork sits to the right of the single production row on the same sheet', async ({
+test('FPI-15: artwork stays on the right while production sits at the foot of the sheet', async ({
   page,
 }) => {
   const order = structuredClone(modernSample);
@@ -184,7 +195,8 @@ test('FPI-15: approved artwork sits to the right of the single production row on
   if (!controlBox || !artBox)
     throw new Error('Missing production or art block');
   expect(artBox.x).toBeGreaterThan(controlBox.x + controlBox.width);
-  expect(Math.abs(artBox.y - controlBox.y)).toBeLessThan(1);
+  expect(artBox.y).toBeLessThan(controlBox.y);
+  await expectProductionAtFoot(page);
   expect(
     await image.evaluate((node) =>
       Number.parseFloat(getComputedStyle(node).maxHeight),

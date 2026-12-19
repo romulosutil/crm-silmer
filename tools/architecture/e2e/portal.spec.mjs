@@ -72,9 +72,12 @@ test('mobile pages remain within viewport and evidence does not claim full match
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/producao.html');
-  await expect(
-    page.getByText('Observação parcial', { exact: true }),
-  ).toBeVisible();
+  // The committed snapshot can expire between builds.
+  const evidence = page.locator('.notice');
+  await expect(evidence.locator('strong')).toHaveText(
+    /^(Observação parcial|Observação vencida|Divergência encontrada)$/,
+  );
+  await expect(evidence.getByText(/Coleta: .*Validade:/)).toBeVisible();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

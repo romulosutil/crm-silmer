@@ -14,7 +14,9 @@ condicionais) e E2E/axe (1.065 aprovados, sete skips legados), mas falhou em
 inclui picomatch até 4.0.7 e não informa versão oficial corrigida em 17/11/2026.
 Os quatro achados são a mesma cadeia picomatch → fdir/tinyglobby → Vite.
 
-Vite permanece em **8.3.5**. Um override limitado à sua árvore substitui
+A entrega original usava Vite **8.3.5**. O projeto atualizou para **8.3.8**
+para corrigir o [GHSA-p4f5-76q4-ffq7](https://github.com/advisories/GHSA-p4f5-76q4-ffq7).
+Um override limitado à árvore do Vite substitui
 picomatch por **`npm:@ryotsu/picomatch@4.0.7-a`**, versão exata com integridade
 SHA-512 no lockfile. Vite, tinyglobby e fdir resolvem a mesma cópia corrigida;
 não sobra cópia oficial vulnerável nessa árvore. O pacote é exclusivamente

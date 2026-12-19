@@ -120,6 +120,8 @@ Requisitos: [spec.md](spec.md). Decisão:
 - [x] Remover a coluna Cor, preservando as cores específicas das partes.
 - [x] Alinhar controle de produção à esquerda e ampliar arte final à direita
       (altura máxima de 46mm para 70mm), mantendo A4 paisagem (FPI-15).
+- [x] Posicionar o controle no rodapé quando a ficha cabe em uma folha,
+      usando o espaço livre para separá-lo das observações.
 - Tests: `test/e2e/ficha-impressao.spec.js`, incluindo posição dos blocos,
   orientação real do PDF, grade extensa e continuação da arte.
 - Rollback: reverter o patch; não há alteração de dados persistidos.

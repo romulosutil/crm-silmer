@@ -762,7 +762,8 @@ impressão** como ação principal no detalhe dos pedidos confirmados de
 atendimento. O **PDF detalhado** fica em **Mais ações do pedido**.
 O mesmo snapshot alimenta a grade A4 paisagem com referência textual da
 estampa. Em `layout=impressao`, o controle de produção tem uma linha por
-pedido e a prévia da **Arte final** aparece logo abaixo
+pedido e fica no rodapé à esquerda quando a ficha cabe em uma folha. A prévia
+da **Arte final** fica à direita
 ([ADR 099](docs/adr/099-arte-final-na-ficha-para-impressao.md)).
 
 Arquivos da arte (até 5 de 10 MB e a arte final) são enviados e baixados

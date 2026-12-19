@@ -13,6 +13,12 @@ const STYLE = `
 }
 * { box-sizing: border-box; }
 body { margin: 0; color: #171717; font: 13px/1.35 Arial, sans-serif; }
+@media print {
+  /* A4 landscape minus the page margins, with 1px for print rounding. */
+  .order-sheet { display: flex; flex-direction: column; min-height: calc(210mm - 9mm - 11mm - 1px); }
+  .production-and-art { flex: 1 0 auto; }
+  .production { align-self: end; }
+}
 h1, h2, p, ol, dl, dd { margin: 0; }
 h1 { font-size: 22px; }
 h2 { font-size: 15px; }
@@ -218,21 +224,23 @@ export function renderFichaParaImpressao(pedido, artwork = {}) {
 <html lang="pt-BR">
 <head><meta charset="utf-8"><title>Pedido ${orderNumber} · Impressão</title><style>${STYLE}</style></head>
 <body>
-  <header>
-    <div class="title"><h1>Ficha de pedido ${orderNumber}</h1><span>Silmer</span></div>
-    <dl class="details">${metadata.map(([label, value, kind]) => `<div${kind ? ` class="${kind}"` : ''}><dt>${label}</dt><dd>${text(value)}</dd></div>`).join('')}</dl>
-  </header>
-  ${itemsTable(items, orderNumber)}
-  ${notes.length ? `<section class="notes"><h2>Observações do pedido ${orderNumber}</h2><ol>${notes.map((note) => `<li class="note">${display(note)}</li>`).join('')}</ol></section>` : ''}
-  <div class="production-and-art">
-    ${productionTable(orderNumber)}
-    <section class="approved-art" aria-label="${heading}">
-      <h2>${heading}</h2>
-      ${firstArt ? `<img src="${firstArt}" alt="Prévia da arte final do pedido" data-art-fallback="${unavailable}">` : ''}
-      ${artwork.notice ? `<p>${display(artwork.notice)}</p>` : ''}
-      ${!firstArt && !artwork.notice ? '<p>Nenhuma arte final anexada ao pedido.</p>' : ''}
-    </section>
-  </div>
+  <main class="order-sheet">
+    <header>
+      <div class="title"><h1>Ficha de pedido ${orderNumber}</h1><span>Silmer</span></div>
+      <dl class="details">${metadata.map(([label, value, kind]) => `<div${kind ? ` class="${kind}"` : ''}><dt>${label}</dt><dd>${text(value)}</dd></div>`).join('')}</dl>
+    </header>
+    ${itemsTable(items, orderNumber)}
+    ${notes.length ? `<section class="notes"><h2>Observações do pedido ${orderNumber}</h2><ol>${notes.map((note) => `<li class="note">${display(note)}</li>`).join('')}</ol></section>` : ''}
+    <div class="production-and-art">
+      ${productionTable(orderNumber)}
+      <section class="approved-art" aria-label="${heading}">
+        <h2>${heading}</h2>
+        ${firstArt ? `<img src="${firstArt}" alt="Prévia da arte final do pedido" data-art-fallback="${unavailable}">` : ''}
+        ${artwork.notice ? `<p>${display(artwork.notice)}</p>` : ''}
+        ${!firstArt && !artwork.notice ? '<p>Nenhuma arte final anexada ao pedido.</p>' : ''}
+      </section>
+    </div>
+  </main>
   ${extraArt.map((page, index) => `<section class="approved-art art-continuation"><h2>${heading} · página ${index + 2} · Pedido ${orderNumber}</h2><img src="${page}" alt="Página ${index + 2} da arte final do pedido" data-art-fallback="${unavailable}"></section>`).join('')}
 </body>
 </html>`;

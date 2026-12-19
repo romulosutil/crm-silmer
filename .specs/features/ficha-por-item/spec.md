@@ -70,7 +70,10 @@ FPI-08 e "Anotações" e divisão em metades de FPI-11). A v9 está selecionada 
   uma vez e uma linha de sete campos de produção à mão por pedido. A grade deve repetir seu
   cabeçalho nas continuações. O conteúdo de fábrica e seus bloqueios seguem
   FPI-10. A ficha deve preservar a referência textual da estampa. O controle
-  de produção fica à esquerda; a prévia ampliada da **Arte final** do pedido
+  de produção fica no rodapé à esquerda quando o conteúdo cabe em uma folha.
+  O espaço disponível entre as observações e o controle fica em branco.
+  Em pedidos com mais folhas, o controle vem depois das observações no fluxo
+  da ficha, em um único bloco. A prévia ampliada da **Arte final** do pedido
   fica à direita, em PNG, JPEG,
   WebP ou PDF, com até quatro páginas da arte. As páginas seguintes à primeira
   aparecem em folhas de continuação. A ficha informa ausência, indisponibilidade,

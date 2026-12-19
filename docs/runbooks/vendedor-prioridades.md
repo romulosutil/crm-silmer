@@ -111,6 +111,39 @@ Nenhuma migration, dependência, API, flag ou workflow publicado foi alterado.
 O CI da revisão integrada executará novamente seus gates de PostgreSQL,
 E2E/axe, auditoria e imagens antes do merge.
 
+## VND-L09 — Bia e pendências comerciais
+
+O candidato `mvp-simple-27` apresenta a Bia na primeira resposta e segue
+para o próximo ponto comercial. O nome informado é aproveitado. Se estiver
+ausente, a equipe pode confirmá-lo quando necessário. Na primeira
+pergunta de preço, com a peça conhecida, a quantidade faltante pode ser o
+próximo ponto. Preço e prazo seguem em itens da lista da VND-L08. O próximo
+horário de abertura da equipe aparece quando se aplica.
+
+No DEV sem WhatsApp real, use um contato sintético inédito. Envie
+“Quanto fica para uniformes e em quanto tempo fica pronto?”. Confira a
+apresentação, a pergunta de quantidade e as duas dúvidas no resultado.
+Responda com outro dado comercial sem dizer o nome. Repita o pedido de
+valor e confira a transferência, o aviso e os itens em **A responder**.
+Depois de um envio humano confirmado no DEV, marque só a dúvida respondida
+e confira o item remanescente.
+
+Em 20/12/2026, uma cópia inativa executou o chat interno do DEV com o modelo
+configurado e a API real do CRM. A primeira rodada mostrou “uniformes” só
+nas notas do modelo. O reteste cobriu a recuperação da peça em uma cotação
+explícita sem tipo preenchido. Com uma sessão sintética nova, a Bia se
+apresentou, reconheceu preço e prazo e perguntou a quantidade. No segundo
+turno, aproveitou a cor e a finalidade e avançou sem pedir o nome. Na
+insistência, o CRM aceitou a transferência com duas pendências, valor e
+prazo, e autorizou o aviso simulado. A cópia foi arquivada após o reteste.
+
+Para a publicação, use o [runbook de release do principal](n8n-main-release.md)
+e o export ativo atualizado. Aplique os trechos revisados de contexto,
+prompt, decisão e avisos aos nós correspondentes. O snapshot DEV tem
+transporte simulado. Os snapshots Meta e Evolution têm configurações
+distintas e a publicação usa o delta sobre o Evolution ativo. O registro
+de decisão é a [ADR 111](../adr/111-bia-abertura-e-duvidas-comerciais.md).
+
 ## VND-L08 — Perguntas comerciais em aberto
 
 Implantar o CRM e a Inbox primeiro. A resposta de inbound anuncia

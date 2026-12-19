@@ -208,7 +208,7 @@ test('withdrawal transfers without silently updating or claiming to close the or
   assert.equal(result.open_order, false);
   assert.equal(
     result.reply_text,
-    'Entendi. Vou avisar nossa equipe que você não quer continuar com este pedido.',
+    'Oi! Sou a Bia, assistente virtual da Silmer. Entendi. Vou avisar nossa equipe que você não quer continuar com este pedido.',
   );
   assert.doesNotMatch(result.reply_text, /encerrar|encerrado|cancelado/u);
 });

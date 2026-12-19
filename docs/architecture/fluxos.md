@@ -8,6 +8,12 @@ inclui modo, revisão de entrada e geração da automação. A linha geral pode
 seguir o agente; a linha pessoal tem entrada humana atribuída ao titular.
 SSE sinaliza mudança e a Inbox relê os dados autorizados.
 
+Na coleta, a Bia aproveita a peça informada e avança mesmo sem o nome do
+cliente. A equipe confirma o nome conforme a necessidade do atendimento.
+As dúvidas de preço e prazo seguem como itens do Assunto na transferência.
+O vendedor usa o bloco **A responder** e marca cada questão após enviar a
+resposta. [ADR 111](../adr/111-bia-abertura-e-duvidas-comerciais.md)
+
 Na saída humana: API valida posse/linha e grava mensagem, comando e job na
 transação; responde202. O worker reserva o job com SKIP LOCKED e entrega ao
 n8n. Antes de chamar o transporte, n8n solicita autorização final no CRM.

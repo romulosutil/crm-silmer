@@ -325,7 +325,10 @@ test('failure negative: outside the hours the notice says when a seller answers;
     {},
     { 'Montar contexto da IA (MVP)': night },
   ).payload;
-  assert.match(payload.handoff.notice.text, /a partir de amanhã às 9h\.$/u);
+  assert.match(
+    payload.handoff.notice.text,
+    /A equipe volta a atender amanhã às 9h\.$/u,
+  );
   assert.equal(payload.subject_id, 'subject-1');
   assert.equal(payload.order_id, 'order-1');
   validCore(payload);
@@ -690,6 +693,7 @@ test('context: a returning customer is only that fact, with no number, product o
     context(
       '',
       {
+        automation_message_count: 0,
         contact_context: {
           previous_cycles: 1,
           previous_orders_count: 0,
@@ -703,7 +707,7 @@ test('context: a returning customer is only that fact, with no number, product o
   );
   assert.match(
     image.reply_text,
-    /^Oi! Que bom falar com você de novo\. Sou a assistente virtual da Silmer\./u,
+    /^Oi! Sou a Bia, assistente virtual da Silmer\. Que bom falar com você de novo\./u,
   );
   assert.doesNotMatch(image.reply_text, /pedido anterior|2026/u);
 });
@@ -737,12 +741,15 @@ test('context negative: without contact_context, a first contact or the old list
   const image = decide(
     context(
       '',
-      {},
+      { automation_message_count: 0 },
       { message_type: 'image', media_kind: 'image', media_source: 'whatsapp' },
       { media_kind: 'image', media_unreadable: true },
     ),
   );
-  assert.match(image.reply_text, /^Oi! Sou a assistente virtual da Silmer\./u);
+  assert.match(
+    image.reply_text,
+    /^Oi! Sou a Bia, assistente virtual da Silmer\./u,
+  );
 });
 
 // 5 — INBOX-HANDOFF-02: the seller asked by name and the partnership reason.
@@ -1114,7 +1121,7 @@ test('tone: the price notice no longer opens with "Ótima pergunta!"', () => {
   assert.equal(result.trigger, 'price');
   assert.equal(
     result.reply_text,
-    'Os valores são passados pelos nossos vendedores, que montam o orçamento certinho para você. Um deles vai continuar o seu atendimento aqui mesmo.',
+    'Vou passar à equipe sua dúvida sobre o valor. O atendimento continua por aqui.',
   );
   assert.doesNotMatch(sdk, /'Ótima pergunta!/u);
 });
@@ -1132,32 +1139,32 @@ test('holidays: a holiday is closed, and the next opening skips it', () => {
   // Friday 20/11/2026 (Consciência Negra), 10:00.
   assert.match(
     transferNotice('2026-11-20T13:00:00.000Z'),
-    /Hoje é feriado e não temos atendimento\. Um vendedor te responde a partir de amanhã às 9h\.$/u,
+    /Hoje é feriado\. A equipe volta a atender amanhã às 9h\.$/u,
   );
   // Thursday 19/11/2026 19:00: Friday is a holiday, so Saturday.
   assert.match(
     transferNotice('2026-11-19T22:00:00.000Z'),
-    /exceto feriados\. Um vendedor te responde a partir de sábado às 9h\.$/u,
+    /A equipe volta a atender sábado às 9h\.$/u,
   );
   // Saturday 31/10/2026 13:00: Monday 02/11 is Finados, so Tuesday.
   assert.match(
     transferNotice('2026-10-31T16:00:00.000Z'),
-    /a partir de terça-feira às 9h\.$/u,
+    /A equipe volta a atender terça-feira às 9h\.$/u,
   );
   // Saturday 06/02/2027 13:00: Carnival Monday and Tuesday, so Wednesday.
   assert.match(
     transferNotice('2027-02-06T16:00:00.000Z'),
-    /a partir de quarta-feira às 9h\.$/u,
+    /A equipe volta a atender quarta-feira às 9h\.$/u,
   );
   // Thursday 02/04/2026 19:00: Good Friday, so Saturday.
   assert.match(
     transferNotice('2026-04-02T22:00:00.000Z'),
-    /a partir de sábado às 9h\.$/u,
+    /A equipe volta a atender sábado às 9h\.$/u,
   );
   // Wednesday 26/05/2027 17:45 (closing): Corpus Christi, so Friday.
   assert.match(
     transferNotice('2027-05-26T20:45:00.000Z'),
-    /exceto feriados e está perto de acabar\. Se não der tempo hoje, um vendedor te responde a partir de sexta-feira às 9h\.$/u,
+    /Estamos perto do fim do expediente\. A equipe volta a atender sexta-feira às 9h\.$/u,
   );
   // Thursday 04/06/2026 (Corpus Christi), 10:00.
   assert.match(transferNotice('2026-06-04T13:00:00.000Z'), /Hoje é feriado/u);
@@ -1171,20 +1178,20 @@ test('holidays negative: a working day keeps the plain notice, and a Sunday holi
   );
   // Wednesday 25/11/2026 19:00: tomorrow, no holiday words.
   const evening = transferNotice('2026-11-25T22:00:00.000Z');
-  assert.match(evening, /a partir de amanhã às 9h\.$/u);
+  assert.match(evening, /A equipe volta a atender amanhã às 9h\.$/u);
   assert.doesNotMatch(evening, /feriado/u);
   // Sunday 15/11/2026 (Proclamação da República) is closed anyway.
   const sunday = transferNotice('2026-11-15T13:00:00.000Z');
   assert.doesNotMatch(sunday, /feriado/u);
-  assert.match(sunday, /a partir de amanhã às 9h\.$/u);
+  assert.match(sunday, /A equipe volta a atender amanhã às 9h\.$/u);
 });
 
 // 9 — The version and what stays intact.
 
-test('version: mvp-simple-26 on every CRM call, still under the subject-v1 contract', () => {
+test('version: mvp-simple-27 on every CRM call, still under the subject-v1 contract', () => {
   const version = /const WORKFLOW_VERSION = '(mvp-simple-(\d+))';/u.exec(sdk);
   assert.ok(version);
-  assert.equal(version[1], 'mvp-simple-26');
+  assert.equal(version[1], 'mvp-simple-27');
   // requiresSubjectContract (modules/n8n-integration/src/service.js): >= 15.
   assert.ok(Number(version[2]) >= 15);
   const headers = snapshot.nodes
@@ -1197,7 +1204,7 @@ test('version: mvp-simple-26 on every CRM call, still under the subject-v1 contr
         header.name === 'X-Silmer-Workflow-Version',
     );
   assert.ok(headers.length > 10);
-  for (const header of headers) assert.equal(header.value, 'mvp-simple-26');
+  for (const header of headers) assert.equal(header.value, 'mvp-simple-27');
 });
 
 test('intact: the guardrail and the fence stay as published', () => {

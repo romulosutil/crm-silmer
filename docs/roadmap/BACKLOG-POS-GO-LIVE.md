@@ -86,3 +86,102 @@ de arquitetura serão registradas em RFC/ADR quando aplicável.
   off-host e no drill, conforme a ADR 023. A issue `#29` continua tratando o
   object storage gerenciado; sua conclusão não troca o RustFS sem nova
   decisão.
+
+### POS-002 — CRM Silmer 2.0 centrado no cliente (pausado)
+
+- **Status:** pausado pelo proprietário em 24/11/2026. A proposta está
+  preservada, sem merge, no
+  [PR 463](https://github.com/romulosutil/crm-silmer/pull/463) (rascunho,
+  branch `docs/crm-20-sdd`). O estado completo, os achados pendentes e o
+  roteiro de retomada estão no
+  [checkpoint](https://github.com/romulosutil/crm-silmer/blob/docs/crm-20-sdd/.specs/features/crm-20/checkpoint.md).
+- **Objetivo:** dar ao vendedor o contexto comercial de um cliente recorrente
+  (Pedidos, atendimentos e indicador de vendas sob a ACL por recurso) e, numa
+  segunda fase, reconhecer o mesmo cliente nas linhas geral e pessoal.
+- **Fases propostas:** RFC 075 (leitura comercial, C20-01 a 06) e RFC 076
+  (identidade entre linhas, C20-07 a 12), com 18 tarefas, 11 gates e 7
+  decisões (D01–D07) em `.specs/features/crm-20/` no branch do PR.
+- **Pré-condições para retomar a fase de identidade (RFC 076):**
+  - prova real de titularidade: a linha geral roda pela ponte Evolution/Baileys
+    ([ADR 050](../adr/050-evolution-baileys-como-ponte-do-whatsapp.md)); falta
+    a API oficial da Meta ou uma decisão explícita sobre o Baileys;
+  - ambiente de homologação ou ensaio em produção por allowlist aprovado em
+    ADR, porque a [topologia](../../EASYPANEL-TOPOLOGY.md) eliminou a
+    homologação;
+  - eliminação de dados do titular e backup restaurável comprovado (pendências
+    do [runbook de recuperação](../../ops/recovery/RUNBOOK.md), incluindo o
+    ledger de tombstones T06.3);
+  - permissão própria de revisor com separação de funções e um caminho para
+    desfazer associação feita no ingresso;
+  - volume do problema medido (telefones que existem como Contatos separados
+    entre linhas).
+- **Ao retomar:** renumerar as propostas e a decisão prevista. Os números
+  RFC 075/076 e ADR 099 já foram ocupados na `master`. Reavaliar as
+  pré-condições e o estado dos itens POS-003 a POS-007 antes de retomar.
+
+Os itens POS-003 a POS-007 foram registrados em 24/11/2026 e revisados nas
+fontes da `master` em 20/12/2026 (`11eecb78`). A revisão descreve o código
+versionado. A confirmação de impacto operacional exige evidência própria.
+
+### POS-003 — Cadastro manual revela se um telefone existe na base
+
+- **Status:** aberto.
+- **Prioridade:** alta (privacidade).
+- **Problema:** o tratamento de duplicidade em
+  [`operation-runtime.js`](../../apps/api/src/operation-runtime.js) pode
+  sinalizar a existência de um cadastro fora do escopo de acesso de quem
+  cadastra. A rota de cadastro carece de limite de taxa próprio.
+- **Direção:** mostrar a colisão só dentro do universo do leitor (o restante
+  segue para revisão sem revelar a existência), colocar limite de taxa e
+  cobrir com teste de autorização por papel.
+
+### POS-004 — Merge de identidade liberado a qualquer vendedor
+
+- **Status:** aberto e latente.
+- **Prioridade:** média; vira alta antes de montar qualquer rota de união.
+- **Problema:** `contact.identity.merge` e `contact.identity.unmerge` estão
+  em `OPERATIONAL_ACTIONS`
+  ([`authorization.js`](../../modules/identity-access/src/authorization.js)),
+  disponíveis a vendedores ativos. As ações ainda carecem de uma rota
+  montada na API e de autorização de revisor para separar solicitação e aceite.
+- **Direção:** capacidade própria de revisor, separação de funções (quem tem
+  carteira de um dos lados não aprova) e regra de direção da união, antes de
+  qualquer rota.
+
+### POS-005 — Contexto da IA soma dados de linhas diferentes
+
+- **Status:** aberto.
+- **Prioridade:** média (privacidade do cliente na linha pessoal).
+- **Problema:** `#contactContext`
+  ([`postgres-repository.js`](../../modules/n8n-integration/src/postgres-repository.js),
+  VND-CTX-01) agrega contagens de ciclos e Pedidos e a data do último
+  fechamento pelo Contato. Quando as identidades compartilham o Contato,
+  os agregados podem incluir atividade de outra linha.
+- **Direção:** decidir se o agente da linha geral pode saber de ciclos e
+  Pedidos de linha pessoal; se não, filtrar por linha e cobrir com cenário
+  negativo.
+
+### POS-006 — Pedidos do cliente filtrados no navegador
+
+- **Status:** aberto.
+- **Prioridade:** média (leitura incompleta por página).
+- **Problema:** [`ClientOrders.vue`](../../apps/edge-web/src/components/ClientOrders.vue)
+  pagina os pedidos do vendedor e só então filtra pelo Contato. Uma página
+  pode aparecer vazia com pedidos correspondentes nas seguintes. A interface
+  permite buscar mais. A API ainda carece de filtro por Contato para paginar
+  a lista já filtrada.
+- **Direção:** incluir um filtro por Contato na API em PR independente do
+  CRM 2.0. Preservar o escopo comercial atual e o predicado `orderReadable`,
+  com regressão para a paginação.
+
+### POS-007 — Leituras sensíveis sem auditoria
+
+- **Status:** aberto.
+- **Prioridade:** média (RULES.md, item 8).
+- **Problema:** a autorização operacional de leitura em
+  [`identity-runtime.js`](../../apps/api/src/identity-runtime.js) carece de
+  um evento de auditoria para o acesso de supervisão a conversas das linhas
+  pessoais. O acesso está descrito na [ADR 095](../adr/095-supervisao-das-linhas-pessoais.md).
+- **Direção:** um ADR decide auditar, de forma pseudônima (ator, recurso,
+  rota, hora), as leituras de supervisão e as leituras comerciais feitas por
+  quem não é dono.

@@ -49,9 +49,17 @@ const state = ref('empty'),
 const fileOrigin = ref('attachment');
 /** @type {{conversationId:string,expectedVersion:number,uploadKey:string}|null} */ let context =
   null;
-/** @type {{key:string,body:Record<string,any>}|null} */ let sendAttempt = null;
+/** @type {{key:string,tries:number,body:Record<string,any>}|null} */ let sendAttempt =
+  null;
 /** @type {AbortController|null} */ let controller = null;
 let generation = 0;
+// Every received message moves the conversation version (MED-08). The API
+// refuses, with 409, an upload or a send still carrying the previous one: these
+// record such a refusal until a newer version reaches this component.
+let uploadStale = false;
+let sendStale = false;
+let automaticReloads = 0;
+const maxAutomaticReloads = 3;
 const captionLength = computed(() => Array.from(caption.value).length);
 const busy = computed(() =>
   ['uploading', 'processing', 'sending'].includes(state.value),
@@ -167,6 +175,9 @@ function clear() {
   state.value = 'empty';
   context = null;
   sendAttempt = null;
+  uploadStale = false;
+  sendStale = false;
+  automaticReloads = 0;
   if (fileInput.value) fileInput.value.value = '';
 }
 async function remove() {
@@ -307,6 +318,66 @@ function current(token) {
     context?.conversationId === props.conversationId
   );
 }
+/** Moves focus only when the focused control went away; never during writing. */
+async function restoreFocus() {
+  await nextTick();
+  if (document.activeElement === document.body) sendButton.value?.focus();
+}
+/**
+ * The version is part of the upload fingerprint, so a newer one needs its own
+ * key. An upload never creates a message: repeating it cannot duplicate a send.
+ */
+function renewUpload() {
+  if (
+    !uploadStale ||
+    !context ||
+    mediaId.value ||
+    props.expectedVersion <= context.expectedVersion
+  )
+    return false;
+  context = {
+    ...context,
+    expectedVersion: props.expectedVersion,
+    uploadKey: commandKey(),
+  };
+  return true;
+}
+/** The refused upload is over; the file stays in memory and goes up again. */
+function reloadAutomatically() {
+  if (automaticReloads >= maxAutomaticReloads || !renewUpload()) return false;
+  automaticReloads++;
+  state.value = 'selected';
+  void prepare();
+  return true;
+}
+function retryUpload() {
+  automaticReloads = 0;
+  renewUpload();
+  void prepare();
+}
+/**
+ * The API refused this exact command because the conversation moved on, and
+ * versions only grow, so its body can no longer be accepted. The next explicit
+ * send carries the current version and the SAME media: the API binds a media to
+ * a single message, so no late copy of the old command can produce a second one.
+ * Never upload the file again from here.
+ */
+function releaseRefusedSend() {
+  if (
+    !sendStale ||
+    !sendAttempt ||
+    props.expectedVersion <= sendAttempt.body.expectedVersion
+  )
+    return;
+  const unconfirmed = sendAttempt.tries > 1;
+  sendAttempt = null;
+  sendStale = false;
+  state.value = 'ready';
+  error.value = unconfirmed
+    ? 'A conversa mudou e o envio anterior não foi confirmado. Confira no histórico se o anexo já aparece antes de enviar de novo.'
+    : 'O anexo não foi enviado porque a conversa mudou. Confira as mensagens novas e envie de novo.';
+  void restoreFocus();
+}
 /** @param {AbortSignal} signal */
 function delay(signal) {
   return new Promise((resolve, reject) => {
@@ -394,6 +465,7 @@ async function prepare() {
   controller = new AbortController();
   const signal = controller.signal;
   const captured = context;
+  uploadStale = false;
   error.value = '';
   state.value = 'uploading';
   try {
@@ -421,6 +493,13 @@ async function prepare() {
   } catch (cause) {
     if (!current(token) || cause?.name === 'AbortError') return;
     const httpStatus = cause instanceof ApiError ? cause.status : null;
+    uploadStale =
+      !mediaId.value &&
+      cause instanceof ApiError &&
+      cause.status === 409 &&
+      cause.code === 'MEDIA_CONFLICT' &&
+      cause.problem.accepted === false;
+    if (reloadAutomatically()) return;
     state.value =
       !mediaId.value && [400, 422].includes(httpStatus ?? 0)
         ? 'rejected'
@@ -450,8 +529,10 @@ async function send() {
   if (!sendAllowed.value || !context) return;
   sendAttempt ??= {
     key: commandKey(),
+    tries: 0,
     body: {
-      expectedVersion: context.expectedVersion,
+      // A validated media is not tied to the version it was uploaded under.
+      expectedVersion: props.expectedVersion,
       messageType: kind.value,
       content:
         kind.value === 'audio'
@@ -465,6 +546,8 @@ async function send() {
   controller = new AbortController();
   const captured = context,
     attempt = sendAttempt;
+  attempt.tries++;
+  sendStale = false;
   state.value = 'sending';
   error.value = '';
   try {
@@ -534,14 +617,29 @@ async function send() {
         if ([400, 404, 409, 413, 422].includes(cause.status))
           state.value = 'blocked';
       }
+      sendStale = cause.status === 409 && cause.code === 'INBOX_CONFLICT';
+      releaseRefusedSend();
     }
   } finally {
-    if (token === generation) controller = null;
+    if (token === generation) {
+      controller = null;
+      if (error.value) void restoreFocus();
+    }
   }
 }
+// A newer version alone is usually another message from the customer: file,
+// caption, focus and any attempt in progress stay. When it arrives with the
+// reply gone (closed, transferred) the draft has nowhere to go and is dropped.
 watch(
   () => [props.conversationId, props.expectedVersion],
-  () => clear(),
+  ([conversationId], [previousId]) => {
+    if (conversationId !== previousId || props.unavailable) {
+      clear();
+      return;
+    }
+    releaseRefusedSend();
+    if (!props.disabled && state.value === 'error') reloadAutomatically();
+  },
 );
 watch(
   () => props.disabled,
@@ -699,7 +797,7 @@ watch(
       type="button"
       class="media-composer__retry"
       :disabled="disabled || busy"
-      @click="prepare"
+      @click="retryUpload"
     >
       {{ mediaId ? 'Atualizar validação' : 'Tentar carregar novamente' }}
     </button>
@@ -961,6 +1059,13 @@ watch(
   margin: 0;
   padding: 0;
   border: 0;
+}
+/* Recording leaves little room for the empty field: its hint keeps one line. */
+.media-composer :deep(.composer textarea:placeholder-shown),
+.media-composer :deep(.composer textarea::placeholder) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .media-composer__review p {
   overflow-wrap: anywhere;

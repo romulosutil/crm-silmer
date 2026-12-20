@@ -345,6 +345,22 @@ de tela (ainda não feita).
 
 Verificação: ver "Medidas a coletar".
 
+### UXF-02 — Geração do pedido e salvamentos pendentes
+
+1. Ao acionar **Gerar pedido**, a interface aguarda os salvamentos da ficha e
+   reavalia o próximo passo, a permissão e a versão do pedido.
+2. Se houver um salvamento recusado ou um valor inválido, a interface mantém
+   a confirmação fechada, informa o motivo junto ao botão e leva o foco ao
+   campo que precisa de correção.
+3. O campo recusado mantém o valor digitado e oferece nova tentativa. Em
+   conflito de versão, o aviso explica que recarregar o pedido descarta a
+   edição da seção.
+4. O diálogo de confirmação exibe o valor que será gravado, composto por
+   peças e frete, conforme a [ADR 080](../../../docs/adr/080-valor-final-com-frete.md).
+5. A saída da página pede confirmação quando houver um salvamento recusado
+   ainda sem correção. Sem falha de salvamento ou com a sessão encerrada, a
+   saída é direta.
+
 ## Medidas a coletar (antes e depois)
 
 Método da §19 do `design.md`, com um pedido sintético de 2 itens e 3 tamanhos

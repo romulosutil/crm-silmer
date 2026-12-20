@@ -41,6 +41,13 @@ bloqueada. Recibo comercial e mapa de corte têm contratos próprios; um downloa
 não muda silenciosamente o status ou quitação do pedido.
 [Pedidos e regras](../../RULES.md).
 
+Ao gerar um pedido, a interface aguarda os salvamentos em andamento. Se
+houver um valor inválido ou um salvamento recusado, avisa junto à ação e
+leva o foco ao campo. A confirmação mostra o total de peças e frete. A API
+valida autorização, versão e valor antes de confirmar o pedido.
+[UXF-02](../../.specs/features/pedido-refinado/spec.md#uxf-02--geração-do-pedido-e-salvamentos-pendentes) ·
+[ADR 080](../adr/080-valor-final-com-frete.md).
+
 O renderer limita duas operações simultâneas, incluindo o fechamento de cada
 Chromium. A capacidade é liberada também quando o fechamento falha, para que
 erros de limpeza não bloqueiem os PDFs seguintes até reiniciar a API

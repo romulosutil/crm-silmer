@@ -254,6 +254,17 @@ quebrado.
 - Done when: PED-RD-15 e PED-RD-16 com evidência; `npm run validate` e
   `npx playwright test test/e2e/orders.spec.js` verdes.
 
+### UXF-T02 — Geração do pedido e salvamentos pendentes
+
+- Requisito [UXF-02](spec.md#uxf-02--geração-do-pedido-e-salvamentos-pendentes),
+  extraído do [PR #557](https://github.com/romulosutil/crm-silmer/pull/557).
+- O aceite em `test/e2e/order-friction.spec.js` cobre espera pelo salvamento,
+  recusa e nova tentativa, valores inválidos, total com frete, navegação e foco
+  no desktop e no celular.
+- A preparação acontece na interface do pedido. A API continua responsável
+  por validar o estado, a autorização e a versão na confirmação.
+  [Fluxo do pedido](../../../docs/architecture/fluxos.md#pedido-ficha-recibo-e-mapas).
+
 ## Decisões do PO
 
 - **12/11/2026 — Primária do pendente:** continua a PFI-16. O próximo passo é

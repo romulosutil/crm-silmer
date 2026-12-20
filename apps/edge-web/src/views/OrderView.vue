@@ -9,7 +9,12 @@ import {
   ref,
   watch,
 } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import {
+  onBeforeRouteLeave,
+  onBeforeRouteUpdate,
+  useRoute,
+  useRouter,
+} from 'vue-router';
 import OrderCancelAction from '../components/order/OrderCancelAction.vue';
 import OrderReceiptPreview from '../components/order/OrderReceiptPreview.vue';
 import OrderMoreActions from '../components/order/OrderMoreActions.vue';
@@ -31,6 +36,7 @@ import OrderStoreCorrection from '../components/order/OrderStoreCorrection.vue';
 import OrderSummarySection from '../components/order/OrderSummarySection.vue';
 import OrderShippingEstimate from '../components/order/OrderShippingEstimate.vue';
 import { commandKey, request } from '../lib/api-client.js';
+import { freightFieldText } from '../lib/order-freight.js';
 import { isOperationUncertain } from '../lib/olist-progress.js';
 import { usePhone } from '../lib/media-query.js';
 import {
@@ -44,6 +50,7 @@ import {
   amountLabel,
   fabLabel,
   isStoreOrder,
+  joinPt,
   nextOrderStep,
   ORDER_REVIEW_SECTION,
   orderStatusLabel,
@@ -68,6 +75,26 @@ const SECTION_HASHES = Object.freeze({
   billing: 'cobrancas',
 });
 
+/**
+ * PED-01: what saves in place on this page, with the write sections each part
+ * sends and the name the seller reads on screen.
+ */
+const SAVED_PARTS = Object.freeze([
+  { section: 'freight', title: 'Frete', writes: ['freight'] },
+  { section: 'summary', title: 'Resumo do pedido', writes: ['summary'] },
+  {
+    section: 'items',
+    title: 'Itens e especificações',
+    writes: ['items', 'size-pricing'],
+  },
+  { section: 'artwork', title: 'Arte do pedido', writes: ['artwork'] },
+  {
+    section: 'observations',
+    title: 'Observações do pedido',
+    writes: ['observations'],
+  },
+]);
+
 const LIVE_REFRESH_DELAY_MS = 250;
 
 const props = defineProps({
@@ -78,6 +105,7 @@ const props = defineProps({
 
 const liveEvent = inject('liveEvent', ref(null));
 const sessionUser = inject('sessionUser', ref({}));
+const notify = inject('notify', () => {});
 const heading = ref(null);
 const order = ref(null);
 const billingState = ref({ ready: false, managed: false, available: false });
@@ -94,12 +122,26 @@ const receiptError = ref('');
 const pendingSectionWrites = ref(0);
 const pendingOrderCommands = ref(0);
 const failedSectionWrites = ref(new Set());
+/** The freight is a command of its own, outside the sections (ADR 080). */
+const failedFreight = ref(false);
 let viewDisposed = false;
+/** Resolves when this order leaves the screen, so no wait outlives it. */
+let orderGone = Promise.resolve();
+let announceOrderGone = () => {};
+function trackOrder() {
+  announceOrderGone();
+  orderGone = new Promise((resolve) => {
+    announceOrderGone = () => resolve(undefined);
+  });
+}
+trackOrder();
+watch(() => props.orderId, trackOrder);
+
 function receiptFocusFallback() {
   return heading.value;
 }
 
-function blurReceiptDraft() {
+function blurDraft() {
   const focused = globalThis.document.activeElement;
   if (
     focused instanceof HTMLElement &&
@@ -111,36 +153,51 @@ function blurReceiptDraft() {
   return false;
 }
 
-/** RCP-09: blur saves before the click; wait for the complete queue, not one snapshot. @param {Event} event */
+/**
+ * RCP-09, PED-01: blur saves before the click; waits for the complete queue,
+ * not one snapshot. A write answers or fails, never rejects here, and the
+ * wait ends with the order on screen.
+ *
+ * @returns {Promise<boolean>} false when this order is no longer on screen
+ */
+async function settleWrites() {
+  const id = props.orderId;
+  await nextTick();
+  do {
+    blurDraft();
+    await nextTick();
+    await Promise.race([
+      Promise.allSettled([sectionWrites, orderCommands]),
+      orderGone,
+    ]);
+    // A section sends its next queued save a few microtasks after an answer.
+    await new Promise((resolve) => globalThis.setTimeout(resolve));
+    if (viewDisposed || props.orderId !== id) return false;
+    // A seller may continue typing while an earlier save is slow. Blur that
+    // field too, then drain the save it starts before going on.
+  } while (
+    pendingSectionWrites.value > 0 ||
+    pendingOrderCommands.value > 0 ||
+    blurDraft()
+  );
+  return true;
+}
+
+/** @param {Event} event */
 async function openReceipt(event) {
   if (
     receiptPreparing.value ||
+    generatePreparing.value ||
     pendingOrderCommands.value > 0 ||
     order.value?.receiptAvailable !== true
   )
     return;
-  const id = props.orderId;
   const trigger = event.currentTarget;
   receiptPreparing.value = true;
   receiptError.value = '';
   try {
-    await nextTick();
-    let waiting;
-    do {
-      blurReceiptDraft();
-      await nextTick();
-      waiting = sectionWrites;
-      await waiting;
-      // A seller may continue typing while an earlier save is slow. Blur that
-      // field too, then drain the save it starts before opening the modal.
-    } while (waiting !== sectionWrites || blurReceiptDraft());
-    if (viewDisposed || props.orderId !== id) return;
-    if (
-      editingSection.value !== '' ||
-      pendingOrderCommands.value > 0 ||
-      pendingSectionWrites.value > 0 ||
-      failedSectionWrites.value.size > 0
-    ) {
+    if (!(await settleWrites())) return;
+    if (editingSection.value !== '' || failedSectionWrites.value.size > 0) {
       receiptError.value =
         'Corrija ou salve novamente as seções com erro antes de abrir o recibo.';
       return;
@@ -154,6 +211,241 @@ async function openReceipt(event) {
     receiptPreparing.value = false;
   }
 }
+
+/* ------------------------ PED-01 / PED-04: unsaved ------------------------ */
+
+const generatePreparing = ref(false);
+/** Why "Gerar pedido" did not go on, said next to the button. */
+const generateError = ref('');
+const savingBeforeGenerate = computed(
+  () =>
+    generatePreparing.value &&
+    (pendingSectionWrites.value > 0 || pendingOrderCommands.value > 0),
+);
+
+/** @typedef {{section: string, title: string, error: Element|null}} FailedSave */
+
+/**
+ * What the seller typed and the server does not have, after a failed save.
+ * The error on screen is the truth: a field put back to the saved value
+ * clears it with no write, and another field of the same section may save
+ * while the failed one still waits. An error that offers "Tentar de novo" or
+ * "Recarregar pedido" is a failed save; one without it (art, freight) counts
+ * when the last write of that part failed. A malformed value was never sent:
+ * only `invalid` counts it.
+ *
+ * @param {{invalid?: boolean}} [options]
+ * @returns {FailedSave[]}
+ */
+function failedSaves({ invalid = false } = {}) {
+  const doc = globalThis.document;
+  return SAVED_PARTS.flatMap(({ section, title, writes }) => {
+    const root =
+      section === 'freight'
+        ? doc?.querySelector('.op-value')
+        : doc?.getElementById(`order-${section}-title`)?.closest('section');
+    // The freight keeps the error of a refused "Usar cotação" with nothing
+    // typed: the field still shows the order's value, so nothing is unsaved.
+    if (section === 'freight' && !freightDiffers(root)) return [];
+    // "Digite o nome da opção" speaks of the catalog, not of this order.
+    const errors = Array.from(
+      root?.querySelectorAll('.op-field-error[role="alert"]') ?? [],
+    ).filter((one) => !one.closest('.catalog-picker'));
+    const failed = writes.some((name) =>
+      name === 'freight'
+        ? failedFreight.value
+        : failedSectionWrites.value.has(name),
+    );
+    const error =
+      errors.find((one) => one.querySelector('button')) ??
+      (failed || invalid ? errors[0] : undefined);
+    // With another section in "Editar" this one is in reading and shows no
+    // error, but what was typed is still waiting.
+    if (!error && !(failed && editingSection.value !== '')) return [];
+    return [{ error: error ?? null, section, title }];
+  });
+}
+
+/** @param {Element|null|undefined} root the freight's group */
+function freightDiffers(root) {
+  const field = root?.querySelector('input');
+  if (!field) return false;
+  const { amounts, freight } = order.value ?? {};
+  return (
+    field.value.trim() !==
+    freightFieldText(Number(amounts?.freightCents ?? 0), freight?.source)
+  );
+}
+
+/** The field an error speaks of, found by the description that ties them. */
+/** @param {Element} error @returns {HTMLElement|null} */
+function failedField(error) {
+  /** @type {Element|null} */
+  let node = error;
+  while (node && !node.matches('section')) {
+    if (node.id) {
+      const named = Array.from(
+        globalThis.document.querySelectorAll(
+          `[aria-describedby~="${globalThis.CSS.escape(node.id)}"]`,
+        ),
+      );
+      const field =
+        named.find((one) => one.getAttribute('aria-invalid') === 'true') ??
+        named[0];
+      if (field)
+        return /** @type {HTMLElement|null} */ (
+          field.matches('fieldset') ? field.querySelector('input') : field
+        );
+    }
+    node = node.parentElement;
+  }
+  return error.querySelector('button');
+}
+
+/** Opens the section of a failed save and puts the focus on its field. */
+/** @param {FailedSave} [failure] */
+async function goToFailedSave(failure) {
+  if (!failure) return;
+  await revealSection(failure.section);
+  await nextTick();
+  const field = failure.error?.isConnected ? failedField(failure.error) : null;
+  field?.focus({ preventScroll: true });
+  field?.scrollIntoView?.({ block: 'center' });
+}
+
+/** @param {FailedSave[]} failures */
+function failedTitles(failures) {
+  return joinPt(failures.map(({ title }) => title));
+}
+
+/**
+ * PED-01: what is on screen is what gets generated. Leaves the field in
+ * focus, waits for the saves and refuses while one of them failed or a value
+ * on screen is malformed.
+ *
+ * @returns {Promise<boolean>} whether "Gerar pedido" may go on
+ */
+async function prepareGenerate() {
+  if (generatePreparing.value || receiptPreparing.value) return false;
+  generatePreparing.value = true;
+  generateError.value = '';
+  /** @type {FailedSave[]} */
+  let failures;
+  try {
+    if (!(await settleWrites())) return false;
+    failures = failedSaves({ invalid: true });
+  } finally {
+    generatePreparing.value = false;
+  }
+  if (failures.length > 0) {
+    generateError.value = `Não foi salvo: ${failedTitles(failures)}. Resolva o erro no campo antes de gerar.`;
+    await goToFailedSave(failures[0]);
+    return false;
+  }
+  // design.md §15: the seller may have opened another dialog meanwhile.
+  return globalThis.document.querySelector(':modal') === null;
+}
+
+/** The reason beside the button goes away with the error it points to. */
+function recheckGenerateError() {
+  if (generateError.value === '') return;
+  globalThis.setTimeout(() => {
+    if (!viewDisposed && failedSaves({ invalid: true }).length === 0)
+      generateError.value = '';
+  });
+}
+watch(
+  [pendingSectionWrites, pendingOrderCommands, order],
+  recheckGenerateError,
+);
+
+const leaveDialog = ref(null);
+const leaveStay = ref(null);
+const leaveTitles = ref('');
+/** @type {((leave: boolean) => void)|null} */
+let answerLeave = null;
+/** @type {Element|null} */
+let leaveOpener = null;
+
+/**
+ * PED-04: leaving drops what a failed save left only on screen, so it asks
+ * first. A save still on its way goes on by itself and asks nothing; an ended
+ * session has nothing left to keep.
+ *
+ * @returns {boolean|Promise<boolean>}
+ */
+function confirmLeave() {
+  if (!sessionUser.value?.id) return true;
+  const failures = failedSaves();
+  if (failures.length === 0) return true;
+  answerLeave?.(false);
+  answerLeave = null;
+  if (leaveTitles.value === '') {
+    if (globalThis.document.querySelector(':modal')) {
+      notify(
+        'Há uma alteração não salva. Feche a janela aberta antes de sair.',
+      );
+      return false;
+    }
+    leaveOpener = globalThis.document.activeElement;
+  }
+  leaveTitles.value = failedTitles(failures);
+  void nextTick(() => {
+    if (leaveDialog.value && !leaveDialog.value.open)
+      leaveDialog.value.showModal();
+    leaveStay.value?.focus();
+  });
+  return new Promise((resolve) => {
+    answerLeave = resolve;
+  });
+}
+
+/**
+ * Esc stays and gives the focus back to what asked to leave; "Ficar e
+ * corrigir" stays and goes to the field.
+ *
+ * @param {boolean} leave @param {boolean} [fix]
+ */
+async function closeLeave(leave, fix = false) {
+  const answer = answerLeave;
+  const opener = leaveOpener;
+  answerLeave = null;
+  leaveOpener = null;
+  leaveDialog.value?.close();
+  leaveTitles.value = '';
+  answer?.(leave);
+  if (leave) return;
+  await nextTick();
+  if (
+    !fix &&
+    opener instanceof HTMLElement &&
+    opener.isConnected &&
+    opener !== globalThis.document.body
+  ) {
+    opener.focus();
+    return;
+  }
+  // On a phone the link may have come from the shell's "Mais" sheet, which
+  // would stay over the field.
+  const more = globalThis.document.querySelector(
+    '#more-toggle[aria-expanded="true"]',
+  );
+  if (more instanceof HTMLElement) more.click();
+  await goToFailedSave(failedSaves()[0]);
+}
+
+// The shell mounts the page again for every address, so an update of the same
+// route drops the drafts just like leaving it.
+onBeforeRouteLeave(confirmLeave);
+onBeforeRouteUpdate(confirmLeave);
+
+/** @param {BeforeUnloadEvent} event */
+function warnBeforeUnload(event) {
+  if (!sessionUser.value?.id || failedSaves().length === 0) return;
+  event.preventDefault();
+  event.returnValue = '';
+}
+
 /** @type {import('vue').Ref<{open: (opener: EventTarget|null) => void}|null>} */
 const cancelAction = ref(null);
 const shareAvailable = canSharePdf();
@@ -359,6 +651,9 @@ function saveSection(section, value) {
 
 /** @type {Promise<void>} */
 let sectionWrites = Promise.resolve();
+/** The commands sent and not yet answered; the freight is one of them. */
+/** @type {Promise<unknown>} */
+let orderCommands = Promise.resolve();
 
 /** @param {string} section @param {unknown} value */
 async function writeSection(section, value) {
@@ -406,8 +701,16 @@ async function writeSection(section, value) {
  *
  * @param {'confirm'|'reopen'} action @param {Record<string, unknown>} body
  */
-async function runCommand(action, body) {
+function runCommand(action, body) {
+  const turn = sendCommand(action, body);
+  orderCommands = Promise.allSettled([orderCommands, turn]);
+  return turn;
+}
+
+/** @param {string} action @param {Record<string, unknown>} body */
+async function sendCommand(action, body) {
   pendingOrderCommands.value += 1;
+  if (action === 'freight') failedFreight.value = false;
   try {
     const response = await request(
       `/api/v1/orders/${encodeURIComponent(props.orderId)}/${action}`,
@@ -423,6 +726,7 @@ async function runCommand(action, body) {
     order.value = response.data.order;
     return { ok: true };
   } catch (cause) {
+    if (action === 'freight') failedFreight.value = true;
     if (Number(cause?.status) === 409) scheduleLiveRefresh();
     return {
       code: String(/** @type {any} */ (cause)?.code ?? ''),
@@ -805,10 +1109,12 @@ provide('orderEditing', {
   command: runCommand,
   editingSection,
   editRequest,
+  generateError,
   goToSection,
   isPhone,
   isSectionOpen,
   openSection,
+  prepareGenerate,
   print: downloadPrimaryPdf,
   // EDIT-01: the way out of a version conflict in a section edited in place.
   // Resolves to whether the order was replaced.
@@ -820,6 +1126,7 @@ provide('orderEditing', {
   revisitNextStep,
   save: saveSection,
   saveMilestones,
+  savingBeforeGenerate,
   confirmDelivery,
   async refresh() {
     await load(true);
@@ -977,10 +1284,14 @@ watch(liveEvent, (event) => {
 });
 
 onMounted(() => {
+  globalThis.addEventListener('beforeunload', warnBeforeUnload);
   void load();
 });
 onBeforeUnmount(() => {
   viewDisposed = true;
+  globalThis.removeEventListener('beforeunload', warnBeforeUnload);
+  announceOrderGone();
+  answerLeave?.(true);
   controller?.abort();
   if (refreshTimer) globalThis.clearTimeout(refreshTimer);
 });
@@ -1192,7 +1503,12 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div v-if="!isStore" class="op-layout">
+      <div
+        v-if="!isStore"
+        class="op-layout"
+        @focusout="recheckGenerateError"
+        @input="recheckGenerateError"
+      >
         <!-- PED-RD-08: the rail comes first in the DOM, so on a narrow page the
              progress and the closing precede the ficha and focus follows the
              visual order; from 75rem grid areas move it to the right. -->
@@ -1251,6 +1567,9 @@ onBeforeUnmount(() => {
         v-if="mobileAction"
         class="op-mobile-action"
         :data-step="mobileAction === 'step' || undefined"
+        :data-error="
+          (mobileAction === 'generate' && generateError !== '') || undefined
+        "
       >
         <!-- PFI-16: never "Gerar pedido" while a step is missing. -->
         <template v-if="mobileAction === 'step' && nextStep">
@@ -1268,14 +1587,29 @@ onBeforeUnmount(() => {
           </button>
         </template>
         <!-- PFI-19: the same dialog as the rail's; the focus comes back here. -->
-        <button
-          v-else-if="mobileAction === 'generate'"
-          type="button"
-          class="primary op-generate"
-          @click="closingSection?.generateFromFooter($event.currentTarget)"
-        >
-          <OrderIcon name="ficha" />Gerar pedido
-        </button>
+        <template v-else-if="mobileAction === 'generate'">
+          <!-- PED-01: the reason stays by the button that was pressed. -->
+          <p
+            v-if="generateError"
+            id="footer-unsaved"
+            role="alert"
+            class="op-field-error"
+          >
+            {{ generateError }}
+          </p>
+          <button
+            type="button"
+            class="primary op-generate"
+            :aria-busy="savingBeforeGenerate || undefined"
+            :aria-disabled="savingBeforeGenerate || undefined"
+            :aria-describedby="generateError ? 'footer-unsaved' : undefined"
+            @click="closingSection?.generateFromFooter($event.currentTarget)"
+          >
+            <OrderIcon name="ficha" />{{
+              savingBeforeGenerate ? 'Salvando alterações…' : 'Gerar pedido'
+            }}
+          </button>
+        </template>
         <button
           v-else
           type="button"
@@ -1298,6 +1632,31 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </template>
+    <!-- PED-04: only a failed save asks before leaving. -->
+    <dialog
+      v-if="leaveTitles"
+      ref="leaveDialog"
+      class="op-dialog op-leave-dialog"
+      aria-modal="true"
+      aria-labelledby="leave-title"
+      aria-describedby="leave-description"
+      @cancel.prevent="closeLeave(false)"
+      @keydown.esc.stop
+    >
+      <h2 id="leave-title">Sair sem salvar?</h2>
+      <p id="leave-description">
+        Há alteração não salva em {{ leaveTitles }}. Se você sair agora, o que
+        foi digitado se perde e o pedido fica como estava antes.
+      </p>
+      <div class="op-dialog-actions">
+        <button ref="leaveStay" type="button" @click="closeLeave(false, true)">
+          Ficar e corrigir
+        </button>
+        <button type="button" class="danger" @click="closeLeave(true)">
+          Sair sem salvar
+        </button>
+      </div>
+    </dialog>
     <OrderReceiptPreview
       ref="receiptPreview"
       :orders="order ? [order] : []"

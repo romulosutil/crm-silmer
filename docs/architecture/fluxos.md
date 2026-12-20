@@ -48,6 +48,12 @@ valida autorização, versão e valor antes de confirmar o pedido.
 [UXF-02](../../.specs/features/pedido-refinado/spec.md#uxf-02--geração-do-pedido-e-salvamentos-pendentes) ·
 [ADR 080](../adr/080-valor-final-com-frete.md).
 
+Na lista de pedidos, os filtros ficam na URL. A busca e a posição podem ser
+recuperadas em memória na volta do pedido, pela mesma pessoa. Confirmar uma
+entrega pela lista usa o comando vigente da API, com autorização, versão e
+a mesma chave de idempotência nas tentativas do diálogo.
+[UXF-03](../../.specs/features/order-portfolio/spec.md#uxf-03--lista-de-pedidos).
+
 O renderer limita duas operações simultâneas, incluindo o fechamento de cada
 Chromium. A capacidade é liberada também quando o fechamento falha, para que
 erros de limpeza não bloqueiem os PDFs seguintes até reiniciar a API

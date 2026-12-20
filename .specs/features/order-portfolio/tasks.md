@@ -18,3 +18,14 @@
   download do PDF original sob a mesma autorização (CAR-11).
 - **CAR-T08** Busca por número do mapa ou do pedido no histórico autorizado
   (CAR-12).
+
+## UXF-T03 — Lista de pedidos
+
+- Requisito [UXF-03](spec.md#uxf-03--lista-de-pedidos), extraído do
+  [PR #557](https://github.com/romulosutil/crm-silmer/pull/557).
+- O aceite em `test/e2e/orders-list-friction.spec.js` cobre volta pelo
+  navegador e pelo pedido, privacidade da busca, foco, paginação,
+  transição de filtros e confirmação de entrega com nova tentativa.
+- A interface guarda a continuidade da lista durante a navegação. A API
+  continua responsável por acesso, versão e idempotência da entrega.
+  [Fluxo do pedido](../../../docs/architecture/fluxos.md#pedido-ficha-recibo-e-mapas).

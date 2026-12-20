@@ -103,6 +103,32 @@
   }
 }
 
+/* PED-10: the previous rows while another answer is on its way. */
+.orders-results {
+  transition: opacity var(--duration-fast) var(--easing-standard);
+}
+
+.orders-results[aria-busy='true'] {
+  opacity: 0.55;
+}
+
+/* PED-05: how much of the list is here, next to the way to get the rest. */
+.orders-more {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.orders-loaded {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.orders-more button {
+  min-block-size: var(--target-min);
+}
+
 .order-context {
   display: block;
   margin-block-start: 0.15rem;
@@ -155,7 +181,7 @@
 .order-table tr {
   display: grid;
   grid-template-columns:
-    minmax(3.5rem, 1fr) minmax(0, 0.85fr) minmax(0, 1fr)
+    minmax(4rem, 1fr) minmax(0, 0.85fr) minmax(0, 1fr)
     6rem;
   row-gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
@@ -602,6 +628,10 @@
   border-block-start: 1px solid var(--color-border-subtle);
 }
 
+.order-row-popover .order-row-menu-item + .order-row-menu-item {
+  margin-block-start: var(--space-2);
+}
+
 .order-row-popover :is(button, select) {
   min-block-size: var(--target-min);
 }
@@ -611,6 +641,31 @@
   inline-size: 100%;
   padding-inline: var(--space-2);
   text-align: start;
+}
+
+/* PED-03: the words and the layout of "Confirmar entrega" on the order. */
+.order-delivery-confirm form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.order-delivery-confirm h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+
+.order-delivery-confirm p {
+  margin: 0;
+}
+
+.order-delivery-confirm button {
+  min-block-size: var(--target-min);
+}
+
+.order-delivery-confirm button[aria-disabled='true'],
+.orders-more button[aria-disabled='true'] {
+  cursor: progress;
+  opacity: 0.55;
 }
 
 .portfolio-confirmed .order-table tr[data-selected] {
@@ -754,11 +809,12 @@ dialog.cut-map-dialog[open] {
   .cut-map-history-row {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* PED-09: a column is never narrower than its longest word. */
   .portfolio-production .chip-row {
     display: grid;
     grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    gap: var(--space-1);
+    grid-auto-columns: minmax(min-content, 1fr);
+    gap: var(--space-2);
   }
   .portfolio-production .chip {
     flex-direction: column;
@@ -766,12 +822,13 @@ dialog.cut-map-dialog[open] {
     gap: 0;
     min-inline-size: 0;
     min-block-size: var(--target-min);
-    padding: 0 var(--space-1);
+    padding: var(--space-1);
+    /* Up to three lines: a pill's ends would cut into the words. */
+    border-radius: var(--radius-md);
     font-size: var(--text-xs);
     line-height: 1.1;
     text-align: center;
     white-space: normal;
-    overflow-wrap: anywhere;
   }
   .portfolio-production .chip .app-icon {
     display: none;
@@ -870,6 +927,15 @@ dialog.cut-map-dialog[open] {
 }
 
 @media (width < 22rem) {
+  .portfolio-production .chip-row {
+    grid-template-columns: repeat(3, minmax(min-content, 1fr));
+    grid-auto-flow: row;
+  }
+
+  .orders-portfolio .orders-filter-bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .order-table td.order-cell-value {
     grid-column: 2 / -1;
   }

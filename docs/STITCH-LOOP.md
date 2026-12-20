@@ -1,9 +1,9 @@
 # Piloto do Stitch Loop no CRM Silmer
 
 Este guia define o primeiro loop para configurar no Stitch Loop. A proposta
-parte da Caixa de Entrada, usada pelas vendedoras ao longo do dia, e reaproveita
+parte da Caixa de Entrada, usada pelas vendedoras ao longo do dia, e segue
 o [contrato de produto](../PRODUCT.md), o [design do CRM](../design.md) e o
-[guia de monitoramento](https://github.com/romulosutil/crm-silmer/pull/542).
+[protocolo de revisão do repositório](../AGENTS.md).
 O Google descreve um ciclo de sugestões, escolha de solução, implementação
 isolada, PR para revisão e medição após a entrega.
 [Documentação do Google Labs](https://blog.google/innovation-and-ai/models-and-research/google-labs/stitch-loop/)
@@ -52,16 +52,38 @@ registre a lacuna e siga com os cenários sintéticos.
 
 ## Revisão de uma proposta
 
-1. Peça o SHA e o cenário que sustentam a sugestão, o impacto no uso da
-   Caixa e as alternativas de solução. Confira o requisito de aceite.
-2. Escolha a direção antes de autorizar a implementação. Use sandbox, dados
-   sintéticos e serviços simulados para o ensaio de envio.
-3. Revise o PR com o diff, checks, evidências antes e depois e resultados de
-   teclado, toque e axe. A integração passa pelo mantenedor e pelos gates
-   vigentes do repositório. [Fluxo de contribuição](../CONTRIBUTING.md)
-4. Depois da entrega, repita o cenário e compare janelas equivalentes para os
-   sinais de produção disponíveis. Registre a conclusão e o que ainda exige
-   evidência.
+1. Registre a data, o PR e os SHAs de base e ponta. Sem PR, registre o
+   intervalo desde a última revisão ou o SHA de `origin/master` usado como
+   referência inicial.
+2. Relacione cada mudança relevante ao requisito, à tarefa e ao papel afetado.
+   Confira o comportamento esperado, as alternativas e o impacto na jornada
+   da Caixa de Entrada. Registre vínculos que ainda precisem ser definidos.
+3. Escolha a direção antes de autorizar a implementação. No ensaio de envio,
+   use ambiente isolado, dados sintéticos e serviços simulados.
+4. Revise o diff, os checks do SHA, as evidências antes e depois e os
+   resultados de teclado, toque e axe. Registre comandos, ambiente e
+   resultados. A integração passa pelo mantenedor e pelos gates vigentes do
+   repositório. [Fluxo de contribuição](../CONTRIBUTING.md)
+5. Depois da entrega, repita o cenário e compare janelas equivalentes para
+   os sinais de produção disponíveis. Atualize o estado dos achados com a
+   evidência nova e registre a referência para a rodada seguinte.
+
+## Relatório da rodada
+
+Abra com a data, o intervalo de SHAs, os ambientes consultados e uma frase
+com a conclusão. Identifique quais evidências vieram de teste local, CI ou
+produção e quais verificações ainda estão pendentes.
+
+Ordene os achados por impacto. Use prioridade crítica para exposição de
+dados, perda de registros, efeito indevido ou interrupção grave. Use alta
+para bloqueio da jornada principal, violação de regra aprovada ou gate
+obrigatório pendente. Use média para impacto circunscrito e baixa para
+inconsistência localizada de interface ou documentação.
+
+Para cada achado, registre **prioridade, área afetada, evidência, impacto e
+próxima ação**. Aponte o arquivo e a linha ou o link do PR, check ou
+requisito. Identifique hipóteses e a evidência necessária para confirmá-las.
+Feche com os cenários cobertos, as pendências e o SHA da próxima revisão.
 
 Achados de segurança seguem o
 [canal privado do repositório](../.github/SECURITY.md).

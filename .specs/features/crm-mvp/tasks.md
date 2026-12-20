@@ -2280,3 +2280,9 @@ concorrentes e a espera até a reabertura.
 Execução e gates em [tarefas](../client-creation-origin/tasks.md), requisitos
 [CLI-ORI-01–08](../client-creation-origin/spec.md), RFC 084 / ADR 109.
 Implementação local não satisfaz o gate operacional de revisão dos legados.
+
+## UXF-T01–T06 — Atritos de uso (15/12/2026)
+
+Execução em [tarefas](../ux-friction/tasks.md), requisitos
+[UXF-01–07](../ux-friction/spec.md). Só interface: sem mudança de contrato,
+dado, permissão ou infraestrutura.

@@ -10,6 +10,91 @@ export class ApiError extends Error {
   }
 }
 
+// SH-01: one place tells the shell that the API refused this browser. Without a
+// session several routes answer 403, the same status as a missing permission,
+// so the status alone proves nothing: the listener must ask the session route.
+// That route (and login/logout, on the same path) never reports, or the check
+// would trigger itself.
+const SESSION_PATH = /^\/api\/v1\/sessions(?:\/|$)/u;
+/** @type {Set<() => void>} */
+const accessDeniedListeners = new Set();
+
+/**
+ * @param {() => void} listener
+ * @returns {() => void} stops listening
+ */
+export function onAccessDenied(listener) {
+  accessDeniedListeners.add(listener);
+  return () => accessDeniedListeners.delete(listener);
+}
+
+/** @param {string} url @param {number} status */
+function reportAccessDenied(url, status) {
+  if (status !== 401 && status !== 403) return;
+  if (SESSION_PATH.test(String(url).split(/[?#]/u)[0])) return;
+  for (const listener of accessDeniedListeners) listener();
+}
+
+/**
+ * SH-01: limits how often a refused request makes the shell confirm the
+ * session. The first request checks at once; the ones that arrive during a
+ * check share it; the ones that arrive soon after a check become a single
+ * check at the end of the interval, so a page the person may not read never
+ * turns into a burst and a session that dies meanwhile is still noticed.
+ *
+ * @param {{verify: () => Promise<boolean>, confirmedEveryMs?: number, retryEveryMs?: number}} options
+ *   `verify` resolves true when the server gave a verdict; false when it could
+ *   not (offline, 5xx, 429), which shortens the wait and never signs anyone out.
+ */
+export function createSessionCheck({
+  verify,
+  confirmedEveryMs = 30_000,
+  retryEveryMs = 5_000,
+}) {
+  let generation = 0;
+  let running = false;
+  let nextAt = 0;
+  /** @type {ReturnType<typeof globalThis.setTimeout>|undefined} */
+  let timer;
+
+  async function run() {
+    const current = generation;
+    running = true;
+    let answered = false;
+    try {
+      answered = await verify();
+    } catch {
+      answered = false;
+    }
+    if (current !== generation) return;
+    running = false;
+    nextAt = Date.now() + (answered ? confirmedEveryMs : retryEveryMs);
+  }
+
+  return {
+    request() {
+      if (running || timer !== undefined) return;
+      const wait = Math.min(nextAt - Date.now(), confirmedEveryMs);
+      if (wait <= 0) {
+        void run();
+        return;
+      }
+      timer = globalThis.setTimeout(() => {
+        timer = undefined;
+        void run();
+      }, wait);
+    },
+    /** A new login or a logout: nothing from the old session counts. */
+    reset() {
+      generation += 1;
+      if (timer !== undefined) globalThis.clearTimeout(timer);
+      timer = undefined;
+      running = false;
+      nextAt = 0;
+    },
+  };
+}
+
 /** @param {string} name */
 function readCookie(name) {
   const prefix = `${name}=`;
@@ -55,6 +140,7 @@ export async function request(url, options = {}) {
         : JSON.stringify(options.body),
     signal: options.signal,
   });
+  reportAccessDenied(url, response.status);
   // The server's HTTP clock lets snapshot consumers check freshness even when
   // the device clock is inaccurate. Reject missing or noncanonical dates.
   const date = response.headers.get('date');
@@ -145,6 +231,7 @@ export function upload(url, form, options) {
         resolve({ data });
         return;
       }
+      reportAccessDenied(url, xhr.status);
       const nested = data?.error;
       reject(
         new ApiError(

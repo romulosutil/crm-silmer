@@ -153,15 +153,18 @@ async function start() {
   await loadPreview();
 }
 
-async function loadPreview() {
+/** @param {boolean} [quiet] what is shown stays until the answer arrives */
+async function loadPreview(quiet = false) {
   const contactId = props.contact.id;
   previewController?.abort();
   const controller = new AbortController();
   previewController = controller;
-  loading.value = true;
-  preview.value = null;
-  previewFailed.value = false;
-  disabledFeature.value = false;
+  if (!quiet) {
+    loading.value = true;
+    preview.value = null;
+    previewFailed.value = false;
+    disabledFeature.value = false;
+  }
   try {
     const { data } = await request(
       `/api/v1/contacts/${encodeURIComponent(contactId)}/whatsapp/first-message-preview`,
@@ -174,6 +177,8 @@ async function loadPreview() {
     )
       return;
     preview.value = data.preview;
+    previewFailed.value = false;
+    disabledFeature.value = false;
   } catch (cause) {
     if (
       previewController !== controller ||
@@ -181,6 +186,7 @@ async function loadPreview() {
       cause?.name === 'AbortError'
     )
       return;
+    preview.value = null;
     if (cause?.code === 'SELLER_WHATSAPP_FIRST_SEND_DISABLED')
       disabledFeature.value = true;
     else {
@@ -197,6 +203,27 @@ async function loadPreview() {
     }
   }
 }
+
+/**
+ * WAP-T02-07: the access to this client is being checked again. The facts
+ * shown came before that, so they are read again, without a word and without
+ * leaving the screen: ClientsView waits for this answer and hides the whole
+ * ficha if it takes long. The typed text, the attempt and a message on its way
+ * stay as they are.
+ */
+async function revalidate() {
+  if (!open.value) return;
+  const failed = previewFailed.value;
+  await loadPreview(true);
+  if (failed && !previewFailed.value && !recheck.value && !uncertain.value)
+    error.value = '';
+}
+/** A preview asked for before a reset no longer counts. */
+function invalidate() {
+  previewController?.abort();
+  previewController = undefined;
+}
+defineExpose({ invalidate, revalidate });
 
 async function confirmAgain() {
   recheck.value = false;

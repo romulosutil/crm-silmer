@@ -20,6 +20,9 @@ const heading = ref(null);
 const notice = ref(null);
 const quoteNotice = ref(null);
 const resultsHeading = ref(null);
+const disconnectTrigger = ref(null);
+const keepButton = ref(null);
+const confirmingDisconnect = ref(false);
 const status = ref(null);
 const loading = ref(true);
 const accountBusy = ref(false);
@@ -173,6 +176,25 @@ async function accountAction(action, body = {}) {
   }
 }
 
+// SH-08 / design.md §8 (InlineConfirm): asked in place, focus on "Manter".
+async function askDisconnect() {
+  if (accountBusy.value || loading.value) return;
+  confirmingDisconnect.value = true;
+  await nextTick();
+  keepButton.value?.focus();
+  // Both answers in view, clear of the phone's bottom navigation.
+  keepButton.value?.parentElement?.scrollIntoView({ block: 'nearest' });
+}
+async function closeDisconnect() {
+  confirmingDisconnect.value = false;
+  await nextTick();
+  disconnectTrigger.value?.focus();
+}
+function confirmDisconnect() {
+  void closeDisconnect();
+  void accountAction('disconnect');
+}
+
 function clearQuote() {
   quoteController?.abort();
   quoteController = undefined;
@@ -301,7 +323,26 @@ onBeforeUnmount(() => {
             >Autorização válida até {{ expiresLabel }}.</span
           >
         </p>
-        <div v-if="status.configured" class="inline-actions">
+        <div
+          v-if="status.connected && confirmingDisconnect"
+          class="op-inline-confirm"
+          role="group"
+          aria-labelledby="shipping-disconnect"
+          @keydown.esc.prevent="closeDisconnect"
+        >
+          <p id="shipping-disconnect">
+            Desconectar a conta do Melhor Envio? O CRM apaga a autorização e
+            ninguém consulta frete, aqui ou nas conversas, até a conta ser
+            autorizada de novo.
+          </p>
+          <button ref="keepButton" type="button" @click="closeDisconnect">
+            Manter
+          </button>
+          <button type="button" class="danger" @click="confirmDisconnect">
+            Desconectar do CRM
+          </button>
+        </div>
+        <div v-else-if="status.configured" class="inline-actions">
           <button
             class="primary"
             type="button"
@@ -317,9 +358,10 @@ onBeforeUnmount(() => {
           </button>
           <button
             v-if="status.connected"
+            ref="disconnectTrigger"
             type="button"
             :aria-disabled="accountBusy ? 'true' : undefined"
-            @click="accountAction('disconnect')"
+            @click="askDisconnect"
           >
             Desconectar conta
           </button>
@@ -494,6 +536,12 @@ onBeforeUnmount(() => {
 .shipping-section,
 .shipping-results {
   min-inline-size: 0;
+}
+.op-inline-confirm {
+  border-radius: var(--radius-md);
+}
+.op-inline-confirm p {
+  flex-basis: 100%;
 }
 .shipping-fields {
   display: grid;

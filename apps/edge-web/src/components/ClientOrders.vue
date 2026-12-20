@@ -20,32 +20,64 @@ const section = ref(null);
 const heading = ref(null);
 const more = computed(() => cursor.value !== null);
 let readController;
+/** The list shown waits for `revalidate`; nothing is added to it meanwhile. */
+let checking = false;
 
-async function load(reset = false) {
-  if (loading.value) return;
+/** @param {boolean} [reset] @param {boolean} [quiet] keeps the list meanwhile */
+async function load(reset = false, quiet = false) {
+  if (!quiet && (loading.value || checking)) return;
+  const contactId = props.contact.id;
   const controller = new AbortController();
   readController = controller;
-  loading.value = true;
-  error.value = '';
+  if (!quiet) {
+    loading.value = true;
+    error.value = '';
+  }
   try {
     const next = reset ? null : cursor.value;
     const response = await request(
       `/api/v1/orders?owner=me&cancellation=all&limit=100${next ? `&cursor=${encodeURIComponent(next)}` : ''}`,
       { signal: controller.signal },
     );
-    if (readController !== controller) return;
+    if (readController !== controller || contactId !== props.contact.id) return;
     const matches = response.data.items.filter(
-      (order) => order.contactId === props.contact.id,
+      (order) => order.contactId === contactId,
     );
     orders.value = reset ? matches : [...orders.value, ...matches];
     cursor.value = response.data.nextCursor ?? null;
+    error.value = '';
   } catch (cause) {
-    if (readController === controller && cause?.name !== 'AbortError')
-      error.value = 'Não foi possível consultar seus pedidos deste cliente.';
+    if (readController !== controller || cause?.name === 'AbortError') return;
+    if (quiet) {
+      // Refused or not confirmed: what was shown is no longer known to be ours.
+      orders.value = [];
+      cursor.value = null;
+    }
+    error.value = 'Não foi possível consultar seus pedidos deste cliente.';
   } finally {
-    if (readController === controller) loading.value = false;
+    if (readController === controller) {
+      loading.value = false;
+      checking = false;
+    }
   }
 }
+
+/** WAP-T02-07: an answer asked for before a reset no longer counts. */
+function invalidate() {
+  readController?.abort();
+  readController = undefined;
+  checking = true;
+}
+
+/**
+ * Reads the orders again without emptying or announcing them. ClientsView
+ * waits for the answer and hides the whole ficha if it takes long.
+ */
+function revalidate() {
+  invalidate();
+  return load(true, true);
+}
+defineExpose({ invalidate, revalidate });
 onMounted(() => void load(true));
 watch(
   liveEvent,
@@ -65,6 +97,7 @@ watch(
       orders.value = [];
       cursor.value = null;
       loading.value = false;
+      checking = false;
       void load(true);
       void nextTick(() => {
         if (

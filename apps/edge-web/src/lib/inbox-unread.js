@@ -197,6 +197,35 @@ export function observeConversations(
 }
 
 /**
+ * SH-04: depois de um reset do servidor, confere as marcas com a aba Responder
+ * relida. Só entra aqui a lista COMPLETA que a pessoa pode ver (a última
+ * página foi lida): aí, uma conversa marcada que não aparece saiu de Responder
+ * ou deixou de ser visível para ela, e nos dois casos a marca não vale mais.
+ * Ausência numa lista parcial não prova nada e não deve chegar a esta função.
+ * `before` é o estado do início da leitura: uma marca posta ou trocada depois
+ * dele não foi conferida por esta lista e fica. `seen` não muda, para a mesma
+ * mensagem não virar aviso de novo se a conversa voltar.
+ *
+ * @param {UnreadState} state
+ * @param {UnreadState} before
+ * @param {Iterable<string>} visibleIds todos os ids da aba Responder
+ * @returns {UnreadState}
+ */
+export function dropMissingUnread(state, before, visibleIds) {
+  const visible = new Set(visibleIds);
+  const unread = { ...(state?.unread ?? {}) };
+  const checked = before?.unread ?? {};
+  let changed = false;
+  for (const id of Object.keys(unread)) {
+    if (visible.has(id) || !has(checked, id) || checked[id] !== unread[id])
+      continue;
+    delete unread[id];
+    changed = true;
+  }
+  return changed ? { ...state, unread } : state;
+}
+
+/**
  * Quando a conversa é aberta: tira a marca e registra a última mensagem do
  * cliente. Chamar de novo, sem mudança, devolve o mesmo estado.
  *

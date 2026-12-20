@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  dropMissingUnread,
   emptyUnreadState,
   INBOX_UNREAD_LIMIT,
   isConversationUnread,
@@ -390,4 +391,29 @@ test('ida e volta com since, e estado antigo sem since', () => {
     parseUnreadState('{"v":1,"seen":{},"unread":{},"since":"lixo"}').since,
     null,
   );
+});
+
+test('SH-04: depois do reset só saem as marcas ausentes da lista completa', () => {
+  const state = {
+    seen: { c1: 'm1', c2: 'm2', c3: 'm3' },
+    unread: { c1: 'm1', c2: 'm2' },
+    since: T0,
+  };
+  const checked = dropMissingUnread(state, state, ['c1', 'c9']);
+  assert.deepEqual(checked, { ...state, unread: { c1: 'm1' } });
+  assert.equal(
+    dropMissingUnread(state, state, ['c1', 'c2']),
+    state,
+    'nada mudou: o mesmo objeto',
+  );
+});
+
+test('SH-04: marca posta ou trocada durante a leitura não é removida', () => {
+  const before = { seen: { c1: 'm1' }, unread: { c1: 'm1' }, since: T0 };
+  const now = {
+    seen: { c1: 'm2', c2: 'm5' },
+    unread: { c1: 'm2', c2: 'm5' },
+    since: T0,
+  };
+  assert.equal(dropMissingUnread(now, before, []), now);
 });

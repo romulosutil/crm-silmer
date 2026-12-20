@@ -364,7 +364,12 @@ details.exact summary {
   max-block-size: calc(100dvh - var(--topbar-block-size) - 3.25rem);
 }
 
-.list-panel > .table-wrap.list-scroll {
+/* Groups what a reset hides, without taking part in the panel's layout. */
+.list-panel > .list-body {
+  display: contents;
+}
+
+.list-panel > .list-body > .table-wrap.list-scroll {
   flex: 0 1 auto;
   min-block-size: 0;
   max-block-size: none;
@@ -466,7 +471,7 @@ details.exact summary {
 
 .users-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 23rem;
+  grid-template-columns: minmax(0, 1fr) clamp(18rem, 24vw, 23rem);
   align-items: start;
   gap: var(--space-6);
 }
@@ -511,11 +516,7 @@ details.exact summary {
 
 .user-email {
   color: var(--color-text-muted);
-  font-size: 0.8rem;
-}
-
-.data-table tr[data-disabled='true'] td:not(:last-child) {
-  opacity: 0.55;
+  font-size: var(--text-xs);
 }
 
 .row-actions {
@@ -688,7 +689,7 @@ details.exact summary {
     max-block-size: none;
   }
 
-  .list-panel > .table-wrap.list-scroll {
+  .list-panel > .list-body > .table-wrap.list-scroll {
     max-block-size: min(28rem, 55dvh);
   }
 

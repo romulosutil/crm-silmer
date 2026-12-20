@@ -1,11 +1,3 @@
-<script>
-// RFC 024 (PLI-10): "Limpar filtro" drops a Painel filter from the address,
-// which opens a new list (the app keys each view by its address). The search
-// and the focus travel to that list once, so clearing is not starting over.
-/** @type {{query: string}|null} */
-let clearedFromRoute = null;
-</script>
-
 <script setup>
 import {
   computed,
@@ -16,7 +8,7 @@ import {
   ref,
   watch,
 } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import AppIcon from '../components/AppIcon.vue';
 import FilterSheet from '../components/FilterSheet.vue';
 import FilterChip from '../components/FilterChip.vue';
@@ -24,6 +16,7 @@ import AppHint from '../components/AppHint.vue';
 import OrderReceiptPreview from '../components/order/OrderReceiptPreview.vue';
 import OrderCutMapMembership from '../components/order/OrderCutMapMembership.vue';
 import OrderCutMapPreview from '../components/order/OrderCutMapPreview.vue';
+import OrderDeliveryConfirm from '../components/order/OrderDeliveryConfirm.vue';
 import OrderListActions from '../components/order/OrderListActions.vue';
 import OrderListDeadline from '../components/order/OrderListDeadline.vue';
 import OrderPortfolioOverview from '../components/order/OrderPortfolioOverview.vue';
@@ -44,18 +37,29 @@ import {
   storeFichaPending,
   storeProductLabel,
 } from '../lib/order-format.js';
+import {
+  DELIVERY_FILTERS,
+  historyPosition,
+  holdRow,
+  MINE_FILTER,
+  ORDERS_PATH,
+  ordersAddress,
+  ordersAddressKey,
+  PRODUCTION_FILTER,
+  readOrdersAddress,
+  rememberOrdersVisit,
+  rowInView,
+  rowPlace,
+  STORE_FILTER,
+  takeOrdersVisit,
+} from '../lib/orders-list-state.js';
 
 const LIVE_REFRESH_DELAY_MS = 250;
 const SEARCH_DELAY_MS = 300;
 const PAGE_SIZE = 25;
+// PED-02: coming back reads again at most eight pages, never the whole list.
+const RESTORE_LIMIT = 8 * PAGE_SIZE;
 
-// ADRs 027 and 028: "Loja do site" narrows the list to the site shop's
-// orders, all of them confirmed and paid through InfinitePay.
-const STORE_FILTER = 'loja';
-// Pesquisa UX 2026-10-15, achado 3: the production queue — confirmed orders
-// (rule 10: only those print) not delivered yet and not tests, by the
-// promised delivery. The API filters by status; the rest is read here.
-const PRODUCTION_FILTER = 'producao';
 const PORTFOLIO_GROUPS = [
   { id: 'late', label: 'Atrasados' },
   { id: 'week', label: 'Próximos 7 dias' },
@@ -83,8 +87,6 @@ const PRODUCTION_STEPS = {
     icon: 'package',
   },
 };
-// Painel ("Meus pedidos pendentes"): the session seller's pending orders.
-const MINE_FILTER = 'meus';
 /** @param {string} label @param {string} value */
 const filterOption = (label, value) => Object.freeze({ label, value });
 // RFC 024 (PLI-09): three chips answer the daily questions; the eight filters
@@ -132,26 +134,10 @@ const FILTER_LABELS = new Map(
   ),
 );
 const QUICK_VALUES = new Set(QUICK_FILTERS.map((option) => option.value));
-// The Painel's links name their filter in the address (filterFromRoute).
-const FILTER_QUERY_KEYS = Object.freeze([
-  'de',
-  'ate',
-  'credito',
-  'impressao',
-  'entrega',
-  'origem',
-  'status',
-  'vendedor',
-]);
-// Painel: confirmed orders whose promised day passed, or comes in the next
-// seven days, read in promised order. The API answers one short list.
-const DELIVERY_FILTERS = Object.freeze({
-  atrasada: 'overdue',
-  proxima: 'due_soon',
-});
 
 const liveEvent = inject('liveEvent', ref(null));
 const sessionUser = inject('sessionUser', ref(null));
+const notify = inject('notify', () => {});
 const isAdmin = computed(
   () => sessionUser.value?.capabilities?.includes('COMMERCIAL_ADMIN') === true,
 );
@@ -182,21 +168,20 @@ const checkedNewPhone = ref('');
 let contactCreateKey = '';
 let detailsUpdateKey = '';
 let orderCreateKey = '';
-// LOJ-31: the Dashboard notice opens `/pedidos?origem=loja`, the list already
-// on "Loja do site"; the Dashboard indicators open `?status=` and `?entrega=`.
-/** @returns {string} */
-function filterFromRoute() {
-  if (route.query.origem === STORE_FILTER) return STORE_FILTER;
-  if (route.query.vendedor === 'eu') return MINE_FILTER;
-  const delivery = String(route.query.entrega ?? '');
-  if (Object.hasOwn(DELIVERY_FILTERS, delivery)) return delivery;
-  const status = String(route.query.status ?? '');
-  return ['confirmado', 'pendente'].includes(status) ? status : '';
-}
-const filter = ref(filterFromRoute());
-const carried = clearedFromRoute;
-clearedFromRoute = null;
-const query = ref(carried?.query ?? '');
+// PED-02: coming back from an order, the list returns as it was; any other way
+// in starts from what the address says (LOJ-31, Painel links) with no search.
+const visitor = sessionUser.value?.id;
+const kept = takeOrdersVisit(visitor);
+const start = kept?.choice ?? readOrdersAddress(route.query, isAdmin.value);
+/** @type {{count: number, orderId: string, place: {inner: number, top: number}|null, scrollY: number}|null} */
+let restoring = kept?.place ?? null;
+let addressKey = ordersAddressKey(route.query);
+let entryPosition = historyPosition();
+let readingAddress = false;
+const filter = ref(start.filter);
+/** The period, the credit or the pending print a Painel link adds. */
+const scope = ref(start.scope);
+const query = ref(kept?.query ?? '');
 const filterSheet = ref(null);
 const filtersButton = ref(null);
 const orderSearch = ref(null);
@@ -208,15 +193,17 @@ const counts = ref({ confirmado: 0, pendente: 0 });
 const nextCursor = ref(null);
 const loading = ref(true);
 const loadingMore = ref(false);
+const pagedMore = ref(false);
+const moreButton = ref(null);
 const refreshing = ref(false);
 const hasLoaded = ref(false);
 const error = ref('');
 const pdfError = ref('');
 const pdfBusyId = ref('');
-const portfolio = ref(null);
+const portfolio = ref(kept?.portfolio ?? null);
 const portfolioError = ref(false);
-const productionFilter = ref('');
-const portfolioSeller = ref('');
+const productionFilter = ref(start.production);
+const portfolioSeller = ref(start.seller);
 const portfolioSellers = ref([]);
 const portfolioSellerError = ref(false);
 const cutMode = ref(false);
@@ -228,8 +215,9 @@ let cutTrigger;
 let portfolioController;
 const productionBusy = ref('');
 const productionError = ref('');
-const productionNotice = ref('');
-const deliveredExpanded = ref(false);
+/** @type {import('vue').Ref<{open:(order:any,trigger:EventTarget|null)=>Promise<void>}|null>} */
+const deliveryConfirm = ref(null);
+const deliveredExpanded = ref(kept?.deliveredExpanded ?? false);
 /** @type {import('vue').Ref<{open:(order:any,trigger:EventTarget|null)=>Promise<void>}|null>} */
 const receiptPreview = ref(null);
 function receiptFocusFallback() {
@@ -244,12 +232,25 @@ let refreshTimer = 0;
 let searchTimer = 0;
 let clockTimer = 0;
 
-const isProductionQueue = computed(
-  () =>
-    cutMode.value ||
-    Boolean(productionFilter.value) ||
-    filter.value === PRODUCTION_FILTER,
-);
+/** The visualization a person chose, whether or not its answer arrived. */
+function chosenView() {
+  return {
+    cut: cutMode.value,
+    filter: filter.value,
+    production: productionFilter.value,
+    query: query.value.trim(),
+    scope: scope.value,
+  };
+}
+// PED-10: the rows on the screen belong to the last answer. They are read with
+// the choice that brought them until the next answer replaces both.
+const shown = ref(chosenView());
+/** @param {ReturnType<typeof chosenView>} view */
+const isQueue = (view) =>
+  view.cut || Boolean(view.production) || view.filter === PRODUCTION_FILTER;
+const isProductionQueue = computed(() => isQueue(chosenView()));
+const shownQueue = computed(() => isQueue(shown.value));
+const updating = computed(() => loading.value && hasLoaded.value);
 // Pesquisa UX 2026-10-15, achado 3: exceptions first, then the nearest
 // promised delivery; the server's order breaks the ties.
 const confirmedOrders = computed(() =>
@@ -257,7 +258,7 @@ const confirmedOrders = computed(() =>
     items.value.filter(
       (order) =>
         order.status === 'confirmado' &&
-        (!isProductionQueue.value || (!order.isTest && !order.deliveredOn)),
+        (!shownQueue.value || (!order.isTest && !order.deliveredOn)),
     ),
   ),
 );
@@ -300,40 +301,39 @@ const deliveryFilter = computed(
 );
 const showConfirmed = computed(
   () =>
-    isProductionQueue.value ||
-    ['', 'confirmado', PRODUCTION_FILTER, STORE_FILTER].includes(
-      filter.value,
-    ) ||
-    Boolean(deliveryFilter.value),
+    shownQueue.value || !['pendente', MINE_FILTER].includes(shown.value.filter),
 );
 const confirmedTitle = computed(() =>
-  cutMode.value
+  shown.value.cut
     ? 'Pedidos para corte'
-    : isProductionQueue.value
+    : shownQueue.value
       ? 'Prontos para produção'
       : 'Confirmados',
 );
 const confirmedCount = computed(() => String(counts.value.confirmado));
 const showPending = computed(
   () =>
-    !isProductionQueue.value &&
-    ['', 'pendente', MINE_FILTER].includes(filter.value),
+    !shownQueue.value &&
+    ['', 'pendente', MINE_FILTER].includes(shown.value.filter),
 );
 // PLI-10: a filter only the sheet offers is named, with a way out.
-const commercialFilters = computed(() => {
+/** @param {{filter: string, scope: Record<string, string>}} view */
+function commercialScope({
+  filter: name,
+  scope: { ate, credito, de, impressao },
+}) {
   const result = {};
-  if (
-    filter.value === 'confirmado' &&
-    (route.query.de || route.query.ate || route.query.credito)
-  ) {
-    result.from = String(route.query.de ?? '');
-    result.to = String(route.query.ate ?? '');
-    if (route.query.credito) result.credit = String(route.query.credito);
+  if (name === 'confirmado' && (de || ate || credito)) {
+    result.from = de ?? '';
+    result.to = ate ?? '';
+    if (credito) result.credit = credito;
   }
-  if (filter.value === STORE_FILTER && route.query.impressao === 'pendente')
+  if (name === STORE_FILTER && impressao === 'pendente')
     result.firstPrint = 'pending';
   return result;
-});
+}
+const commercialFilters = computed(() => commercialScope(chosenView()));
+const shownScope = computed(() => commercialScope(shown.value));
 const sheetFilterLabel = computed(() => {
   const selected = commercialFilters.value;
   if (selected.firstPrint) return 'Loja · primeira impressão pendente';
@@ -352,22 +352,37 @@ const sheetFilterLabel = computed(() => {
 // PLI-10: the result replaces the old "N confirmados · N pendentes" line; the
 // group headings keep both counts (PLI-03). The API counts the search, the
 // origin and the owner; the production queue is read here.
-const resultLabel = computed(() => {
-  const total = isProductionQueue.value
-    ? confirmedCount.value
-    : String(
-        (showConfirmed.value ? counts.value.confirmado : 0) +
-          (showPending.value ? counts.value.pendente : 0),
-      );
-  return `${total} ${total === '1' ? 'pedido' : 'pedidos'}`;
-});
-const isEmpty = computed(
+const resultTotal = computed(
   () =>
-    !loading.value &&
-    (showConfirmed.value ? confirmedOrders.value.length : 0) +
-      (showPending.value ? pendingOrders.value.length : 0) ===
-      0,
+    (showConfirmed.value ? counts.value.confirmado : 0) +
+    (showPending.value ? counts.value.pendente : 0),
 );
+const resultLabel = computed(
+  () =>
+    `${resultTotal.value} ${resultTotal.value === 1 ? 'pedido' : 'pedidos'}`,
+);
+const loadedTotal = computed(
+  () =>
+    (showConfirmed.value ? confirmedOrders.value.length : 0) +
+    (showPending.value ? pendingOrders.value.length : 0),
+);
+const isEmpty = computed(() => loadedTotal.value === 0);
+// PED-05: the groups by deadline are made here, from the pages already read.
+// While there is another page, their counts and the line by "Ver mais" say so;
+// the total is the server's, and it is left out when it does not fit.
+const loadedLabel = computed(() => {
+  const loaded = loadedTotal.value;
+  if (!nextCursor.value)
+    return pagedMore.value ? `Todos os ${loaded} pedidos estão carregados` : '';
+  return loaded < resultTotal.value
+    ? `${loaded} de ${resultTotal.value} pedidos carregados`
+    : `${loaded} ${loaded === 1 ? 'pedido carregado' : 'pedidos carregados'}`;
+});
+/** @param {number} count */
+function groupCount(count) {
+  if (!nextCursor.value) return String(count);
+  return `${count} ${count === 1 ? 'carregado' : 'carregados'}`;
+}
 const canCreateOrder = computed(() =>
   Boolean(
     selectedContact.value
@@ -829,15 +844,108 @@ async function loadPortfolioSellers() {
     const { data } = await request('/api/v1/users/assignable');
     portfolioSellers.value = data.users ?? [];
     portfolioSellerError.value = false;
+    // A name that is no longer on the team cannot hold the list in silence.
+    if (
+      portfolioSeller.value &&
+      !portfolioSellers.value.some(({ id }) => id === portfolioSeller.value)
+    )
+      portfolioSeller.value = '';
   } catch {
     portfolioSellerError.value = true;
   }
 }
 
+/** PED-02: the address follows the filters. The search never goes there. */
+function syncAddress() {
+  const next = ordersAddress(
+    {
+      filter: filter.value,
+      production: productionFilter.value,
+      scope: scope.value,
+      seller: isAdmin.value ? portfolioSeller.value : '',
+    },
+    route.query,
+  );
+  const key = ordersAddressKey(next);
+  if (key === addressKey) return;
+  addressKey = key;
+  void router.replace({ path: ORDERS_PATH, query: next });
+}
+
+/** A person chose another visualization: it wins over a pending return. */
+function showChoice() {
+  restoring = null;
+  syncAddress();
+  void load();
+}
+
+/**
+ * A link to the list followed from the list itself (the menu, a Painel
+ * destination, Back between two lists) opens it as a new visit.
+ */
+async function openFromAddress() {
+  const next = readOrdersAddress(route.query, isAdmin.value);
+  const sellerChanged = next.seller !== portfolioSeller.value;
+  addressKey = ordersAddressKey(route.query);
+  entryPosition = historyPosition();
+  restoring = null;
+  readingAddress = true;
+  filter.value = next.filter;
+  scope.value = next.scope;
+  productionFilter.value = next.production;
+  portfolioSeller.value = next.seller;
+  query.value = '';
+  searchNotice.value = '';
+  cutMode.value = false;
+  cutSelection.value = new Set();
+  await nextTick();
+  readingAddress = false;
+  deliveredExpanded.value = false;
+  heading.value?.focus();
+  void load();
+  if (sellerChanged) void loadPortfolio();
+}
+
+/** @param {string} orderId */
+function orderRow(orderId) {
+  return document.querySelector(`[data-order-row="${CSS.escape(orderId)}"]`);
+}
+
+/** The rows a person can reach, in reading order. @returns {Element[]} */
+function reachableRows() {
+  return [...document.querySelectorAll('[data-order-row]')].filter(
+    (row) => row.getClientRects().length,
+  );
+}
+
+/** @param {Element|null|undefined} row @param {string} [selector] */
+function focusRow(row, selector = '.order-number-link') {
+  const target = /** @type {HTMLElement|null|undefined} */ (
+    row?.querySelector(selector) ?? row?.querySelector('.order-number-link')
+  );
+  if (!target) return false;
+  target.focus({ preventScroll: true });
+  if (!rowInView(target)) target.scrollIntoView({ block: 'center' });
+  return true;
+}
+
+/** Only who is still at the page title, or nowhere, is taken to the row. */
+async function restorePlace(target) {
+  await nextTick();
+  const active = document.activeElement;
+  if (active !== document.body && active !== heading.value) return;
+  const row = orderRow(target.orderId);
+  const shownRow = row?.getClientRects().length ? row : null;
+  if (shownRow && target.place) holdRow(shownRow, target.place);
+  else globalThis.scrollTo({ behavior: 'instant', top: target.scrollY });
+  focusRow(shownRow);
+}
+
 function selectProductionFilter(value) {
   filter.value = '';
+  scope.value = {};
   productionFilter.value = value;
-  void load();
+  showChoice();
 }
 
 async function toggleCutMode(event) {
@@ -848,6 +956,7 @@ async function toggleCutMode(event) {
   cutTrigger = event.currentTarget;
   cutMode.value = true;
   cutSelection.value = new Set();
+  restoring = null;
   void load();
   await nextTick();
   cutTitle.value?.focus();
@@ -887,44 +996,67 @@ function stageFor(order) {
   return order.productionStage ? PRODUCTION_STEPS[order.productionStage] : null;
 }
 
-async function changeStage(order, stage) {
+/** The orders around one, the next ones first: where the reading goes on. */
+function neighbours(orderId) {
+  const ids = reachableRows().map((row) => row.getAttribute('data-order-row'));
+  const index = ids.indexOf(orderId);
+  if (index < 0) return [];
+  return [...ids.slice(index + 1), ...ids.slice(0, index).reverse()];
+}
+
+/** The actions of the first of these orders still on the list. */
+function focusFirstOf(orderIds) {
+  for (const id of orderIds) {
+    const row = orderRow(id);
+    if (
+      row?.getClientRects().length &&
+      focusRow(row, '.order-row-menu-trigger')
+    )
+      return;
+  }
+  /** @type {HTMLElement|null} */ (
+    document.querySelector('[aria-controls="portfolio-group-delivered"]') ??
+      heading.value
+  )?.focus();
+}
+
+function sendStage(order, path, key, body = {}) {
+  return request(`/api/v1/orders/${encodeURIComponent(order.id)}/${path}`, {
+    method: 'POST',
+    idempotencyKey: key,
+    body: { expectedVersion: order.version, ...body },
+  });
+}
+
+function showUpdated(order, updated) {
+  items.value = items.value.map((current) =>
+    current.id === order.id ? { ...current, ...updated } : current,
+  );
+  void loadPortfolio();
+}
+
+/** PED-03: only the delivery asks first; the other stages go straight. */
+async function changeStage(order, stage, trigger = null) {
   if (!stage || productionBusy.value || order.productionEditable !== true)
     return;
-  productionBusy.value = order.id;
   productionError.value = '';
-  productionNotice.value = '';
+  if (stage === 'delivered') {
+    void deliveryConfirm.value?.open(order, trigger);
+    return;
+  }
+  productionBusy.value = order.id;
+  const around = neighbours(order.id);
   try {
-    const path =
-      stage === 'delivered' ? 'delivery-confirmation' : 'production-stage';
-    const { data } = await request(
-      `/api/v1/orders/${encodeURIComponent(order.id)}/${path}`,
-      {
-        method: 'POST',
-        idempotencyKey: commandKey(),
-        body: {
-          expectedVersion: order.version,
-          ...(stage === 'delivered' ? {} : { stage }),
-        },
-      },
-    );
-    items.value = items.value.map((current) =>
-      current.id === order.id ? { ...current, ...data.order } : current,
-    );
-    productionNotice.value = `Etapa do pedido ${order.number} atualizada.`;
-    void loadPortfolio();
+    const { data } = await sendStage(order, 'production-stage', commandKey(), {
+      stage,
+    });
+    showUpdated(order, data.order);
+    notify(`Etapa do pedido ${order.number} atualizada.`);
     await load(true);
     productionBusy.value = '';
     await nextTick();
-    if (document.activeElement === document.body) {
-      const row = document.querySelector(
-        `[data-production-order="${CSS.escape(order.id)}"]`,
-      );
-      (
-        row?.querySelector('.order-row-menu-trigger') ??
-        row?.querySelector('.order-number-link') ??
-        heading.value
-      )?.focus();
-    }
+    if (document.activeElement === document.body)
+      focusFirstOf([order.id, ...around]);
   } catch (cause) {
     productionError.value =
       cause?.status === 409
@@ -936,15 +1068,81 @@ async function changeStage(order, stage) {
   }
 }
 
-/** @param {boolean} [silent] */
+let aroundDelivered = [];
+/** What the confirmation asks for; it reports the failure where it is. */
+async function deliver(order, key) {
+  productionBusy.value = order.id;
+  try {
+    const { data } = await sendStage(order, 'delivery-confirmation', key);
+    aroundDelivered = neighbours(order.id);
+    showUpdated(order, data.order);
+    return { ok: true };
+  } catch (cause) {
+    const status = Number(cause?.status);
+    if (![403, 404, 409].includes(status))
+      return {
+        ok: false,
+        message:
+          'Não foi possível confirmar a entrega. Tente novamente: ela não será registrada duas vezes.',
+      };
+    void load(true);
+    return {
+      blocked: true,
+      message:
+        status === 403
+          ? 'Você não pode confirmar a entrega deste pedido.'
+          : 'O pedido mudou e a entrega não foi confirmada. Feche, confira a etapa atual na lista e tente novamente.',
+      ok: false,
+    };
+  } finally {
+    productionBusy.value = '';
+  }
+}
+
+async function afterDeliveryConfirm({ delivered, failed, order, trigger }) {
+  await nextTick();
+  if (!delivered) {
+    if (trigger?.isConnected && trigger.getClientRects().length)
+      trigger.focus();
+    else focusFirstOf([order.id]);
+    // An answer that never came may have recorded the delivery.
+    if (failed) void load(true);
+    return;
+  }
+  const around = aroundDelivered;
+  focusFirstOf(around);
+  notify(
+    shownQueue.value || deliveryFilter.value
+      ? `Pedido ${order.number} marcado como entregue. Ele saiu desta lista.`
+      : `Pedido ${order.number} marcado como entregue. Ele está em Entregues, no fim da lista.`,
+  );
+  await load(true);
+  await nextTick();
+  if (document.activeElement === document.body) focusFirstOf(around);
+}
+
+/**
+ * PED-10: a new choice keeps the previous rows, out of reach and said to be
+ * updating, until its answer arrives. A failure takes them away, so they are
+ * never read as the answer to the new choice.
+ *
+ * @param {boolean} [silent] the same choice, read again.
+ */
 async function load(silent = false) {
+  // A live event may come while a new choice is still on its way.
+  const replacing = !silent || loading.value;
   controller?.abort();
   const currentController = new AbortController();
   controller = currentController;
-  if (!silent) {
+  if (replacing) {
     loading.value = true;
     error.value = '';
   } else refreshing.value = true;
+  const view = chosenView();
+  const desiredLength = Math.max(
+    replacing ? 0 : items.value.length,
+    restoring?.count ?? 0,
+  );
   try {
     const listing = listRequest(null);
     const response = await request(listing.url, {
@@ -953,7 +1151,6 @@ async function load(silent = false) {
     });
     const retrieved = response.data.items;
     let lastPage = response.data;
-    const desiredLength = silent ? items.value.length : 0;
     while (retrieved.length < desiredLength && lastPage.nextCursor) {
       const subsequent = listRequest(lastPage.nextCursor);
       const result = await request(subsequent.url, {
@@ -967,12 +1164,19 @@ async function load(silent = false) {
     items.value = retrieved;
     counts.value = lastPage.counts;
     nextCursor.value = lastPage.nextCursor;
+    shown.value = view;
+    pagedMore.value = retrieved.length > PAGE_SIZE;
     hasLoaded.value = true;
     now.value = new Date();
     error.value = '';
     errorMode.value = '';
   } catch (cause) {
     if (cause?.name !== 'AbortError') {
+      if (replacing) {
+        items.value = [];
+        nextCursor.value = null;
+        hasLoaded.value = false;
+      }
       error.value = hasLoaded.value
         ? 'Não foi possível atualizar os pedidos. Os dados exibidos podem estar desatualizados.'
         : 'Não foi possível carregar os pedidos.';
@@ -982,13 +1186,46 @@ async function load(silent = false) {
     if (controller === currentController) {
       loading.value = false;
       refreshing.value = false;
+      if (restoring && hasLoaded.value) {
+        const target = restoring;
+        restoring = null;
+        void restorePlace(target);
+      }
     }
   }
 }
 
+/**
+ * PED-05: a new page falls into the groups by deadline, so part of it comes in
+ * above the reader. The last row in sight stays where it was, and the focus
+ * goes to the order that now follows it, or stays on that row.
+ *
+ * @param {Element|undefined} anchor
+ * @param {{inner: number, top: number}|undefined} place
+ * @param {Set<string>} known the orders that were already on the list.
+ */
+async function keepReading(anchor, place, known) {
+  await nextTick();
+  if (anchor?.isConnected && place) holdRow(anchor, place);
+  const active = document.activeElement;
+  if (active !== document.body && active !== moreButton.value) return;
+  const rows = reachableRows();
+  const next = anchor
+    ? rows[rows.indexOf(anchor) + 1]
+    : rows.find((row) => !known.has(row.getAttribute('data-order-row')));
+  const isNew = next && !known.has(next.getAttribute('data-order-row'));
+  focusRow(isNew ? next : anchor);
+}
+
 /** PLI-07: "Ver mais" appends the next page instead of replacing the list. */
 async function loadMore() {
-  if (!nextCursor.value || loadingMore.value || refreshing.value) return;
+  if (
+    !nextCursor.value ||
+    loadingMore.value ||
+    refreshing.value ||
+    loading.value
+  )
+    return;
   const current = controller;
   loadingMore.value = true;
   try {
@@ -998,12 +1235,17 @@ async function loadMore() {
       signal: current?.signal,
     });
     if (current !== controller || current?.signal.aborted) return;
+    const known = new Set(items.value.map(({ id }) => id));
+    const anchor = reachableRows().filter(rowInView).at(-1);
+    const place = anchor && rowPlace(anchor);
     items.value = [...items.value, ...response.data.items];
     counts.value = response.data.counts;
     nextCursor.value = response.data.nextCursor;
+    pagedMore.value = true;
     now.value = new Date();
     error.value = '';
     errorMode.value = '';
+    void keepReading(anchor, place, known);
   } catch {
     if (current !== controller || current?.signal.aborted) return;
     error.value = 'Não foi possível carregar mais pedidos.';
@@ -1011,11 +1253,6 @@ async function loadMore() {
   } finally {
     loadingMore.value = false;
   }
-}
-
-function retryLoadedError() {
-  if (errorMode.value === 'more') void loadMore();
-  else void load(true);
 }
 
 async function retryInitialLoad() {
@@ -1051,7 +1288,8 @@ function selectFilter(value) {
   productionFilter.value = '';
   searchNotice.value = '';
   filter.value = value;
-  void load();
+  scope.value = {};
+  showChoice();
 }
 
 /** PLI-09: the sheet opens on the filter in use. @param {Event} event */
@@ -1073,23 +1311,10 @@ async function clearSearch() {
 }
 
 /**
- * PLI-10: back to every order. A filter that came in the address leaves it
- * too; the focus lands on "Filtros", where another filter is chosen.
+ * PLI-10: back to every order. The filter leaves the address too and the
+ * search stays; the focus lands on "Filtros", where another one is chosen.
  */
 async function clearFilter() {
-  if (productionFilter.value) {
-    selectProductionFilter('');
-    return;
-  }
-  const rest = { ...route.query };
-  const fromRoute = FILTER_QUERY_KEYS.filter((key) => key in rest);
-  if (fromRoute.length) {
-    for (const key of fromRoute) delete rest[key];
-    clearedFromRoute = { query: query.value };
-    const failure = await router.replace({ path: route.path, query: rest });
-    if (failure) clearedFromRoute = null;
-    return;
-  }
   selectFilter('');
   await nextTick();
   /** @type {HTMLElement|null} */ (filtersButton.value)?.focus();
@@ -1106,11 +1331,14 @@ function scheduleLiveRefresh() {
 }
 
 watch(query, () => {
+  if (readingAddress) return;
+  restoring = null;
   deliveredExpanded.value = Boolean(query.value.trim());
   // A delivery view is a short list in promised order; a search reads every
   // order again.
   if (!isProductionQueue.value && deliveryFilter.value && query.value.trim()) {
     filter.value = '';
+    syncAddress();
     searchNotice.value =
       'A busca está em todos os pedidos. A visualização por entrega foi removida.';
   }
@@ -1123,11 +1351,21 @@ watch(query, () => {
 });
 
 watch(portfolioSeller, () => {
+  if (readingAddress) return;
   cutSelection.value = new Set();
   portfolio.value = null;
-  void load();
+  showChoice();
   void loadPortfolio();
 });
+
+// The list stays alive between its own addresses (router.js, `viewKey`): the
+// ones this page writes are already known; any other came from a link.
+watch(
+  () => [route.path, ordersAddressKey(route.query)],
+  ([path, key]) => {
+    if (path === ORDERS_PATH && key !== addressKey) void openFromAddress();
+  },
+);
 
 // PLI-08: order, conversation and contact changes may change the list's labels
 // or the last message used to prioritize contact.
@@ -1144,9 +1382,42 @@ watch(liveEvent, (event) => {
   }
 });
 
+// PED-02: what the list keeps while one of its orders is open.
+onBeforeRouteLeave((to) => {
+  const { orderId } = to.params;
+  if (typeof orderId !== 'string' || !orderId) return;
+  // Another tab may have signed in as someone else: this list is not theirs.
+  if (!visitor || sessionUser.value?.id !== visitor) return;
+  if (!to.path.startsWith(`${ORDERS_PATH}/`)) return;
+  const row = orderRow(orderId);
+  rememberOrdersVisit(router, {
+    orderId,
+    position: entryPosition,
+    state: {
+      choice: {
+        filter: filter.value,
+        production: productionFilter.value,
+        scope: scope.value,
+        seller: portfolioSeller.value,
+      },
+      deliveredExpanded: deliveredExpanded.value,
+      place: {
+        count: Math.min(items.value.length, RESTORE_LIMIT),
+        orderId,
+        place: row && rowInView(row) ? rowPlace(row) : null,
+        scrollY: globalThis.scrollY,
+      },
+      portfolio: portfolio.value,
+      query: query.value,
+    },
+    userId: visitor,
+  });
+});
+
 onMounted(() => {
-  if (carried) /** @type {HTMLElement|null} */ (filtersButton.value)?.focus();
-  else heading.value?.focus();
+  heading.value?.focus();
+  // The order page's link to the list has no filter; the list puts it back.
+  syncAddress();
   void load();
   void loadPortfolio();
   void loadPortfolioSellers();
@@ -1437,7 +1708,7 @@ onBeforeUnmount(() => {
             ref="orderSearch"
             v-model="query"
             type="search"
-            placeholder="Número, cliente ou telefone"
+            placeholder="Nº, cliente ou telefone"
           />
           <button
             v-if="query"
@@ -1513,7 +1784,7 @@ onBeforeUnmount(() => {
         />
       </p>
       <p class="filter-summary" role="status">
-        {{ loading ? '' : resultLabel }}
+        {{ updating ? 'Atualizando pedidos…' : loading ? '' : resultLabel }}
       </p>
     </div>
     <AppHint
@@ -1595,225 +1866,117 @@ onBeforeUnmount(() => {
     <p v-if="productionError" class="op-alert" role="alert">
       {{ productionError }}
     </p>
-    <p v-if="productionNotice" class="audit-note" role="status">
-      {{ productionNotice }}
-    </p>
 
     <p v-if="pdfError" role="alert" class="op-alert">{{ pdfError }}</p>
-    <div v-if="error && hasLoaded" role="alert" class="audit-note">
+    <div
+      v-if="error && hasLoaded && errorMode !== 'more'"
+      role="alert"
+      class="audit-note"
+    >
       <p>{{ error }}</p>
       <button
         type="button"
         :disabled="refreshing || loadingMore"
-        @click="retryLoadedError"
+        @click="load(true)"
       >
         Tentar novamente
       </button>
     </div>
-    <div v-if="loading" class="loading-state" role="status">
-      Carregando pedidos…
-    </div>
-    <section
-      v-else-if="error && !hasLoaded"
-      class="surface empty-list"
-      role="alert"
+    <!-- PED-10: while another answer is on its way these rows are the previous
+         ones: still there, so the page keeps its height, but out of reach. -->
+    <div
+      class="orders-results"
+      :aria-busy="updating || undefined"
+      :inert="updating"
     >
-      <h2>Pedidos indisponíveis</h2>
-      <p>{{ error }}</p>
-      <button type="button" @click="retryInitialLoad">Tentar novamente</button>
-    </section>
-    <section
-      v-else-if="isEmpty && isProductionQueue && !cutMode && !query.trim()"
-      class="surface empty-list"
-      aria-live="polite"
-    >
-      <h2>Nenhum pedido na fila de produção</h2>
-      <p>
-        Pedidos confirmados aparecem aqui, pela entrega mais próxima, até serem
-        marcados como entregues.
-      </p>
-      <button type="button" class="soft" @click="clearFilter">
-        Limpar filtro
-      </button>
-    </section>
-    <section
-      v-else-if="isEmpty && cutMode && !query.trim()"
-      class="surface empty-list"
-    >
-      <h2>Nenhum pedido disponível para corte</h2>
-      <p>Confira se há pedidos na arte ou na produção para este vendedor.</p>
-    </section>
-    <section v-else-if="isEmpty" class="surface empty-list" aria-live="polite">
-      <template v-if="query.trim()">
-        <h2>Nenhum pedido encontrado</h2>
-        <p>A busca não encontrou pedidos nesta visualização.</p>
-        <button type="button" class="soft" @click="clearSearch">
-          Limpar busca
+      <div v-if="loading && !hasLoaded" class="loading-state" role="status">
+        Carregando pedidos…
+      </div>
+      <section
+        v-else-if="error && !hasLoaded"
+        class="surface empty-list"
+        role="alert"
+      >
+        <h2>Pedidos indisponíveis</h2>
+        <p>{{ error }}</p>
+        <button type="button" @click="retryInitialLoad">
+          Tentar novamente
         </button>
-      </template>
-      <template v-else-if="filter">
-        <h2>
-          {{
-            commercialFilters.firstPrint
-              ? 'Nenhum pedido da loja aguarda primeira impressão'
-              : commercialFilters.from
-                ? 'Nenhum pedido confirmado neste intervalo'
-                : 'Nenhum pedido com esse filtro'
-          }}
-        </h2>
-        <p>Escolha outra visualização ou volte para todos os pedidos.</p>
+      </section>
+      <section
+        v-else-if="isEmpty && shownQueue && !shown.cut && !shown.query"
+        class="surface empty-list"
+        aria-live="polite"
+      >
+        <h2>Nenhum pedido na fila de produção</h2>
+        <p>
+          Pedidos confirmados aparecem aqui, pela entrega mais próxima, até
+          serem marcados como entregues.
+        </p>
         <button type="button" class="soft" @click="clearFilter">
           Limpar filtro
         </button>
-      </template>
-      <template v-else>
-        <h2>Nenhum pedido por aqui</h2>
-        <p>Crie um pedido quando o cliente confirmar que quer fechar.</p>
-      </template>
-    </section>
-    <template v-else>
-      <!-- Pesquisa UX 2026-10-15, achado 3: what still needs a person comes
-           first; inside each group, exceptions and the nearest delivery. -->
-      <section
-        v-if="showPending && pendingOrders.length"
-        class="surface section-gap"
-        aria-labelledby="orders-pending-title"
-      >
-        <div class="panel-head">
-          <h2 id="orders-pending-title">
-            Pendentes
-            <span class="badge" data-tone="warning">{{ counts.pendente }}</span>
-          </h2>
-        </div>
-        <div
-          class="table-wrap list-scroll order-list"
-          role="region"
-          tabindex="0"
-          aria-label="Pedidos pendentes"
-        >
-          <table class="data-table order-table">
-            <thead>
-              <tr>
-                <th scope="col" class="order-cell-number">Pedido</th>
-                <th scope="col">Cliente</th>
-                <th scope="col" class="order-cell-due">Entrega</th>
-                <th scope="col" class="order-cell-situation">Situação</th>
-                <th scope="col" class="num order-cell-quantity">Peças</th>
-                <th scope="col" class="num order-cell-value">Valor</th>
-                <th scope="col" class="order-cell-actions">Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="order in pendingOrders"
-                :key="order.id"
-                class="clickable-row"
-                :data-exception="isException(order) || undefined"
-                @click="openOrder(order, $event)"
-              >
-                <td class="order-cell-number">
-                  <RouterLink
-                    class="order-number-link"
-                    :to="`/pedidos/${order.id}`"
-                    :aria-label="`Abrir pedido ${order.number}`"
-                    >#{{ order.number }}</RouterLink
-                  >
-                  <span class="badge order-card-status" data-tone="warning">{{
-                    orderStatusLabel(order.status)
-                  }}</span>
-                </td>
-                <td class="order-cell-customer">
-                  <strong>{{ customerName(order) }}</strong>
-                  <small class="order-context">{{
-                    customerContext(order)
-                  }}</small>
-                </td>
-                <td class="order-cell-due" data-label="Entrega">
-                  <OrderListDeadline :deadline="due(order)" />
-                </td>
-                <td class="order-cell-situation" data-label="Situação">
-                  <span
-                    v-if="priority(order)"
-                    class="badge"
-                    :data-tone="clientWaiting(order) ? 'warning' : 'info'"
-                    >{{ priority(order) }}</span
-                  >
-                  <small v-if="clientWaiting(order)" class="order-context">{{
-                    clientWaiting(order)
-                  }}</small>
-                  <small class="order-context">{{ situation(order) }}</small>
-                  <button
-                    v-if="order.cutMap"
-                    type="button"
-                    class="portfolio-cut-history"
-                    @click="cutMembership?.open(order, $event.currentTarget)"
-                  >
-                    Mapa de corte {{ order.cutMap.number
-                    }}<span class="sr-only"> · Pedido {{ order.number }}</span>
-                  </button>
-                </td>
-                <td class="num order-cell-quantity" data-label="Peças">
-                  {{ order.totalPieces }}
-                </td>
-                <td class="num order-cell-value" data-label="Valor">
-                  <span class="order-amount">{{
-                    amountLabel(order.finalAmountCents)
-                  }}</span>
-                </td>
-                <td class="order-cell-actions">
-                  <OrderListActions
-                    v-if="order.receiptAvailable === true"
-                    :order="order"
-                    :pdf-busy-id="pdfBusyId"
-                    @receipt="receiptPreview?.open(order, $event)"
-                  />
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
       </section>
-
       <section
-        v-if="showConfirmed && confirmedOrders.length"
-        class="surface section-gap portfolio-confirmed"
-        aria-labelledby="orders-confirmed-title"
+        v-else-if="isEmpty && shown.cut && !shown.query"
+        class="surface empty-list"
       >
-        <div class="panel-head">
-          <h2 id="orders-confirmed-title">
-            {{ confirmedTitle }}
-            <span class="badge" data-tone="success">{{ confirmedCount }}</span>
+        <h2>Nenhum pedido disponível para corte</h2>
+        <p>Confira se há pedidos na arte ou na produção para este vendedor.</p>
+      </section>
+      <section
+        v-else-if="isEmpty"
+        class="surface empty-list"
+        aria-live="polite"
+      >
+        <template v-if="shown.query">
+          <h2>Nenhum pedido encontrado</h2>
+          <p>A busca não encontrou pedidos nesta visualização.</p>
+          <button type="button" class="soft" @click="clearSearch">
+            Limpar busca
+          </button>
+        </template>
+        <template v-else-if="shown.filter">
+          <h2>
+            {{
+              shownScope.firstPrint
+                ? 'Nenhum pedido da loja aguarda primeira impressão'
+                : shownScope.from
+                  ? 'Nenhum pedido confirmado neste intervalo'
+                  : 'Nenhum pedido com esse filtro'
+            }}
           </h2>
-        </div>
-        <div
-          v-for="group in confirmedGroups"
-          :key="group.id"
-          class="portfolio-deadline-group"
-          :data-deadline-group="group.id"
+          <p>Escolha outra visualização ou volte para todos os pedidos.</p>
+          <button type="button" class="soft" @click="clearFilter">
+            Limpar filtro
+          </button>
+        </template>
+        <template v-else>
+          <h2>Nenhum pedido por aqui</h2>
+          <p>Crie um pedido quando o cliente confirmar que quer fechar.</p>
+        </template>
+      </section>
+      <template v-else>
+        <!-- Pesquisa UX 2026-10-15, achado 3: what still needs a person comes
+             first; inside each group, exceptions and the nearest delivery. -->
+        <section
+          v-if="showPending && pendingOrders.length"
+          class="surface section-gap"
+          aria-labelledby="orders-pending-title"
         >
-          <h3 v-if="group.id === 'delivered'">
-            <button
-              type="button"
-              class="quiet"
-              :aria-expanded="deliveredExpanded"
-              aria-controls="portfolio-group-delivered"
-              @click="deliveredExpanded = !deliveredExpanded"
-            >
-              <AppIcon name="chevron-down" /> {{ group.label }} ·
-              {{ group.orders.length }}
-            </button>
-          </h3>
-          <h3 v-else class="portfolio-deadline-heading">
-            {{ group.label }}
-            <span class="badge">{{ group.orders.length }}</span>
-          </h3>
+          <div class="panel-head">
+            <h2 id="orders-pending-title">
+              Pendentes
+              <span class="badge" data-tone="warning">{{
+                counts.pendente
+              }}</span>
+            </h2>
+          </div>
           <div
-            v-show="group.id !== 'delivered' || deliveredExpanded"
-            :id="`portfolio-group-${group.id}`"
             class="table-wrap list-scroll order-list"
             role="region"
             tabindex="0"
-            :aria-label="group.label"
+            aria-label="Pedidos pendentes"
           >
             <table class="data-table order-table">
               <thead>
@@ -1821,24 +1984,19 @@ onBeforeUnmount(() => {
                   <th scope="col" class="order-cell-number">Pedido</th>
                   <th scope="col">Cliente</th>
                   <th scope="col" class="order-cell-due">Entrega</th>
-                  <th scope="col" class="order-cell-situation">Etapa</th>
+                  <th scope="col" class="order-cell-situation">Situação</th>
                   <th scope="col" class="num order-cell-quantity">Peças</th>
                   <th scope="col" class="num order-cell-value">Valor</th>
-                  <th scope="col" class="order-cell-actions">
-                    {{ cutMode ? 'Seleção' : 'Ações' }}
-                  </th>
+                  <th scope="col" class="order-cell-actions">Ações</th>
                 </tr>
               </thead>
               <tbody>
                 <tr
-                  v-for="order in group.orders"
+                  v-for="order in pendingOrders"
                   :key="order.id"
                   class="clickable-row"
-                  :data-production-order="order.id"
+                  :data-order-row="order.id"
                   :data-exception="isException(order) || undefined"
-                  :data-selected="
-                    (cutMode && cutSelection.has(order.id)) || undefined
-                  "
                   @click="openOrder(order, $event)"
                 >
                   <td class="order-cell-number">
@@ -1848,36 +2006,7 @@ onBeforeUnmount(() => {
                       :aria-label="`Abrir pedido ${order.number}`"
                       >#{{ order.number }}</RouterLink
                     >
-                    <span
-                      v-if="isStoreOrder(order) || order.isTest"
-                      class="order-badges"
-                    >
-                      <!-- ADR 028: the shop's number next to the CRM's. -->
-                      <span
-                        v-if="isStoreOrder(order)"
-                        class="badge"
-                        data-tone="info"
-                        >{{
-                          order.storeNumber
-                            ? `Loja · ${order.storeNumber}`
-                            : 'Loja'
-                        }}</span
-                      >
-                      <span
-                        v-if="order.isTest"
-                        class="badge"
-                        data-tone="warning"
-                        >Teste</span
-                      >
-                      <!-- LOJ-33: a new site order until its first print. -->
-                      <span
-                        v-if="storeFichaPending(order)"
-                        class="badge"
-                        data-tone="warning"
-                        >Ficha ainda sem PDF</span
-                      >
-                    </span>
-                    <span class="badge order-card-status" data-tone="success">{{
+                    <span class="badge order-card-status" data-tone="warning">{{
                       orderStatusLabel(order.status)
                     }}</span>
                   </td>
@@ -1890,25 +2019,17 @@ onBeforeUnmount(() => {
                   <td class="order-cell-due" data-label="Entrega">
                     <OrderListDeadline :deadline="due(order)" />
                   </td>
-                  <td class="order-cell-situation" data-label="Etapa">
-                    <span v-if="order.deliveredOn" class="portfolio-stage"
-                      ><AppIcon name="truck" /> Entregue</span
-                    >
-                    <span v-else-if="stageFor(order)" class="portfolio-stage"
-                      ><AppIcon :name="stageFor(order).icon" />
-                      {{ stageFor(order).label }}</span
-                    >
+                  <td class="order-cell-situation" data-label="Situação">
                     <span
-                      v-else-if="order.productionEditable"
-                      class="portfolio-stage"
-                      >Etapa a confirmar</span
+                      v-if="priority(order)"
+                      class="badge"
+                      :data-tone="clientWaiting(order) ? 'warning' : 'info'"
+                      >{{ priority(order) }}</span
                     >
-                    <template v-else>{{ situation(order) }}</template>
-                    <small
-                      v-if="fichaPrintedLabel(order)"
-                      class="order-context"
-                      >{{ fichaPrintedLabel(order) }}</small
-                    >
+                    <small v-if="clientWaiting(order)" class="order-context">{{
+                      clientWaiting(order)
+                    }}</small>
+                    <small class="order-context">{{ situation(order) }}</small>
                     <button
                       v-if="order.cutMap"
                       type="button"
@@ -1930,51 +2051,240 @@ onBeforeUnmount(() => {
                     }}</span>
                   </td>
                   <td class="order-cell-actions">
-                    <label
-                      v-if="cutMode && order.cutMapAvailable"
-                      class="portfolio-cut-order"
-                    >
-                      <input
-                        type="checkbox"
-                        :checked="cutSelection.has(order.id)"
-                        :disabled="
-                          cutSelection.size >= 50 && !cutSelection.has(order.id)
-                        "
-                        @change="selectForCut(order, $event)"
-                      />
-                      Selecionar pedido
-                      <span class="sr-only">{{ order.number }}</span>
-                    </label>
-                    <span v-else-if="cutMode">{{
-                      order.cutMap ? 'Incluído no mapa' : 'Seleção indisponível'
-                    }}</span>
                     <OrderListActions
-                      v-else
+                      v-if="order.receiptAvailable === true"
                       :order="order"
-                      :stage="stageFor(order)"
-                      :stage-busy="Boolean(productionBusy)"
                       :pdf-busy-id="pdfBusyId"
-                      @pdf="generatePdf(order)"
                       @receipt="receiptPreview?.open(order, $event)"
-                      @stage="changeStage(order, $event)"
                     />
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
-        </div>
-      </section>
-    </template>
-    <button
-      v-if="nextCursor && !loading && hasLoaded"
-      class="load-more"
-      type="button"
-      :disabled="loadingMore || refreshing"
-      @click="loadMore"
-    >
-      {{ loadingMore ? 'Carregando…' : 'Ver mais' }}
-    </button>
+        </section>
+
+        <section
+          v-if="showConfirmed && confirmedOrders.length"
+          class="surface section-gap portfolio-confirmed"
+          aria-labelledby="orders-confirmed-title"
+        >
+          <div class="panel-head">
+            <h2 id="orders-confirmed-title">
+              {{ confirmedTitle }}
+              <span class="badge" data-tone="success">{{
+                confirmedCount
+              }}</span>
+            </h2>
+          </div>
+          <div
+            v-for="group in confirmedGroups"
+            :key="group.id"
+            class="portfolio-deadline-group"
+            :data-deadline-group="group.id"
+          >
+            <h3 v-if="group.id === 'delivered'">
+              <button
+                type="button"
+                class="quiet"
+                :aria-expanded="deliveredExpanded"
+                aria-controls="portfolio-group-delivered"
+                @click="deliveredExpanded = !deliveredExpanded"
+              >
+                <AppIcon name="chevron-down" /> {{ group.label }} ·
+                {{ groupCount(group.orders.length) }}
+              </button>
+            </h3>
+            <h3 v-else class="portfolio-deadline-heading">
+              {{ group.label }}
+              <span class="badge">{{ groupCount(group.orders.length) }}</span>
+            </h3>
+            <div
+              v-show="group.id !== 'delivered' || deliveredExpanded"
+              :id="`portfolio-group-${group.id}`"
+              class="table-wrap list-scroll order-list"
+              role="region"
+              tabindex="0"
+              :aria-label="group.label"
+            >
+              <table class="data-table order-table">
+                <thead>
+                  <tr>
+                    <th scope="col" class="order-cell-number">Pedido</th>
+                    <th scope="col">Cliente</th>
+                    <th scope="col" class="order-cell-due">Entrega</th>
+                    <th scope="col" class="order-cell-situation">Etapa</th>
+                    <th scope="col" class="num order-cell-quantity">Peças</th>
+                    <th scope="col" class="num order-cell-value">Valor</th>
+                    <th scope="col" class="order-cell-actions">
+                      {{ shown.cut ? 'Seleção' : 'Ações' }}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="order in group.orders"
+                    :key="order.id"
+                    class="clickable-row"
+                    :data-order-row="order.id"
+                    :data-exception="isException(order) || undefined"
+                    :data-selected="
+                      (shown.cut && cutSelection.has(order.id)) || undefined
+                    "
+                    @click="openOrder(order, $event)"
+                  >
+                    <td class="order-cell-number">
+                      <RouterLink
+                        class="order-number-link"
+                        :to="`/pedidos/${order.id}`"
+                        :aria-label="`Abrir pedido ${order.number}`"
+                        >#{{ order.number }}</RouterLink
+                      >
+                      <span
+                        v-if="isStoreOrder(order) || order.isTest"
+                        class="order-badges"
+                      >
+                        <!-- ADR 028: the shop's number next to the CRM's. -->
+                        <span
+                          v-if="isStoreOrder(order)"
+                          class="badge"
+                          data-tone="info"
+                          >{{
+                            order.storeNumber
+                              ? `Loja · ${order.storeNumber}`
+                              : 'Loja'
+                          }}</span
+                        >
+                        <span
+                          v-if="order.isTest"
+                          class="badge"
+                          data-tone="warning"
+                          >Teste</span
+                        >
+                        <!-- LOJ-33: a new site order until its first print. -->
+                        <span
+                          v-if="storeFichaPending(order)"
+                          class="badge"
+                          data-tone="warning"
+                          >Ficha ainda sem PDF</span
+                        >
+                      </span>
+                      <span
+                        class="badge order-card-status"
+                        data-tone="success"
+                        >{{ orderStatusLabel(order.status) }}</span
+                      >
+                    </td>
+                    <td class="order-cell-customer">
+                      <strong>{{ customerName(order) }}</strong>
+                      <small class="order-context">{{
+                        customerContext(order)
+                      }}</small>
+                    </td>
+                    <td class="order-cell-due" data-label="Entrega">
+                      <OrderListDeadline :deadline="due(order)" />
+                    </td>
+                    <td class="order-cell-situation" data-label="Etapa">
+                      <span v-if="order.deliveredOn" class="portfolio-stage"
+                        ><AppIcon name="truck" /> Entregue</span
+                      >
+                      <span v-else-if="stageFor(order)" class="portfolio-stage"
+                        ><AppIcon :name="stageFor(order).icon" />
+                        {{ stageFor(order).label }}</span
+                      >
+                      <span
+                        v-else-if="order.productionEditable"
+                        class="portfolio-stage"
+                        >Etapa a confirmar</span
+                      >
+                      <template v-else>{{ situation(order) }}</template>
+                      <small
+                        v-if="fichaPrintedLabel(order)"
+                        class="order-context"
+                        >{{ fichaPrintedLabel(order) }}</small
+                      >
+                      <button
+                        v-if="order.cutMap"
+                        type="button"
+                        class="portfolio-cut-history"
+                        @click="
+                          cutMembership?.open(order, $event.currentTarget)
+                        "
+                      >
+                        Mapa de corte {{ order.cutMap.number
+                        }}<span class="sr-only">
+                          · Pedido {{ order.number }}</span
+                        >
+                      </button>
+                    </td>
+                    <td class="num order-cell-quantity" data-label="Peças">
+                      {{ order.totalPieces }}
+                    </td>
+                    <td class="num order-cell-value" data-label="Valor">
+                      <span class="order-amount">{{
+                        amountLabel(order.finalAmountCents)
+                      }}</span>
+                    </td>
+                    <td class="order-cell-actions">
+                      <label
+                        v-if="shown.cut && order.cutMapAvailable"
+                        class="portfolio-cut-order"
+                      >
+                        <input
+                          type="checkbox"
+                          :checked="cutSelection.has(order.id)"
+                          :disabled="
+                            cutSelection.size >= 50 &&
+                            !cutSelection.has(order.id)
+                          "
+                          @change="selectForCut(order, $event)"
+                        />
+                        Selecionar pedido
+                        <span class="sr-only">{{ order.number }}</span>
+                      </label>
+                      <span v-else-if="shown.cut">{{
+                        order.cutMap
+                          ? 'Incluído no mapa'
+                          : 'Seleção indisponível'
+                      }}</span>
+                      <OrderListActions
+                        v-else
+                        :order="order"
+                        :stage="stageFor(order)"
+                        :stage-busy="Boolean(productionBusy)"
+                        :pdf-busy-id="pdfBusyId"
+                        @pdf="generatePdf(order)"
+                        @receipt="receiptPreview?.open(order, $event)"
+                        @stage="
+                          (stage, trigger) => changeStage(order, stage, trigger)
+                        "
+                      />
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </template>
+      <div v-if="hasLoaded && loadedLabel" class="orders-more">
+        <p class="orders-loaded" role="status">{{ loadedLabel }}</p>
+        <p v-if="error && errorMode === 'more'" role="alert" class="op-alert">
+          {{ error }}
+        </p>
+        <button
+          v-if="nextCursor"
+          ref="moreButton"
+          class="load-more"
+          type="button"
+          :aria-disabled="loadingMore || refreshing || undefined"
+          :aria-busy="loadingMore || undefined"
+          @click="loadMore"
+        >
+          {{ loadingMore ? 'Carregando…' : 'Ver mais' }}
+        </button>
+      </div>
+    </div>
     <OrderReceiptPreview
       ref="receiptPreview"
       :orders="items"
@@ -1984,6 +2294,11 @@ onBeforeUnmount(() => {
       ref="cutPreview"
       @orders-mapped="removeMappedOrders"
       @closed="restoreCutSelectionFocus"
+    />
+    <OrderDeliveryConfirm
+      ref="deliveryConfirm"
+      :deliver="deliver"
+      @closed="afterDeliveryConfirm"
     />
     <OrderCutMapMembership ref="cutMembership" />
   </div>

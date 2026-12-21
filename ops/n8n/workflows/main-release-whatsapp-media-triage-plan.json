@@ -1,0 +1,83 @@
+{
+  "release": "silmer-whatsapp-media-triage",
+  "task": "ORC-05: triagem de mídia isolada no WhatsApp",
+  "requirements": ["AGT-01", "AGT-03", "AGT-05", "ORC-03", "ORC-05", "ORC-08"],
+  "reference": "production-reference-25a76a5f.json",
+  "expectedChanges": [
+    {
+      "node": "Normalizar evento WhatsApp (MVP)",
+      "field": "parameters.jsCode",
+      "before": "dc09d9b3b866d277ce0b8b65dca6f82f8cd1293cf47fcae6271a7f8c5e5b9290",
+      "after": "b543abf6a8c8c54ff7fa0be5624be636253d708fc7739e8175d02a18c3b33186"
+    },
+    {
+      "node": "Montar contexto da IA (MVP)",
+      "field": "parameters.jsCode",
+      "before": "d2e3ba95fe12d14a883212c39a3a550b2590c17e77d7ed0f934bafd0ac261cb7",
+      "after": "22e47d9dbe2e3b18201b5ff220b7e8c60c14a8d9b3a71eecaa3e63db527119c9"
+    },
+    {
+      "node": "Normalizar decisão da IA (MVP)",
+      "field": "parameters.jsCode",
+      "before": "6b0c9bd5e33779d7a40beaec6e87d02e29c7941cbe1a3d8c3fb2507df027bd80",
+      "after": "b2a65fc7aa89a11f4dea689e244009d71de19cd4e3bf18b4ca65bdd4c09a2ea6"
+    }
+  ],
+  "codeEdits": [
+    {
+      "node": "Normalizar evento WhatsApp (MVP)",
+      "hunks": [
+        {
+          "from": "if (mediaKind) aiReadable = mediaSource !== '';\nreturn { json: {",
+          "to": "if (mediaKind) aiReadable = mediaSource !== '';\n// A captionless WhatsApp video needs conversation context before a human is requested.\nif (channel === 'whatsapp' && messageType === 'video' && !String(text).trim()) aiReadable = true;\nreturn { json: {"
+        }
+      ]
+    },
+    {
+      "node": "Montar contexto da IA (MVP)",
+      "hunks": [
+        {
+          "from": "const recentMessages = subjects.length > 1 ? [] : inbound.recent_messages ?? [];",
+          "to": "const recentMessages = subjects.length > 1 ? [] : inbound.recent_messages ?? [];\n// An isolated attachment is not a request. Keep conversations with any prior business context on their established path.\nconst triageQuestion = \"Você quer cotar abadás ou outro produto da Silmer? Para cotar abadás, envie a quantidade aproximada, a cidade e a data do evento.\";\nconst plainInbound = (value) => String(value ?? '').normalize('NFD').replace(/\\p{M}/gu, '').toLowerCase()\n  .replace(/[^\\p{L}\\p{N}\\s]+/gu, ' ').replace(/\\s+/g, ' ').trim();\nconst neutralInbound = (value) => /^(?:(?:oi+|ola+|bom dia|boa tarde|boa noite|tudo bem|ok+|k{2,}|kkk|meme|figurinha|imagem|video|foto|sem legenda)(?:\\s+|$))*$/u.test(plainInbound(value));\nconst captionlessVideo = source.channel === 'whatsapp' && source.message_type === 'video' && !String(source.text ?? '').trim();\nconst isolatedMedia = source.channel === 'whatsapp'\n  && (captionlessVideo || (source.message_type === 'image' && neutralInbound(source.text)));\nconst hasBusinessContext = subjects.length > 0 || linkedIds.length > 0\n  || ['product_type', 'product_model', 'quantity', 'purpose', 'needed_by', 'order_name'].some((field) => Boolean(briefing[field]))\n  || (Array.isArray(inbound.pending_commercial_questions) && inbound.pending_commercial_questions.length > 0)\n  || recentMessages.some((message) => message.sender_type === 'human'\n    || (message.sender_type === 'customer' && (message.type === 'document' || message.type === 'audio'\n      || !neutralInbound(message.text))));\nconst mediaNeedsTriage = isolatedMedia && Array.isArray(inbound.recent_messages) && !hasBusinessContext;\nif (mediaNeedsTriage && (recentMessages.some((message) => message.sender_type !== 'customer' && message.text === triageQuestion)\n  || (Number.isInteger(inbound.automation_message_count) && inbound.automation_message_count >= (Number(inbound.automation_message_cap) || 15)))) {\n  return null;\n}"
+        },
+        {
+          "from": "  current_text: currentText,\n  profile_name: profileName,",
+          "to": "  current_text: currentText,\n  media_triage_question: mediaNeedsTriage ? triageQuestion : null,\n  preserve_video_handoff: captionlessVideo && !mediaNeedsTriage,\n  profile_name: profileName,"
+        },
+        {
+          "from": "...(image ? { binary: image } : {})",
+          "to": "...(image && !mediaNeedsTriage ? { binary: image } : {})"
+        },
+        {
+          "from": "const guardReason = silmerGuardrail(guardResult.json.current_text);",
+          "to": "if (guardResult === null) return null;\nconst guardReason = silmerGuardrail(guardResult.json.current_text);"
+        },
+        {
+          "from": "return guardResult;\n\n// AGENTE-OBS-03 original end\n})();\nconst telemetryRead",
+          "to": "return guardResult;\n\n// AGENTE-OBS-03 original end\n})();\nif (telemetryOutput === null) return null;\nconst telemetryRead"
+        }
+      ]
+    },
+    {
+      "node": "Normalizar decisão da IA (MVP)",
+      "hunks": [
+        {
+          "from": "const guardContext = $('Montar contexto da IA (MVP)').item.json;",
+          "to": "const guardContext = $('Montar contexto da IA (MVP)').item.json;\nif (guardContext.media_triage_question && !guardContext.guardrail_blocked && !silmerGuardrail(guardContext.current_text)) {\n  return { json: {\n    ...guardContext,\n    reply_text: guardContext.media_triage_question,\n    briefing_patch: null,\n    handoff_ready: false,\n    handoff_required: false,\n    handoff_reason: null,\n    open_order: false,\n    trigger: 'whatsapp_media_triage',\n    requested_seller: null,\n    answer_status: null,\n    missing_briefing_fields: [],\n    ficha_filled: 0,\n    ficha_total: 0,\n    reasoning: 'Foi pedida a intenção de cotar antes de encaminhar o anexo.'\n  } };\n}"
+        },
+        {
+          "from": "const trigger = customerWithdrawal ? 'customer_withdrawal'",
+          "to": "const trigger = context.preserve_video_handoff === true ? 'unsupported'\n  : customerWithdrawal ? 'customer_withdrawal'"
+        },
+        {
+          "from": "briefing_patch: unsafeTarget || (!humanOrderConfirmation",
+          "to": "briefing_patch: context.preserve_video_handoff === true || unsafeTarget || (!humanOrderConfirmation"
+        },
+        {
+          "from": "open_order: unsafeTarget ? false : openOrder,",
+          "to": "open_order: context.preserve_video_handoff === true || unsafeTarget ? false : openOrder,"
+        }
+      ]
+    }
+  ]
+}

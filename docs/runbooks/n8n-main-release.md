@@ -7,7 +7,7 @@ reconciliação de falhas. [Contrato CRM ↔ n8n](../integrations/n8n/README.md)
 ## Candidato para triagem de mídia no WhatsApp
 
 O [plano de triagem](../../ops/n8n/workflows/main-release-whatsapp-media-triage-plan.json)
-parte do publicado `4ec7e63e` e altera três campos de código. A arquitetura,
+parte do publicado VND-L09 `25a76a5f` e altera três campos de código. A arquitetura,
 as conexões, as credenciais e os settings continuam os da versão de referência.
 Para tornar um vídeo sem legenda elegível à triagem, o plano inclui o
 normalizador de entrada entre os campos que podem mudar nesta release.

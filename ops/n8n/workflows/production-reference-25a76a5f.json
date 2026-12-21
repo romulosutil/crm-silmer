@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "task": "SILMER-WHATSAPP-MEDIA-TRIAGE",
+  "requirements": [
+    "AGT-01",
+    "AGT-03",
+    "AGT-05",
+    "AGT-10",
+    "ORC-03",
+    "ORC-05",
+    "ORC-08"
+  ],
+  "operationalSourceOfTruth": "k7tI6T4RhQPyJkn9-25a76a5f-d1fe-4354-a495-da0572eefaed.published.sanitized.json",
+  "workflowId": "k7tI6T4RhQPyJkn9",
+  "publishedVersionId": "25a76a5f-d1fe-4354-a495-da0572eefaed",
+  "capturedAt": "2026-12-21T21:43:47Z",
+  "nodeCount": 150,
+  "deployable": false,
+  "fingerprintAlgorithm": "SHA-256 of JSON.stringify with keys sorted recursively using localeCompare(en); array order retained",
+  "sanitizedFingerprints": {
+    "nodes": "85ab18c391498a63393aa5cb3b061ad55eda60a61578d55e033566ce50b37929",
+    "connections": "f6076b9b7b7a2519aae936a24242fd22fe733a5e98faaf7bcad08d753a6dd539",
+    "settings": "08621e7fb88c40701d39a784a3666f43ec2f9f49bc9dffb27fe45f2de6316066",
+    "groups": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "sanitization": {
+    "removedKeys": ["credentials", "webhookId", "pinData", "staticData"],
+    "credentialNodesRemoved": 42,
+    "webhookIdsRemoved": 8,
+    "siteAllowedOriginsReplaced": 1,
+    "wapLineIdsReplaced": 7
+  },
+  "candidate": {
+    "path": "k7tI6T4RhQPyJkn9-mvp-simple.sanitized.json"
+  }
+}

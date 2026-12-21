@@ -2,7 +2,7 @@
   "release": "silmer-whatsapp-media-triage",
   "task": "ORC-05: triagem de mídia isolada no WhatsApp",
   "requirements": ["AGT-01", "AGT-03", "AGT-05", "ORC-03", "ORC-05", "ORC-08"],
-  "reference": "production-reference-4ec7e63e.json",
+  "reference": "production-reference-25a76a5f.json",
   "expectedChanges": [
     {
       "node": "Normalizar evento WhatsApp (MVP)",
@@ -13,14 +13,14 @@
     {
       "node": "Montar contexto da IA (MVP)",
       "field": "parameters.jsCode",
-      "before": "128ff1cbe455d3aeaa0b082b4531843558ece7c269dd5ffd482788b7397e23bd",
-      "after": "5cf9801aeff3da6c7a111b97f3180559acf47ad5c66423990535afb972cd9da4"
+      "before": "d2e3ba95fe12d14a883212c39a3a550b2590c17e77d7ed0f934bafd0ac261cb7",
+      "after": "22e47d9dbe2e3b18201b5ff220b7e8c60c14a8d9b3a71eecaa3e63db527119c9"
     },
     {
       "node": "Normalizar decisão da IA (MVP)",
       "field": "parameters.jsCode",
-      "before": "3fb6b47274971b9bf4eea1ca0ea46fd581ab416d4a4ee493cd5dfa4e16e8593f",
-      "after": "3b26f41e2ffee798e97dbe04ba85fb662c1642c4618632268223b25b34227017"
+      "before": "6b0c9bd5e33779d7a40beaec6e87d02e29c7941cbe1a3d8c3fb2507df027bd80",
+      "after": "b2a65fc7aa89a11f4dea689e244009d71de19cd4e3bf18b4ca65bdd4c09a2ea6"
     }
   ],
   "codeEdits": [

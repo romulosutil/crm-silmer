@@ -800,6 +800,37 @@ test('OPSUI-03: leaving the page cancels the pending health read', async ({
   ).toHaveCount(0);
 });
 
+test('OPSUI-03: an in-flight health read does not block incident triage', async ({
+  page,
+}) => {
+  const health = Promise.withResolvers();
+  const mock = await setup(page, { operationalDelay: health.promise });
+  try {
+    await page.goto('/saude-erros');
+    const summary = page.getByRole('region', { name: 'Resumo operacional' });
+    await expect(summary).toHaveAttribute('aria-busy', 'true');
+
+    const action = page.getByRole('button', {
+      name: 'Em análise',
+      exact: true,
+    });
+    await expect(action).toBeEnabled({ timeout: 2000 });
+    await action.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.health-error-status')).toHaveText('Em análise');
+    await expect(
+      page.getByRole('heading', { name: 'Ocorrências', exact: true }),
+    ).toBeFocused();
+    await expect(summary).toHaveAttribute('aria-busy', 'true');
+    expect(mock.operationalReads).toHaveLength(1);
+  } finally {
+    health.resolve(undefined);
+  }
+  await expect(
+    page.getByRole('region', { name: 'Resumo operacional' }),
+  ).toContainText('Operação saudável');
+});
+
 test('OPSUI-04: compact prototype fits mobile and desktop and preserves keyboard disclosure and axe', async ({
   page,
 }) => {

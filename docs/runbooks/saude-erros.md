@@ -20,6 +20,11 @@ Se houver coleta pendente, atualize novamente até concluir os lotes. O
 horário da última consulta aparece no fuso de São Paulo. Ausência de
 ocorrências não confirma saúde dos provedores ou da infraestrutura.
 
+O resumo operacional e a lista de ocorrências concluem suas consultas de forma
+independente. Assim que a lista estiver disponível, a triagem pode continuar
+mesmo se o resumo ainda estiver consultando ou indisponível. Na atualização
+manual, cada consulta anuncia seu resultado ao leitor de tela ao terminar.
+
 ### Ativas, histórico e transporte descontinuado
 
 O recorte inicial **Ativas** usa os estados atuais das fontes, excluindo

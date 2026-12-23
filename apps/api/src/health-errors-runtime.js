@@ -212,7 +212,8 @@ async function recordIncident(client, input) {
         status = CASE WHEN status = 'resolved' AND $2 >= updated_at THEN 'new' ELSE status END,
         updated_at = CASE WHEN status = 'resolved' AND $2 < updated_at THEN updated_at ELSE now() END,
         version = nextval('crm.operational_incident_version'),
-        request_id = $3, correlation_id = $4
+        request_id = CASE WHEN $2 >= last_seen_at THEN $3 ELSE request_id END,
+        correlation_id = CASE WHEN $2 >= last_seen_at THEN $4 ELSE correlation_id END
        WHERE id = $1 RETURNING *`,
       [
         id,

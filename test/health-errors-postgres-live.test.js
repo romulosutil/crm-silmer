@@ -331,6 +331,23 @@ test(
         ).rows[0],
         { request_id: nginxCanonical, correlation_id: nginxCanonical },
       );
+      const latestAt = observedAt;
+      const olderAt = new Date(latestAt.getTime() - 60_000);
+      observedAt = olderAt;
+      await runtime.recordApiFailure({
+        statusCode: 502,
+        requestId: randomUUID(),
+        correlationId: randomUUID(),
+      });
+      observedAt = latestAt;
+      assert.deepEqual(
+        (
+          await pool.query(
+            "SELECT request_id, correlation_id FROM crm.operational_incidents WHERE code='API_5XX'",
+          )
+        ).rows[0],
+        { request_id: nginxCanonical, correlation_id: nginxCanonical },
+      );
       const read = (view = 'active') =>
         api.inject({
           url: `/api/v1/admin/health-errors?view=${view}`,
@@ -341,7 +358,9 @@ test(
       const initial = response
         .json()
         .items.find((/** @type {any} */ item) => item.code === 'API_5XX');
-      assert.equal(initial.occurrences, 2);
+      assert.equal(initial.occurrences, 3);
+      assert.equal(initial.firstSeenAt, olderAt.toISOString());
+      assert.equal(initial.lastSeenAt, latestAt.toISOString());
       assert.equal(initial.status, 'new');
       assert.equal(initial.requestId, nginxCanonical);
       assert.equal(initial.correlationId, nginxCanonical);
@@ -436,7 +455,9 @@ test(
         .json()
         .items.find((/** @type {any} */ value) => value.id === initial.id);
       assert.equal(item.status, 'new');
-      assert.equal(item.occurrences, 3);
+      assert.equal(item.occurrences, 4);
+      assert.equal(item.requestId, undefined);
+      assert.equal(item.correlationId, undefined);
       assert.equal(item.history.at(-1).status, 'new');
       assert.ok(Number(item.version) > Number(resolved.json().version));
 

@@ -1529,6 +1529,19 @@ OPS-ERR-04/06, PRV-01 e investigação dos API_5XX históricos.
 - [ ] PR/CI e conferência do código publicado. Não recupera detalhes
       descartados nem encerra incidentes históricos sem evidência.
 
+## OPS-ERR-DIAG-02 — referência da última falha da API (23/12/2026)
+
+Requisitos OPS-ERR-03/04. A referência de requisição e a correlação acompanham
+a última ocorrência registrada pela API em ordem de horário. Uma gravação fora
+de ordem altera a contagem e, quando aplicável, a primeira data. Em caso de
+horários iguais, vale a última gravação.
+
+- [x] Cobrir a chegada fora de ordem e a atualização para uma falha mais recente
+      no teste PostgreSQL existente da central.
+- [x] Revisar o catálogo e os guias de fluxos. A correção preserva as fronteiras,
+      a retenção e as fontes dos registros. Atualizar o
+      [runbook de investigação](../../../docs/runbooks/saude-erros.md#referências-nginx--ops-err-0405).
+
 ## OPS-ERR-T01 — Saúde e erros (02/11/2026)
 
 Requisitos OPS-ERR-01–08, PRV-01 e INT-2/3; decisão do proprietário na

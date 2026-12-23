@@ -553,6 +553,12 @@ Texto livre, telefone, endereço e formatos/tamanhos inadequados são recusados.
 Não há migração, novo payload de diagnóstico ou preenchimento retroativo.
 As causas dos 5xx históricos permanecem abertas até correlação comprovada.
 
+Para grupos da API, a referência deve acompanhar o horário da última ocorrência.
+Uma ocorrência mais antiga que chega depois entra na contagem e pode ajustar a
+primeira data, preservando a referência da última. Ao investigar registros
+coletados antes dessa correção, procure o ID também fora do minuto indicado
+como última ocorrência, dentro da janela do grupo.
+
 Testes de intake e projeção cobrem UUID e nginx com bits arbitrários, casos
 negativos sem PII e persistência/atualização em PostgreSQL no gate live do CI.
 

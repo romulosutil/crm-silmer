@@ -76,6 +76,37 @@ export function commercialReport(key) {
   };
 }
 
+/** ORI-MKT-05: synthetic conversations by origin. */
+export function marketingSources() {
+  return {
+    scope: 'team',
+    measuredSince: '2026-10-14',
+    totals: { conversations: 6, abada: 3, withoutText: 1, unmeasured: 1 },
+    sources: [
+      {
+        source: 'meta_ads',
+        conversations: 3,
+        abada: 3,
+        pieces: [{ piece: 'data_carnaval', conversations: 2, abada: 2 }],
+      },
+      { source: 'instagram', conversations: 0, abada: 0, pieces: [] },
+      { source: 'instagram_mencao', conversations: 0, abada: 0, pieces: [] },
+      { source: 'site', conversations: 1, abada: 0, pieces: [] },
+      { source: 'nao_identificada', conversations: 1, abada: 0, pieces: [] },
+    ],
+    daily: [
+      { day: '2026-10-14', source: 'site', conversations: 1, abada: 0 },
+      { day: '2026-10-15', source: 'meta_ads', conversations: 3, abada: 3 },
+      {
+        day: '2026-10-15',
+        source: 'nao_identificada',
+        conversations: 1,
+        abada: 0,
+      },
+    ],
+  };
+}
+
 /** @param {URL} url */
 function commercialRead(url) {
   const period = url.searchParams.get('period') ?? '30dias';
@@ -137,6 +168,8 @@ function commercialRead(url) {
       ],
     };
   }
+  if (url.pathname === '/api/v1/dashboard/metrics/sources')
+    return { ...marketingSources(), ...range };
   if (url.pathname === '/api/v1/dashboard/metrics/cohorts')
     return { ...range, seller: url.searchParams.get('seller'), rows: [] };
   if (url.pathname === '/api/v1/dashboard/metrics/service')

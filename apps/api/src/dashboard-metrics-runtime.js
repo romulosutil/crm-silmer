@@ -8,6 +8,7 @@ import { readSellerCohorts } from './dashboard-seller-cohorts.js';
 import { lockDashboardReader } from './dashboard-access.js';
 import { DashboardError, dashboardPeriod } from './dashboard-runtime.js';
 import { EFFECTIVE_HUMAN_SEND } from './lead-outcome-sql.js';
+import { MARKETING_SOURCES } from '@crm-silmer/shared';
 
 /** RFC 048 / ADR 061: the versioned business-hours policy every service
  * metric is measured with. The SQL function `crm.business_minutes_v1` is the
@@ -537,6 +538,100 @@ export async function readLossMetrics(database, input) {
   };
 }
 
+/** ORI-MKT-05: conversations that customers opened in a São Paulo calendar
+ * window, by day and marketing source. A cycle a seller opened is left out; a
+ * customer cycle without a source is reported as not measured, never as zero.
+ * @param {{query:(sql:string,values?:unknown[])=>Promise<{rows:any[]}>}} database
+ * @param {{from:string,to:string,actorId:string,manager:boolean,now:Date}} input
+ */
+export async function readMarketingSources(database, input) {
+  const from = calendarDay(input.from);
+  const to = calendarDay(input.to);
+  if (from > to) throw new DashboardError(400, 'INVALID_FILTER');
+  const manager = input.manager === true;
+  const result = await database.query(
+    `WITH bounds AS (
+       SELECT ($1::date::timestamp AT TIME ZONE 'America/Sao_Paulo') AS from_at,
+              (($2::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo') AS to_at,
+              $5::timestamptz AS now_at
+     ), ${METRIC_CONVERSATIONS}, arrivals AS (
+       SELECT to_char(c.opened_at AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS day,
+              c.marketing_source AS source, c.marketing_piece AS piece, c.mentions_abada
+       FROM visible_conversations c CROSS JOIN bounds
+       WHERE c.opened_at >= bounds.from_at AND c.opened_at < bounds.to_at
+         AND c.opened_at <= bounds.now_at
+         AND ($4::boolean OR c.assigned_user_id = $3)
+         AND (c.marketing_source IS NOT NULL OR EXISTS (
+           SELECT 1 FROM crm.messages first_message
+           WHERE first_message.conversation_id = c.id
+             AND first_message.direction = 'inbound'
+             AND first_message.occurred_at <= c.opened_at))
+     ), counted AS (
+       SELECT day, source, piece, count(*)::integer AS conversations,
+              count(*) FILTER (WHERE mentions_abada)::integer AS abada,
+              count(*) FILTER (WHERE source IS NOT NULL AND mentions_abada IS NULL)::integer
+                AS without_text
+       FROM arrivals GROUP BY day, source, piece
+     )
+     SELECT coalesce((SELECT jsonb_agg(to_jsonb(counted) ORDER BY day, source, piece)
+                      FROM counted), '[]'::jsonb) AS rows,
+            (SELECT to_char(min(opened_at) AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD')
+             FROM crm.conversations WHERE marketing_source IS NOT NULL) AS measured_since`,
+    [from, to, input.actorId, manager, input.now.toISOString()],
+  );
+  const counted = result.rows[0]?.rows ?? [];
+  const totals = { conversations: 0, abada: 0, withoutText: 0, unmeasured: 0 };
+  /** @type {Map<string, {day:string,source:string,conversations:number,abada:number}>} */
+  const daily = new Map();
+  const sources = MARKETING_SOURCES.map((source) => ({
+    source,
+    conversations: 0,
+    abada: 0,
+    pieces:
+      /** @type {{piece:string,conversations:number,abada:number}[]} */ ([]),
+  }));
+  for (const row of counted) {
+    const conversations = Number(row.conversations);
+    const abada = Number(row.abada);
+    totals.conversations += conversations;
+    const group = sources.find(({ source }) => source === row.source);
+    if (!group) {
+      totals.unmeasured += conversations;
+      continue;
+    }
+    totals.abada += abada;
+    totals.withoutText += Number(row.without_text);
+    group.conversations += conversations;
+    group.abada += abada;
+    if (row.piece) {
+      const piece = group.pieces.find((item) => item.piece === row.piece);
+      if (piece) {
+        piece.conversations += conversations;
+        piece.abada += abada;
+      } else group.pieces.push({ piece: row.piece, conversations, abada });
+    }
+    const key = `${row.day} ${row.source}`;
+    const day = daily.get(key) ?? {
+      day: row.day,
+      source: row.source,
+      conversations: 0,
+      abada: 0,
+    };
+    day.conversations += conversations;
+    day.abada += abada;
+    daily.set(key, day);
+  }
+  return {
+    from,
+    to,
+    scope: manager ? 'team' : 'self',
+    measuredSince: result.rows[0]?.measured_since ?? null,
+    totals,
+    sources,
+    daily: [...daily.values()],
+  };
+}
+
 /** Metric reads are bounded: a slow plan fails fast as 503 instead of
  * holding a connection (the statement is cancelled by PostgreSQL). */
 export const METRICS_STATEMENT_TIMEOUT = '5s';
@@ -642,6 +737,28 @@ export function createDashboardMetricsRuntime(database, options) {
           generatedAt: now.toISOString(),
           rows: report.rows,
           ...(report.totals ? { totals: report.totals } : {}),
+        };
+      });
+    },
+    /** @param {{actor:any,days?:number,period?:string}} input */
+    async sources(input) {
+      const now = clock();
+      const period = dashboardPeriod(now, input.period ?? input.days ?? 7);
+      return database.transaction(async (/** @type {any} */ client) => {
+        await boundStatements(client, statementTimeout);
+        const reader = await lockDashboardReader(client, input.actor);
+        const report = await readMarketingSources(client, {
+          from: period.from,
+          to: period.to,
+          actorId: reader.id,
+          manager: reader.scope === 'team',
+          now,
+        });
+        return {
+          ...report,
+          days: period.days,
+          ...(input.period ? { period: input.period } : {}),
+          generatedAt: now.toISOString(),
         };
       });
     },

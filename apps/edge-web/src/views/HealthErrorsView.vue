@@ -40,6 +40,7 @@ const traceLoading = ref(false);
 const operational = ref(null);
 const operationalFailed = ref(false);
 const operationalLoading = ref(true);
+const operationalAnnouncement = ref('');
 const operationalReadAt = ref(Date.now());
 const operation = computed(() =>
   operationalSummary(operational.value, {
@@ -108,12 +109,13 @@ function accessFailure(cause) {
   return true;
 }
 
-async function loadOperational() {
+async function loadOperational(announce = false) {
   operationalController?.abort();
   const own = new AbortController();
   operationalController = own;
   const signal = own.signal;
   operationalLoading.value = true;
+  operationalAnnouncement.value = '';
   try {
     let data;
     let serverTime;
@@ -137,19 +139,21 @@ async function loadOperational() {
     operationalFailed.value = true;
     operationalReadAt.value = Date.now();
   } finally {
-    if (!disposed && own === operationalController)
+    if (!disposed && own === operationalController) {
       operationalLoading.value = false;
+      if (announce && !denied.value && !signal.aborted)
+        operationalAnnouncement.value = `${operation.value.title}.`;
+    }
   }
 }
 
-/** @param {{announce?: boolean, refreshOperations?: boolean}} [options] */
-async function load({ announce = false, refreshOperations = false } = {}) {
+/** @param {{announce?: boolean}} [options] */
+async function load({ announce = false } = {}) {
   if (disposed || denied.value || busyId.value) return;
   listController?.abort();
   const own = new AbortController();
   listController = own;
   loading.value = true;
-  const operationalRead = refreshOperations ? loadOperational() : undefined;
   const requested = status.value;
   const requestedView = view.value;
   archiveReview.value = null;
@@ -173,7 +177,6 @@ async function load({ announce = false, refreshOperations = false } = {}) {
       ? 'Não foi possível atualizar. Os dados abaixo são da última consulta bem-sucedida.'
       : 'Não foi possível consultar as ocorrências agora. Tente novamente.';
   } finally {
-    await operationalRead;
     if (
       announce &&
       !disposed &&
@@ -181,11 +184,16 @@ async function load({ announce = false, refreshOperations = false } = {}) {
       !own.signal.aborted &&
       !error.value
     )
-      announcement.value = refreshOperations
-        ? `Ocorrências atualizadas. ${operation.value.title}.`
-        : 'Ocorrências atualizadas.';
+      announcement.value = 'Ocorrências atualizadas.';
     if (own === listController && !disposed) loading.value = false;
   }
+}
+
+function refresh() {
+  if (disposed || denied.value || loading.value || busyId.value) return;
+  announcement.value = '';
+  void loadOperational(true);
+  void load({ announce: true });
 }
 
 async function loadSendTraces() {
@@ -355,7 +363,8 @@ onMounted(() => {
       void load();
     },
   });
-  void load({ refreshOperations: true });
+  void loadOperational();
+  void load();
 });
 onBeforeUnmount(() => {
   dispose();
@@ -375,11 +384,7 @@ onBeforeUnmount(() => {
         type="button"
         class="secondary"
         :aria-disabled="loading || busyId ? 'true' : undefined"
-        @click="
-          !loading &&
-          !busyId &&
-          load({ announce: true, refreshOperations: true })
-        "
+        @click="refresh"
       >
         {{ loading ? 'Consultando…' : 'Atualizar' }}
       </button>
@@ -433,6 +438,7 @@ onBeforeUnmount(() => {
           {{ guidance }}
         </p>
       </div>
+      <p class="sr-only" role="status">{{ operationalAnnouncement }}</p>
     </section>
     <details
       v-if="!denied"

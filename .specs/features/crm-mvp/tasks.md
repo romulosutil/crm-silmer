@@ -1,5 +1,19 @@
 # CRM Silmer MVP — Plano de prontidão
 
+## OPS-HEALTH-UI03 — triagem durante consulta de saúde (23/12/2026)
+
+Requisitos OPSUI-01/03 e OPS-ERR-05. A lista e o resumo operacional concluem
+independentemente. A leitura do resumo só ocorre ao entrar ou usar Atualizar.
+A triagem por teclado e o foco em Ocorrências continuam disponíveis enquanto
+o resumo aguarda resposta.
+
+- [x] Reproduzir com Playwright o bloqueio da triagem após a lista responder.
+- [x] Separar o carregamento e os anúncios e cobrir carregamento simultâneo,
+      triagem por teclado e retorno de foco.
+- [x] Revisar catálogo, guia de fluxos e contratos. A correção fica na view
+      existente, sem mudança de módulos, fronteiras ou dependências. Atualizar o
+      [runbook de operação](../../../docs/runbooks/saude-erros.md#acesso-e-uso).
+
 ## PERF-PDF-01 — liberar capacidade após falha de limpeza (15/12/2026)
 
 Correção autorizada pelo proprietário após análise da arquitetura.

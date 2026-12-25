@@ -133,26 +133,32 @@ function shirtWithout(...without) {
 
 test('VND-L04: greeting asks only missing facts and preserves the current patch', () => {
   for (const briefing of [{ product_type: 'camisetas' }, {}]) {
-    const result = decide(context('Quero camisas brancas', { briefing }), {
-      briefing_patch: { product_type: 'camisetas', colors: 'branca' },
-      reply_text: 'Qual é o seu nome e o que você quer personalizar?',
-      asked_field: 'customer_name',
-    });
+    const result = decide(
+      context('Quero camisas brancas', {
+        briefing,
+        automation_message_count: 0,
+      }),
+      {
+        briefing_patch: { product_type: 'camisetas', colors: 'branca' },
+        reply_text: 'Qual é o seu nome e o que você quer personalizar?',
+        asked_field: 'customer_name',
+      },
+    );
     assert.equal(result.handoff_required, false);
     assert.match(
       result.reply_text,
-      /Sou a assistente virtual da Silmer\. Qual é o seu nome\?$/u,
+      /^Oi! Sou a Bia, assistente virtual da Silmer\. Qual modelo/u,
     );
     assert.doesNotMatch(result.reply_text, /o que você quer personalizar/u);
     assert.equal(result.briefing_patch.colors, 'branca');
   }
-  const unknown = decide(context('Oi'), {
+  const unknown = decide(context('Oi', { automation_message_count: 0 }), {
     asked_field: 'customer_name',
     reply_text: 'Qual é o seu nome e o que você quer personalizar?',
   });
   assert.match(
     unknown.reply_text,
-    /Qual é o seu nome e o que você quer personalizar/u,
+    /^Oi! Sou a Bia, assistente virtual da Silmer\. O que você quer personalizar/u,
   );
 });
 
@@ -161,11 +167,13 @@ test('VND-L04: a returning welcome remains for ordinary collection', () => {
     context('Quero camisetas', {
       briefing: { product_type: 'camisetas' },
       contact_context: { previous_cycles: 1, previous_orders_count: 1 },
+      automation_message_count: 0,
     }),
     { asked_field: 'customer_name' },
   );
   assert.match(result.reply_text, /Que bom falar com você de novo/u);
-  assert.match(result.reply_text, /Qual é o seu nome\?$/u);
+  assert.match(result.reply_text, /Qual modelo/u);
+  assert.doesNotMatch(result.reply_text, /seu nome/u);
   assert.equal(result.handoff_required, false);
 });
 
@@ -446,7 +454,7 @@ test('item 1 negative: a quote request is not a price question, and a model pric
     reply_text: 'Claro! Qual é o seu nome?',
     asked_field: 'customer_name',
   });
-  assert.equal(quote.reply_text, 'Claro! Qual é o seu nome?');
+  assert.match(quote.reply_text, /^O que você quer personalizar/u);
   assert.doesNotMatch(quote.briefing_patch?.briefing_status ?? '', /price_/u);
 
   const unsafe = decide(
@@ -1149,13 +1157,13 @@ test('item 10: a handoff in the last 30 minutes says a seller may answer at the 
   // Wednesday 28/10 17:45: tomorrow at 9h.
   assert.match(
     notice('2026-10-28T20:45:00.000Z'),
-    /está perto de acabar\. Se não der tempo hoje, um vendedor te responde a partir de amanhã às 9h\.$/u,
+    /Estamos perto do fim do expediente\. A equipe volta a atender amanhã às 9h\.$/u,
   );
   // Saturday 07/11 11:40: Monday. VND-L03: this was Saturday 31/10, but
   // Monday 02/11/2026 is Finados, a holiday (n8n-vendedor-l03.test.js).
   assert.match(
     notice('2026-11-07T14:40:00.000Z'),
-    /Se não der tempo hoje, um vendedor te responde a partir de segunda-feira às 9h\.$/u,
+    /Estamos perto do fim do expediente\. A equipe volta a atender segunda-feira às 9h\.$/u,
   );
   // The content handoff (a document) gets it too.
   const media = run(
@@ -1175,7 +1183,7 @@ test('item 10: a handoff in the last 30 minutes says a seller may answer at the 
   );
   assert.match(
     media.payload.handoff.notice.text,
-    /a partir de amanhã às 9h\.$/u,
+    /A equipe volta a atender amanhã às 9h\.$/u,
   );
 });
 

@@ -1185,6 +1185,17 @@ AGT-03, INB-01 e PCX-16f. Continuação da VND-L07 na interface do vendedor.
 - Aplicar a preferência e a largura do menu compartilhado na Caixa, com acesso por teclado e espaço próprio para a fila e o chat. Manter a navegação inferior no celular.
 - Verificar as duas rotas, a expansão manual e o resumo com e sem permissão, usando conversas fictícias nas regressões locais.
 
+## VND-L09 — Bia e pendências comerciais
+
+AGT-01–05, AGT-10 e ORC-03/05/07. Aplicar a [ADR 111](../../../docs/adr/111-bia-abertura-e-duvidas-comerciais.md)
+à coleta e à transferência. Validar no DEV a abertura contextual sem
+perguntar nome, a continuidade de conversas legadas e a transferência de
+preço e prazo separados. [Procedimento](../../../docs/runbooks/vendedor-prioridades.md#vnd-l09--bia-e-pendências-comerciais)
+
+- [x] Homologação de três turnos no DEV em 20/12/2026 com transporte
+      simulado e transferência aceita pelo CRM. A publicação segue o
+      gate do workflow principal.
+
 ## VND-L08 — Perguntas comerciais em aberto
 
 AGT-01, AGT-03 e AGT-05. O workflow guarda até 15 perguntas comerciais

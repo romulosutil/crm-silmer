@@ -21,13 +21,25 @@ const snapshot = JSON.parse(
 const nodes = new Map(
   snapshot.nodes.map((/** @type {any} */ item) => [item.name, item]),
 );
+const dev = JSON.parse(
+  await readFile(
+    new URL(
+      '../ops/n8n/workflows/0S5ZS1xeDCSoWovs-dev-test.sanitized.json',
+      import.meta.url,
+    ),
+    'utf8',
+  ),
+);
+const devNodes = new Map(
+  dev.nodes.map((/** @type {any} */ item) => [item.name, item]),
+);
 
 /** @param {string} name @param {any} item @param {Record<string, any>} [upstream] */
-function run(name, item, upstream = {}) {
+function run(name, item, upstream = {}, workflow = nodes) {
   return JSON.parse(
     JSON.stringify(
       vm.runInNewContext(
-        `(() => {\n${nodes.get(name).parameters.jsCode}\n})()`,
+        `(() => {\n${workflow.get(name).parameters.jsCode}\n})()`,
         {
           $json: item,
           $input: { item: { json: item } },
@@ -40,7 +52,7 @@ function run(name, item, upstream = {}) {
 }
 
 /** @param {string} text @param {any} [inbound] @param {any} [output] */
-function decide(text, inbound = {}, output = {}) {
+function decide(text, inbound = {}, output = {}, workflow = nodes) {
   const crm = {
     accepted: true,
     conversation_id: 'conversation-synthetic-l06',
@@ -57,20 +69,25 @@ function decide(text, inbound = {}, output = {}) {
     sellers: [],
     ...inbound,
   };
-  const ctx = run('Montar contexto da IA (MVP)', crm, {
-    'CRM - Registrar inbound (MVP)': crm,
-    'Preparar inbound CRM (MVP)': { received_at: '2026-11-11T13:00:01.000Z' },
-    'Normalizar evento WhatsApp (MVP)': {
-      channel: 'whatsapp',
-      event_id: 'synthetic-event-l06',
-      from: '5500000000042',
-      phone_number_id: 'synthetic-line',
-      text,
-      customer_name: '',
-      message_type: 'text',
-      occurred_at: '2026-11-11T13:00:00.000Z',
+  const ctx = run(
+    'Montar contexto da IA (MVP)',
+    crm,
+    {
+      'CRM - Registrar inbound (MVP)': crm,
+      'Preparar inbound CRM (MVP)': { received_at: '2026-11-11T13:00:01.000Z' },
+      'Normalizar evento WhatsApp (MVP)': {
+        channel: 'whatsapp',
+        event_id: 'synthetic-event-l06',
+        from: '5500000000042',
+        phone_number_id: 'synthetic-line',
+        text,
+        customer_name: '',
+        message_type: 'text',
+        occurred_at: '2026-11-11T13:00:00.000Z',
+      },
     },
-  });
+    workflow,
+  );
   return run(
     'Normalizar decisão da IA (MVP)',
     {
@@ -84,8 +101,85 @@ function decide(text, inbound = {}, output = {}) {
       },
     },
     { 'Montar contexto da IA (MVP)': ctx },
+    workflow,
   );
 }
+
+/** @param {typeof nodes} workflow */
+function biaConversation(workflow) {
+  const opening = decide(
+    'Quanto fica para uniformes e em quanto tempo fica pronto?',
+    {
+      automation_message_count: 0,
+      pending_commercial_questions_supported: true,
+    },
+    {
+      reply_text: 'Como posso te chamar?',
+      asked_field: null,
+      briefing_patch: { notes: 'Cliente pediu cotação de uniformes e prazo.' },
+    },
+    workflow,
+  );
+  assert.equal(opening.handoff_required, false);
+  assert.match(
+    opening.reply_text,
+    /^Oi! Sou a Bia, assistente virtual da Silmer\./u,
+  );
+  assert.match(opening.reply_text, /valor e o prazo.*Quantas peças/u);
+  assert.doesNotMatch(opening.reply_text, /nome|chamar|R\$/iu);
+  assert.equal(opening.asked_point, 'quantity');
+  assert.equal(opening.briefing_patch.product_type, 'uniformes');
+  assert.deepEqual(opening.briefing_patch.pending_commercial_questions, [
+    'Quanto fica para uniformes',
+    'em quanto tempo fica pronto?',
+  ]);
+
+  const { pending_commercial_questions: saved, ...briefing } =
+    opening.briefing_patch;
+  const skipped = decide(
+    'Vai ser para a nossa equipe, em azul.',
+    {
+      automation_message_count: 1,
+      pending_commercial_questions_supported: true,
+      pending_commercial_questions: saved,
+      briefing: { ...briefing, next_required_field: 'customer_name' },
+    },
+    {
+      answer_status: 'other',
+      reply_text: 'Como posso te chamar?',
+      briefing_patch: { colors: 'azul' },
+    },
+    workflow,
+  );
+  assert.equal(skipped.handoff_required, false);
+  assert.notEqual(skipped.asked_point, 'customer_name');
+  assert.doesNotMatch(skipped.reply_text, /chamar|seu nome|Sou a Bia/iu);
+  assert.equal(skipped.briefing_patch.colors, 'azul');
+
+  const after = decide(
+    'Quanto fica para uniformes?',
+    {
+      automation_message_count: 2,
+      pending_commercial_questions_supported: true,
+      pending_commercial_questions: saved,
+      briefing: { ...briefing, ...skipped.briefing_patch },
+    },
+    {},
+    workflow,
+  );
+  assert.equal(after.trigger, 'price');
+  assert.equal(after.handoff_reason, 'negotiation');
+  assert.equal(after.open_order, false);
+  assert.match(after.reply_text, /perguntas sobre valor e prazo/u);
+  assert.deepEqual(after.briefing_patch.pending_commercial_questions, saved);
+  assert.match(after.reasoning, /Pendências comerciais:/u);
+  for (const question of saved) assert.ok(after.reasoning.includes(question));
+}
+
+test('VND-L09 opens as Bia and transfers price and deadline without asking the customer name', () =>
+  biaConversation(nodes));
+test('VND-L09 DEV runs the same three-turn opening and handoff with simulated transport', () =>
+  biaConversation(devNodes));
 
 test('VND-L08 carries separate price and deadline questions into a complete handoff', () => {
   const question = decide('Qual o valor e o prazo para 18 peças?', {
@@ -313,7 +407,7 @@ for (const text of [
     assert.equal(result.handoff_required, false);
     assert.equal(result.open_order, false);
     assert.notEqual(result.trigger, 'partnership');
-    assert.equal(result.asked_point, 'customer_name');
+    assert.equal(result.asked_point, 'product_type');
   });
 }
 

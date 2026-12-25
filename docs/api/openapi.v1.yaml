@@ -4888,6 +4888,42 @@ paths:
             Mais de 60 leituras por minuto do mesmo cliente; corpo JSON do
             limitador
         '503': { $ref: '#/components/responses/Unavailable' }
+  /dashboard/metrics/sources:
+    get:
+      operationId: getDashboardMarketingSources
+      summary: Conversas novas por dia e origem, e quantas citam abadá (ORI-MKT-05)
+      description: >-
+        Mesmo acesso, validação e limite de `/dashboard/metrics/service`.
+        Administrador comercial lê as conversas visíveis da equipe; vendedor,
+        só as atribuídas a ele. Conta ciclos abertos por mensagem do cliente,
+        pelo dia de São Paulo. A origem vem da primeira mensagem;
+        `instagram_mencao` é indício, não certeza, e `site` inclui Google Ads.
+        `unmeasured` são conversas sem medição e `withoutText`, as que
+        começaram sem texto. Nenhum texto de mensagem é devolvido.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/HumanReadOrigin'
+        - in: query
+          name: period
+          description: Recorte civil de São Paulo, mutuamente exclusivo com days.
+          schema: { type: string, enum: [hoje, 7dias, 30dias, mes] }
+        - in: query
+          name: days
+          schema: { type: string, enum: ['7', '30'], default: '7' }
+      responses:
+        '200':
+          description: Contagem do período
+          headers:
+            Cache-Control:
+              { schema: { type: string, const: 'private, no-store' } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DashboardMarketingSources' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/InvalidCredentials' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { description: Limite de leituras excedido }
+        '503': { $ref: '#/components/responses/Unavailable' }
 components:
   securitySchemes:
     automationBasic:
@@ -6036,6 +6072,65 @@ components:
             lostCount: { type: integer, minimum: 0 }
             reopenedByCustomerCount: { type: integer, minimum: 0 }
             byReason: { $ref: '#/components/schemas/LeadLossReasonCounts' }
+    MarketingSource:
+      type: string
+      enum: [meta_ads, instagram, instagram_mencao, site, nao_identificada]
+    DashboardMarketingSources:
+      type: object
+      additionalProperties: false
+      required:
+        [from, to, days, scope, generatedAt, measuredSince, totals, sources, daily]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        days: { type: integer, minimum: 1, maximum: 31 }
+        period: { type: string, enum: [hoje, 7dias, 30dias, mes] }
+        scope: { type: string, enum: [team, self] }
+        generatedAt: { type: string, format: date-time }
+        measuredSince:
+          type: [string, 'null']
+          format: date
+          description: Dia da primeira conversa medida; nulo antes dela.
+        totals:
+          type: object
+          additionalProperties: false
+          required: [conversations, abada, withoutText, unmeasured]
+          properties:
+            conversations: { type: integer, minimum: 0 }
+            abada: { type: integer, minimum: 0 }
+            withoutText: { type: integer, minimum: 0 }
+            unmeasured: { type: integer, minimum: 0 }
+        sources:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [source, conversations, abada, pieces]
+            properties:
+              source: { $ref: '#/components/schemas/MarketingSource' }
+              conversations: { type: integer, minimum: 0 }
+              abada: { type: integer, minimum: 0 }
+              pieces:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [piece, conversations, abada]
+                  properties:
+                    piece: { type: string, pattern: '^[a-z0-9_]{1,40}$' }
+                    conversations: { type: integer, minimum: 0 }
+                    abada: { type: integer, minimum: 0 }
+        daily:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [day, source, conversations, abada]
+            properties:
+              day: { type: string, format: date }
+              source: { $ref: '#/components/schemas/MarketingSource' }
+              conversations: { type: integer, minimum: 0 }
+              abada: { type: integer, minimum: 0 }
     FinancePage:
       type: object
       additionalProperties: false

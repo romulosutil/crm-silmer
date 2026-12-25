@@ -16,6 +16,7 @@ import {
 } from 'vue-router';
 import AppIcon from './AppIcon.vue';
 import DashboardCommercialResult from './DashboardCommercialResult.vue';
+import DashboardMarketingSources from './DashboardMarketingSources.vue';
 import DashboardStoreNotice from './DashboardStoreNotice.vue';
 import DashboardTeamSummary from './DashboardTeamSummary.vue';
 import DashboardYesterday from './DashboardYesterday.vue';
@@ -315,6 +316,7 @@ onBeforeUnmount(() => {
       </button>
     </div>
     <DashboardTeamSummary :period="period" :revision="revision" />
+    <DashboardMarketingSources :period="period" :revision="revision" />
     <DashboardYesterday />
     <div class="dashboard-agent-footer">
       <RouterLink class="dashboard-agent-link" to="/dashboard/agente">

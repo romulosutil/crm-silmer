@@ -1110,6 +1110,13 @@ Histórico de criação e transferências comprova origem; canal atual não bast
 Aplicação auditada, retomada, liberação e rollback estão no
 [runbook](docs/runbooks/contact-creation-origin.md). Origem de Pedido não muda.
 
+Origem de marketing da conversa ([ORI-MKT-01–06](.specs/features/marketing-source/spec.md)):
+`receiveInbound` classifica a primeira mensagem antes de cifrar e grava só
+`marketing_source`, `marketing_piece` e `mentions_abada` (migration 0099).
+A escrita usa savepoint: falha deixa nulo e não impede o recebimento.
+`GET /api/v1/dashboard/metrics/sources` conta por dia e origem.
+[Runbook](docs/runbooks/marketing-source.md).
+
 Cadastro completo do cliente (ADR 047, CP-25..28): a migration
 `0044_contact_registration.expand.sql` adiciona `registration_envelope`
 (AES-256-GCM, AAD `crm.contacts.registration.v1`) e

@@ -75,6 +75,7 @@ export const SHARD_2_PARALLEL = [
   'test/dashboard-postgres-live.test.js',
   'test/dashboard-checkpoint-postgres-live.test.js',
   'test/dashboard-metrics-postgres-live.test.js',
+  'test/marketing-source-postgres-live.test.js',
   'test/lead-outcome-postgres-live.test.js',
   'test/inbox-buckets-postgres-live.test.js',
   'test/conversation-reminder-postgres-live.test.js',

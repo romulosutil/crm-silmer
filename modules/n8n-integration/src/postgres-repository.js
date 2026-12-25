@@ -22,7 +22,10 @@ import {
   assignSellerHandoff,
   nextSellerHandoffAt,
 } from './seller-handoff-rotation.js';
-import { commercialQuestions } from '@crm-silmer/shared';
+import {
+  classifyMarketingSource,
+  commercialQuestions,
+} from '@crm-silmer/shared';
 import {
   commandWhatsAppTarget,
   lockSellerWhatsAppLines,
@@ -82,6 +85,41 @@ async function appendConversationStreamEvent(client, runtime, event) {
       event.occurredAt,
     ],
   );
+}
+
+/**
+ * ORI-MKT-04: measures the first message before it is encrypted. It never
+ * stops the message: the savepoint undoes only this update, so any failure
+ * (including a database without migration 0099) leaves "not measured".
+ *
+ * @param {Queryable} client @param {string} conversationId @param {any} input
+ */
+async function measureMarketingSource(client, conversationId, input) {
+  try {
+    const content = input.message.content;
+    const { source, piece, mentionsAbada } = classifyMarketingSource(
+      content?.text ?? content?.caption,
+    );
+    await client.query('SAVEPOINT marketing_source');
+    try {
+      await client.query(
+        `UPDATE crm.conversations
+         SET marketing_source = $2, marketing_piece = $3, mentions_abada = $4
+         WHERE id = $1`,
+        [
+          conversationId,
+          input.channel === 'site_chat' ? 'site' : source,
+          input.channel === 'site_chat' ? null : piece,
+          mentionsAbada,
+        ],
+      );
+    } catch {
+      await client.query('ROLLBACK TO SAVEPOINT marketing_source');
+    }
+    await client.query('RELEASE SAVEPOINT marketing_source');
+  } catch {
+    // Not measured: receiving the message matters more than counting it.
+  }
 }
 
 const EVENTS_WITH_TURNS = new Set([
@@ -514,6 +552,9 @@ export class PostgresN8nIntegrationRepository {
             ],
           )
         ).rows[0];
+        // A cycle a seller opened did not arrive from a campaign.
+        if (!external)
+          await measureMarketingSource(client, conversation.id, input);
       } else {
         if (
           personal &&

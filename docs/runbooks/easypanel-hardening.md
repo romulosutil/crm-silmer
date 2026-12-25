@@ -22,6 +22,23 @@ publicada. O bloqueio abaixo atua antes do NAT, sem editar chains geradas pelo
 Docker, preservando conexões internas, SSH e as portas HTTP/HTTPS da borda.
 Ele não substitui VPN/allowlist administrativa nem o firewall do provedor.
 
+### Conferir os webhooks de implantação
+
+Antes de bloquear a porta direta ou alterar o domínio do painel, compare os
+webhooks de API, edge e worker no GitHub com os respectivos destinos de
+implantação no EasyPanel. Use o domínio HTTPS do painel com verificação do
+certificado. A URL de implantação contém um token e deve ser comparada sem
+aparecer em logs, evidências ou commits.
+
+Em 25/12, os webhooks da API e do edge ainda usavam a porta HTTP direta. O
+GitHub registrava HTTP 502 de conexão, enquanto o webhook HTTPS do worker
+recebia HTTP 200. A correção atualizou o destino e ativou a verificação TLS
+dos dois webhooks, preservando os serviços e a assinatura configurada.
+
+Confirme a entrega no primeiro push de uma revisão aprovada. No EasyPanel,
+confira a revisão efetiva dos três serviços e a prontidão conforme o
+[runbook de release](easypanel-release.md#verificação-por-release).
+
 ### Instalar o bloqueio da porta direta
 
 Confirmar a interface pública com `ip -o route show default`. O script usa

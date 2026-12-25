@@ -6,6 +6,7 @@ import {
   onBeforeUnmount,
   onMounted,
   ref,
+  toRaw,
   watch,
 } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -45,11 +46,16 @@ import {
   conversationLine,
   dateTimeBR,
   formatPhoneNumber,
-  messageText,
 } from '../lib/format.js';
 import { elapsedSince, orderStatusLabel } from '../lib/order-format.js';
 import { conversationHandoffTitle } from '../lib/inbox-priority.js';
 import { inboxReplySuggestion } from '../lib/inbox-reply-suggestion.js';
+import {
+  historyPosition,
+  recallInbox,
+  rememberInbox,
+} from '../lib/inbox-return.js';
+import { searchConversations } from '../lib/inbox-search.js';
 import {
   INBOX_BUCKETS,
   LOSS_REASONS,
@@ -106,6 +112,8 @@ const LIST_DAY = new Intl.DateTimeFormat('pt-BR', {
 const LIST_DATE = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' });
 /** "ao Pedido 01-CRM e ao Assunto sem pedido". */
 const LIST_FORMAT = new Intl.ListFormat('pt-BR', { type: 'conjunction' });
+const ARCHIVED_MESSAGE =
+  'Conversa arquivada. Uma nova mensagem do cliente a exibirá novamente.';
 /** Pixels from the bottom that still count as reading the latest message. */
 const STICKY_THREAD_GAP_PX = 64;
 
@@ -163,6 +171,9 @@ let manualOrderOpenController;
 /** Bumped when the order changed, so Detalhes › Pedido reads it again. */
 const orderRevision = ref(0);
 const conversationHeading = ref(null);
+/** Titles of the pane without a conversation: waiting or refused, and failed. */
+const paneTitle = ref(null);
+const failedTitle = ref(null);
 const thread = ref(null);
 const moreToggle = ref(null);
 const moreMenu = ref(null);
@@ -205,9 +216,21 @@ function rememberOwnerScope(value) {
     // Private mode or blocked storage: the choice lasts for this visit only.
   }
 }
+// UX-FUNC-01 / PCX-13 / COB-REV-01: drafts belong to a conversation and the
+// current shell session, including a round trip to its order. The shell clears
+// them on session changes; no browser storage holds customer message content.
+/** @type {import('vue').Ref<Map<string, string>>} */
+const replyDrafts = inject('inboxReplyDrafts', () => ref(new Map()), true);
+// Back from an order the list is where it was left; see recallInbox.
+const returning = recallInbox(toRaw(replyDrafts.value), {
+  userId: sessionUser.value?.id ?? '',
+  conversationId: props.conversationId,
+  query: route.query,
+});
 // D1/D10 and the old links: see inboxStateFromRoute. No link writes the
 // saved preference.
-const initialState = inboxStateFromRoute(route.query, storedOwnerScope());
+const initialState =
+  returning?.state ?? inboxStateFromRoute(route.query, storedOwnerScope());
 const bucket = ref(initialState.bucket);
 const ownerScope = ref(initialState.ownerScope);
 const orderReadyOnly = ref(initialState.orderReadyOnly);
@@ -251,6 +274,22 @@ const loading = ref(true);
 const detailLoading = ref(false);
 const busy = ref(false);
 const mediaSending = ref(false);
+/**
+ * The text reply on its way: the conversation it belongs to, only until the
+ * API answers. `busy` lasts until the conversation has its new version.
+ */
+const textSendingId = ref('');
+/** The text was accepted and only the new version is missing. */
+const textAccepted = ref(false);
+let textTurn = 0;
+/** The open conversation could not be read: "Tentar novamente" is offered. */
+const failedId = ref('');
+/**
+ * The transfer in progress. A live event may take the access away before the
+ * command answers, and that is the success of the transfer, not a denial.
+ * @type {{id: string, denied: boolean}|null}
+ */
+let departure = null;
 const error = ref('');
 const listError = ref('');
 const actionMessage = ref('');
@@ -288,11 +327,6 @@ const subjectManyOpen = ref({});
 const subjectAnswers = ref({});
 /** @type {import('vue').Ref<Record<string, string>>} */
 const subjectAnswerErrors = ref({});
-// UX-FUNC-01 / PCX-13 / COB-REV-01: drafts belong to a conversation and the
-// current shell session, including a round trip to its order. The shell clears
-// them on session changes; no browser storage holds customer message content.
-/** @type {import('vue').Ref<Map<string, string>>} */
-const replyDrafts = inject('inboxReplyDrafts', () => ref(new Map()), true);
 const reply = computed({
   get: () => replyDrafts.value.get(activeId.value) ?? '',
   set(value) {
@@ -383,6 +417,12 @@ function messagePostalCodes(preview) {
   }
   return [...found].map((digits) => `${digits.slice(0, 5)}-${digits.slice(5)}`);
 }
+/** The CEPs a message offers to quote; none takes no room in the bubble. @param {any} message */
+function quotablePostalCodes(message) {
+  return canQuoteShipping.value && message.direction === 'inbound'
+    ? messagePostalCodes(message.preview)
+    : [];
+}
 const renaming = ref(false);
 const draftName = ref('');
 const renameBase = ref(null);
@@ -398,7 +438,12 @@ const now = ref(new Date());
 let listController;
 let appendController;
 let listEpoch = 0;
-let listDepth = LIST_PAGE_SIZE;
+let listDepth = returning?.depth ?? LIST_PAGE_SIZE;
+/** A hidden list reads 0, so its place is kept from its own scroll events. */
+let listScroll = returning?.scrollTop ?? 0;
+let restoreScroll = Boolean(returning?.scrollTop);
+let inboxPosition = historyPosition();
+let listActor = sessionUser.value?.id ?? '';
 /** @type {Promise<void>|undefined} */
 let appendReading;
 let countController;
@@ -427,16 +472,9 @@ let pendingAccessId = '';
 
 // RFC 052: each tab's order is computed in SQL before the limit (longest wait
 // in Responder, failures on top); the search only narrows it, in that order.
-const filtered = computed(() => {
-  const needle = query.value.trim().toLocaleLowerCase('pt-BR');
-  return needle
-    ? conversations.value.filter((conversation) =>
-        `${conversation.contact.label} ${conversation.channel === 'site_chat' ? (conversation.contact.phone ?? '') : conversation.contact.externalId} ${messageText(conversation.lastMessage)}`
-          .toLocaleLowerCase('pt-BR')
-          .includes(needle),
-      )
-    : conversations.value;
-});
+const filtered = computed(() =>
+  searchConversations(conversations.value, query.value),
+);
 const visibleConversationLabel = computed(() => {
   const count = filtered.value.length;
   if (!query.value.trim() && totalCount.value > count)
@@ -779,6 +817,19 @@ const activeFilters = computed(() => {
   return filters;
 });
 const filteredByChoice = computed(() => activeFilters.value.length > 0);
+/** The list the search looked into, by the name on screen. */
+const searchedList = computed(() =>
+  showBuckets.value
+    ? activeBucket.value.name
+    : (CONSULT_OPTIONS.find((item) => item.value === consult.value)?.label ??
+      ''),
+);
+/** The other tabs: only this one is loaded, so none is said to have a match. */
+const otherBuckets = computed(() =>
+  INBOX_BUCKETS.filter(
+    (item) => !showBuckets.value || item.value !== bucket.value,
+  ),
+);
 // INBOX-VEZ-03 (RFC 052): Lembrar depois, Marcar perdido and Corrigir perda
 // act inside the conversation. The commands, dialogs, version checks and the
 // focus afterwards live in the composables; `runCommand` stays here, shared
@@ -887,6 +938,25 @@ function phoneChanged(event) {
 /** A touch keyboard keeps Enter for a new line (see replyKeydown). */
 const touchInput =
   globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
+/** The open conversation is the one whose reply is on its way. */
+const sendingHere = computed(
+  () => Boolean(textSendingId.value) && textSendingId.value === activeId.value,
+);
+/** The address names a conversation still to be read, or leaving the screen. */
+const awaitingAddress = computed(
+  () =>
+    Boolean(props.conversationId) &&
+    (loading.value || busy.value) &&
+    !error.value,
+);
+/** Who the waiting pane is about, when the list already knows. */
+const pendingTitle = computed(() => {
+  if (error.value && !failedId.value) return 'Conversa indisponível';
+  return (
+    conversations.value.find((item) => item.id === props.conversationId)
+      ?.contact.label ?? 'Conversa'
+  );
+});
 const workspaceView = computed(() =>
   props.conversationId ? 'conversation' : 'list',
 );
@@ -961,6 +1031,12 @@ async function selectBucket(value, focusList = true) {
   if (!focusList) return;
   await nextTick();
   listSummary.value?.focus({ preventScroll: true });
+}
+
+/** The same term in another tab, leaving a consultation if there is one. @param {string} value */
+async function searchInBucket(value) {
+  consult.value = 'open';
+  await selectBucket(value);
 }
 
 /** PCX-18: filters are a draft until the sheet's explicit apply action. @param {Event} event */
@@ -1116,6 +1192,20 @@ const unreadNotice = computed(() => {
   return hiddenBySearch || unreadOutOfView.value ? unreadNoticeText(count) : '';
 });
 
+function listScrolled() {
+  listScroll = conversationList.value?.scrollTop ?? 0;
+  measureUnreadView();
+}
+
+/** Once, when the rows are there and the list is on screen (phone). */
+function restoreListScroll() {
+  const list = conversationList.value;
+  if (!restoreScroll || !list?.clientHeight || !conversations.value.length)
+    return;
+  restoreScroll = false;
+  list.scrollTop = listScroll;
+}
+
 /** Whether a marked card sits outside the list's visible area. */
 function measureUnreadView() {
   const list = conversationList.value;
@@ -1231,9 +1321,7 @@ async function loadContactDetails() {
       controller === contactController &&
       [403, 404].includes(Number(cause?.status))
     ) {
-      clearPrivateConversation(activeId.value, true);
-      error.value = 'Esta conversa não está disponível para seu acesso.';
-      notify(error.value, { informational: true });
+      conversationDenied(activeId.value);
     } else if (controller === contactController && cause?.name !== 'AbortError')
       contactError.value =
         'Não foi possível carregar os dados completos do contato.';
@@ -1350,6 +1438,12 @@ watch(
   { flush: 'post' },
 );
 
+/** Whoever sends goes back to the end, where their message shows up. */
+function followOwnMessage() {
+  threadFollowsLatest = true;
+  void anchorThread();
+}
+
 /**
  * The history opens on the latest message and follows new ones, unless the
  * reader scrolled up to read something older.
@@ -1369,12 +1463,28 @@ async function archiveConversation() {
       expectedVersion: active.value.version,
       reason: 'Conversa arquivada na Caixa de Entrada',
     },
-    'Conversa arquivada. Uma nova mensagem do cliente a exibirá novamente.',
+    ARCHIVED_MESSAGE,
   );
+  if (!archived) return;
   // The archived conversation leaves the list; the next one takes its place.
-  if (archived && props.conversationId === conversationId) {
-    await router.replace('/inbox');
-  }
+  await leaveForList(conversationId, ARCHIVED_MESSAGE);
+}
+
+/**
+ * The person's own command took the conversation off this screen: says it
+ * where it is seen on any size and puts the focus on the list. Someone who
+ * already moved to another conversation only reads the outcome.
+ *
+ * @param {string} conversationId @param {string} message
+ */
+async function leaveForList(conversationId, message) {
+  notify(message);
+  actionMessage.value = '';
+  if (props.conversationId && props.conversationId !== conversationId) return;
+  if (props.conversationId) await router.replace('/inbox');
+  conversationExpanded.value = false;
+  await nextTick();
+  listSummary.value?.focus({ preventScroll: true });
 }
 
 async function unarchiveConversation() {
@@ -1872,9 +1982,7 @@ async function checkMessageDelivery(messageId) {
   } catch (cause) {
     if (controller.signal.aborted || activeId.value !== id) return;
     if ([403, 404].includes(Number(cause?.status))) {
-      clearPrivateConversation(id, true);
-      error.value = 'Esta conversa não está disponível para seu acesso.';
-      notify(error.value, { informational: true });
+      conversationDenied(id);
       return;
     }
     deliveryCheckFailedId.value = messageId;
@@ -1883,6 +1991,19 @@ async function checkMessageDelivery(messageId) {
   } finally {
     if (deliveryCheckController === controller) deliveryCheckingId.value = '';
   }
+}
+
+/**
+ * The API said no to this text, so it did not leave. A lost connection or an
+ * unexpected failure may come after the message was accepted.
+ * @param {any} cause
+ */
+function sendRefused(cause) {
+  const status = Number(cause?.status);
+  return (
+    cause?.problem?.accepted === false ||
+    (status >= 400 && status < 500 && status !== 408)
+  );
 }
 
 /** @param {unknown} cause @param {string} [path] the command that failed */
@@ -1897,6 +2018,11 @@ function describeError(cause, path = '') {
     return 'Não foi possível enviar pelo WhatsApp desta linha. Seu rascunho foi mantido.';
   if (code === 'INBOX_SEND_UNCONFIRMED')
     return 'Esta mensagem já tem um envio sem confirmação. Confira a evidência do envio original no histórico. Seu rascunho foi mantido.';
+  if (path === 'messages') {
+    if (!sendRefused(cause))
+      return `Não foi possível confirmar o envio. Seu texto foi mantido. Confira o histórico antes de enviar de novo.${suffix}`;
+    return `Mensagem não enviada. Seu texto foi mantido. ${describeError(cause)}`;
+  }
   // RFC 052: the loss and reminder commands refuse with a code of their own.
   const known = turnCommandError(code);
   if (known) return `${known}${suffix}`;
@@ -2039,6 +2165,7 @@ async function loadInbox(silent = false) {
     await nextTick();
     if (!isCurrent()) return;
     if (conversationList.value) conversationList.value.scrollTop = scrollTop;
+    restoreListScroll();
     if (listHadFocus && document.activeElement === document.body) {
       const target =
         focused instanceof HTMLElement && focused.isConnected
@@ -2050,9 +2177,13 @@ async function loadInbox(silent = false) {
     await selectVisibleConversation();
   } catch (cause) {
     if (isCurrent() && /** @type {any} */ (cause)?.name !== 'AbortError') {
-      if ([401, 403].includes(Number(cause?.status))) clearInboxAccess(true);
+      const refused = [401, 403].includes(Number(cause?.status));
+      if (refused) clearInboxAccess(true);
       listError.value =
         'Não foi possível atualizar a Caixa de Entrada. Os resultados exibidos podem estar desatualizados.';
+      // The address names its conversation: a failed list does not hide it.
+      if (!refused && props.conversationId && !detail.value && !failedId.value)
+        void selectConversation(props.conversationId);
     }
   } finally {
     if (isCurrent()) {
@@ -2330,6 +2461,7 @@ function clearPrivateConversation(id = activeId.value, forgetDraft = false) {
   deliveryCheckFailedId.value = '';
   actionMessage.value = '';
   error.value = '';
+  failedId.value = '';
   manualOrderError.value = '';
   cancelManualOrder();
   closeError.value = '';
@@ -2355,6 +2487,49 @@ function clearPrivateConversation(id = activeId.value, forgetDraft = false) {
     if (activeId.value === id) activeId.value = '';
     void nextTick(() => searchInput.value?.focus({ preventScroll: true }));
   }
+}
+
+/**
+ * CONV-ACL-01: the API refused the open conversation. During a transfer by
+ * this very person the outcome of the command decides what to say.
+ * @param {string} id
+ */
+function conversationDenied(id) {
+  clearPrivateConversation(id, true);
+  if (departure && departure.id === id) {
+    departure.denied = true;
+    return;
+  }
+  showConversationDenied();
+}
+
+function showConversationDenied() {
+  error.value = 'Esta conversa não está disponível para seu acesso.';
+  notify(error.value, { informational: true });
+  void focusPaneState();
+}
+
+/**
+ * The conversation gave way to a pane without content. Whoever was reading it
+ * goes to the title of what is left, never to `body`; on the notebook a
+ * person still in the list stays there.
+ */
+async function focusPaneState() {
+  await nextTick();
+  const focused = globalThis.document.activeElement;
+  if (focused && focused !== globalThis.document.body && !isSinglePane())
+    return;
+  (failedTitle.value ?? paneTitle.value)?.focus();
+}
+
+async function retryConversation() {
+  const id = props.conversationId || activeId.value;
+  if (!id) return;
+  error.value = '';
+  failedId.value = '';
+  await selectConversation(id);
+  if (activeId.value !== id || !detail.value) return;
+  await focusConversationTitle(null, id);
 }
 
 /**
@@ -2384,6 +2559,7 @@ async function readConversation(id, silent = false) {
   if (activeId.value !== id) {
     orderSubjectsReady.value = false;
     keepOpenId = '';
+    failedId.value = '';
     error.value = '';
     actionMessage.value = '';
     cancelManualOrder();
@@ -2424,6 +2600,10 @@ async function readConversation(id, silent = false) {
     );
     if (controller !== detailController || activeId.value !== id) return;
     detail.value = response.data;
+    if (failedId.value) {
+      failedId.value = '';
+      error.value = '';
+    }
     markReadingRead(response.data);
     void loadSubjects(id);
   } catch (cause) {
@@ -2433,12 +2613,14 @@ async function readConversation(id, silent = false) {
       /** @type {any} */ (cause)?.name !== 'AbortError'
     ) {
       if ([403, 404].includes(Number(cause?.status))) {
-        clearPrivateConversation(id, true);
-        error.value = 'Esta conversa não está disponível para seu acesso.';
-        notify(error.value, { informational: true });
+        conversationDenied(id);
       } else {
         error.value = 'Não foi possível carregar a conversa selecionada.';
-        if (!silent || !renaming.value) detail.value = null;
+        if (!silent || !renaming.value) {
+          detail.value = null;
+          failedId.value = id;
+          void focusPaneState();
+        }
       }
     }
   } finally {
@@ -2525,9 +2707,7 @@ async function readSubjects(conversationId) {
     if (controller === subjectController && cause?.name !== 'AbortError') {
       orderSubjectsReady.value = false;
       if ([403, 404].includes(Number(cause?.status))) {
-        clearPrivateConversation(conversationId, true);
-        error.value = 'Esta conversa não está disponível para seu acesso.';
-        notify(error.value, { informational: true });
+        conversationDenied(conversationId);
         return;
       }
       subjectError.value =
@@ -2822,6 +3002,8 @@ function subjectLabel(subject) {
  *   tab; it stays open and its detail is read again (P1-C, P1-E)
  * @param {string} [targetId] the conversation the command was decided for; a
  *   selection that moved meanwhile sends nothing
+ * @param {(data: any) => unknown} [onAccepted] runs when the API accepts the
+ *   command, before the list is read again; `true` ends the wait right there
  */
 async function runCommand(
   path,
@@ -2829,11 +3011,14 @@ async function runCommand(
   successMessage,
   keepOpen = false,
   targetId = '',
+  onAccepted = undefined,
 ) {
   lastCommandRefused = false;
   if (!active.value || busy.value || mediaSending.value) return;
   if (targetId && active.value.id !== targetId) return false;
   const conversationId = active.value.id;
+  // A released command must not end the wait of the next one.
+  let released = false;
   busy.value = true;
   error.value = '';
   actionMessage.value = '';
@@ -2841,7 +3026,7 @@ async function runCommand(
   // conversation the command is about to move to another tab.
   if (keepOpen) keepOpenId = conversationId;
   try {
-    await request(
+    const response = await request(
       `/api/v1/conversations/${encodeURIComponent(conversationId)}/${path}`,
       {
         body,
@@ -2849,6 +3034,14 @@ async function runCommand(
         method: 'POST',
       },
     );
+    // Released in the same tick: a render in between would block the field.
+    const accepted = onAccepted?.(response.data);
+    if (accepted === true) {
+      released = true;
+      busy.value = false;
+    } else {
+      await accepted;
+    }
     if (activeId.value === conversationId) actionMessage.value = successMessage;
     await loadInbox(true);
     // The list may have failed or been refused (P1-D): the strip still needs
@@ -2873,7 +3066,7 @@ async function runCommand(
       await selectConversation(conversationId, true);
     return false;
   } finally {
-    busy.value = false;
+    if (!released) busy.value = false;
   }
 }
 
@@ -2894,8 +3087,15 @@ async function changeAutomation(path, successMessage) {
   );
 }
 
-/** @param {string} text */
-function sendReplyText(text) {
+/**
+ * The field stays readable and focused while the reply is on its way. Once the
+ * API accepts it the field is free again and only the list and the history are
+ * read afterwards; a second send waits for the conversation's new version.
+ *
+ * @param {string} text
+ * @param {() => void} onSent clears what was sent, in its own conversation
+ */
+async function sendReplyText(text, onSent) {
   if (
     !text ||
     !replySendable.value ||
@@ -2904,63 +3104,116 @@ function sendReplyText(text) {
     mediaSending.value
   )
     return false;
-  return runCommand(
-    'messages',
-    {
-      content: { text },
-      expectedVersion: active.value.version,
-      messageType: 'text',
-      reason: 'Resposta humana na Caixa de Entrada',
-    },
-    'Mensagem aceita para envio.',
-    true,
-    active.value.id,
-  );
+  const conversationId = active.value.id;
+  const draftScope = replyDrafts.value;
+  const turn = ++textTurn;
+  textSendingId.value = conversationId;
+  textAccepted.value = false;
+  keepComposerFocus(conversationId);
+  try {
+    return await runCommand(
+      'messages',
+      {
+        content: { text },
+        expectedVersion: active.value.version,
+        messageType: 'text',
+        reason: 'Resposta humana na Caixa de Entrada',
+      },
+      'Mensagem aceita para envio.',
+      true,
+      conversationId,
+      (data) => {
+        textSendingId.value = '';
+        // Another session of this browser owns the screen now.
+        if (replyDrafts.value !== draftScope) return false;
+        onSent();
+        const fresh = useAcceptedVersion(conversationId, data);
+        textAccepted.value = !fresh;
+        if (activeId.value === conversationId) {
+          keepComposerFocus(conversationId);
+          followOwnMessage();
+        }
+        return fresh;
+      },
+    );
+  } finally {
+    if (turn === textTurn) {
+      textSendingId.value = '';
+      textAccepted.value = false;
+    }
+  }
+}
+
+/**
+ * Sending disables the button that was pressed: the keyboard goes to the
+ * field, unless the person is already somewhere else.
+ * @param {string} conversationId
+ */
+function keepComposerFocus(conversationId) {
+  const focused = globalThis.document.activeElement;
+  if (
+    focused &&
+    focused !== globalThis.document.body &&
+    !focused.closest('.inbox-composer')
+  )
+    return;
+  void nextTick(() => {
+    if (activeId.value === conversationId)
+      replyInput.value?.focus({ preventScroll: true });
+  });
+}
+
+/**
+ * The answer brings the version the next command needs. A read that started
+ * before it would put the old one back.
+ * @param {string} conversationId @param {any} data
+ * @returns {boolean} whether the conversation can be written to again
+ */
+function useAcceptedVersion(conversationId, data) {
+  const version = Number(data?.conversationVersion);
+  if (!Number.isInteger(version) || version < 1) return false;
+  const conversation = active.value;
+  if (conversation?.id === conversationId && version > conversation.version) {
+    detailController?.abort();
+    detailController = undefined;
+    detailLoading.value = false;
+    conversation.version = version;
+  }
+  return true;
 }
 
 async function sendReply() {
   const conversationId = active.value?.id;
-  const draftScope = replyDrafts.value;
   const draft = reply.value;
-  const sent = await sendReplyText(draft.trim());
-  if (sent) {
-    if (replyDrafts.value !== draftScope) return;
+  await sendReplyText(draft.trim(), () => {
     // A reply to A may finish while B is open. Clear only A's submitted draft,
-    // and never erase a newer edit or move the keyboard out of B's context.
+    // and never erase a newer edit.
     if (replyDrafts.value.get(conversationId) === draft)
       replyDrafts.value.delete(conversationId);
-    if (activeId.value !== conversationId) return;
-    await nextTick();
-    replyInput.value?.focus();
-  }
+  });
 }
 
 async function sendReplySuggestion() {
   const suggestion = replySuggestion.value;
   const conversationId = active.value?.id;
-  const draftScope = replyDrafts.value;
   if (!suggestion || !conversationId) return;
-  if (
-    !(await sendReplyText(suggestion.text)) ||
-    replyDrafts.value !== draftScope
-  )
-    return;
-  actedOnReplySuggestion.value.set(conversationId, suggestion.key);
-  if (activeId.value !== conversationId) return;
-  await nextTick();
-  replyInput.value?.focus();
+  await sendReplyText(suggestion.text, () => {
+    actedOnReplySuggestion.value.set(conversationId, suggestion.key);
+  });
 }
 
 async function mediaSent() {
   actionMessage.value = 'Mensagem aceita para envio.';
   // The conversation the seller is answering stays open when it changes tab.
   if (activeId.value) keepOpenId = activeId.value;
+  followOwnMessage();
   await loadInbox(true);
 }
 
 /** RFC 074: the billing link left through the conversation; show it in the thread. */
 async function billingSent() {
   if (activeId.value) keepOpenId = activeId.value;
+  followOwnMessage();
   await loadInbox(true);
 }
 
@@ -2989,21 +3242,57 @@ function cancelTransfer() {
   moreToggle.value?.focus();
 }
 
+/**
+ * CONV-ACL-01: whoever transfers a conversation stops reading it; only an
+ * administrator keeps it open. The person leaves for the list with the
+ * outcome, instead of meeting the denial their own command caused.
+ */
 async function confirmTransfer() {
-  if (!transferTarget.value) return;
+  const conversation = active.value;
+  if (!transferTarget.value || !conversation || departure) return;
   const targetName =
     transferOptions.value.find((user) => user.id === transferTarget.value)
       ?.name ?? 'outro vendedor';
-  await runCommand(
-    'transfer',
-    {
-      expectedVersion: active.value.version,
-      reason: 'Repasse de atendimento na Caixa de Entrada',
-      targetUserId: transferTarget.value,
-    },
-    `Atendimento transferido para ${targetName}.`,
-  );
-  if (!error.value) transferring.value = false;
+  const message = `Atendimento transferido para ${targetName}.`;
+  const leaving = { id: conversation.id, denied: false };
+  departure = leaving;
+  let left = false;
+  const leave = async () => {
+    if (left) return;
+    left = true;
+    // Another conversation opened meanwhile is not this command's to clear.
+    if (activeId.value && activeId.value !== leaving.id)
+      replyDrafts.value.delete(leaving.id);
+    else clearPrivateConversation(leaving.id, true);
+    await leaveForList(leaving.id, message);
+  };
+  try {
+    const transferred = await runCommand(
+      'transfer',
+      {
+        expectedVersion: conversation.version,
+        reason: 'Repasse de atendimento na Caixa de Entrada',
+        targetUserId: transferTarget.value,
+      },
+      message,
+      false,
+      '',
+      async () => {
+        if (!isAdmin.value || leaving.denied) await leave();
+      },
+    );
+    if (!transferred) {
+      if (leaving.denied && !active.value) showConversationDenied();
+    } else if (leaving.denied && !left) {
+      await leave();
+      await loadInbox(true);
+    } else if (!left) {
+      transferring.value = false;
+      await focusConversationTitle(null, leaving.id);
+    }
+  } finally {
+    departure = null;
+  }
 }
 
 async function claimHandoff() {
@@ -3197,6 +3486,8 @@ watch(
   (next, previous) => {
     keepOpenId = '';
     listDepth = LIST_PAGE_SIZE;
+    listScroll = 0;
+    restoreScroll = false;
     detailController?.abort();
     detailController = undefined;
     detailLoading.value = false;
@@ -3222,7 +3513,12 @@ watch(
     () => sessionUser.value?.canReadAllPersonalWhatsApp === true,
   ],
   ([actor], [previousActor]) => {
-    if (actor !== previousActor) listDepth = LIST_PAGE_SIZE;
+    if (actor !== previousActor) {
+      listDepth = LIST_PAGE_SIZE;
+      listScroll = 0;
+      restoreScroll = false;
+      listActor = actor;
+    }
     clearInboxAccess(actor !== previousActor);
     if (actor) void refreshInbox(true);
   },
@@ -3231,6 +3527,8 @@ watch(
   () => props.conversationId,
   async (id, previous) => {
     if (id) {
+      // On a phone the row is gone while the conversation loads.
+      if (isSinglePane() && id !== activeId.value) void focusPaneState();
       await selectConversation(
         id,
         id === activeId.value && Boolean(detail.value),
@@ -3264,6 +3562,15 @@ watch(
   () => void anchorThread(),
   { flush: 'post' },
 );
+// The place in the browser history, kept while the Inbox is still the page.
+watch(
+  () => route.fullPath,
+  () => {
+    if (route.path.startsWith('/inbox')) inboxPosition = historyPosition();
+  },
+  { flush: 'post' },
+);
+watch(workspaceView, restoreListScroll, { flush: 'post' });
 // INBOX-RD-02: the notice follows what the list draws and where it scrolled.
 watch(
   () => [rowCards.value, inboxUnread?.count.value, workspaceView.value],
@@ -3359,6 +3666,16 @@ onMounted(() => {
   }, 30_000);
 });
 onBeforeUnmount(() => {
+  // Not after a logout: the next session starts with no memory of this one.
+  if (currentUserId.value && currentUserId.value === listActor)
+    rememberInbox(toRaw(replyDrafts.value), {
+      userId: listActor,
+      conversationId: props.conversationId || activeId.value,
+      position: inboxPosition,
+      state: queryState(),
+      scrollTop: listScroll,
+      depth: listDepth,
+    });
   cancelManualOrder();
   threadResizeObserver?.disconnect();
   threadResizeObserver = undefined;
@@ -3655,7 +3972,7 @@ onBeforeUnmount(() => {
           class="inbox-list"
           aria-label="Conversas"
           :aria-busy="loading || loadingMore"
-          @scroll.passive="measureUnreadView"
+          @scroll.passive="listScrolled"
         >
           <li
             v-for="{ conversation, time, badges, line } in rowCards"
@@ -3697,8 +4014,27 @@ onBeforeUnmount(() => {
             class="empty-list"
           >
             <template v-if="query">
-              <h2>Nenhuma conversa encontrada</h2>
-              <p>Revise a busca informada.</p>
+              <h2>Nenhuma conversa encontrada em {{ searchedList }}</h2>
+              <p>
+                A busca cobre só as conversas carregadas
+                {{ showBuckets ? 'desta aba' : 'desta lista' }}. Revise o termo
+                ou procure em outra aba.
+              </p>
+              <div
+                class="inbox-search-elsewhere"
+                role="group"
+                aria-label="Buscar em outra aba"
+              >
+                <button
+                  v-for="item in otherBuckets"
+                  :key="item.value"
+                  type="button"
+                  :aria-label="`Buscar em ${item.name}`"
+                  @click="searchInBucket(item.value)"
+                >
+                  {{ item.label }}
+                </button>
+              </div>
             </template>
             <!-- PCX-14: nothing matches the filter, which is not an empty Inbox. -->
             <template v-else-if="filteredByChoice">
@@ -3722,6 +4058,14 @@ onBeforeUnmount(() => {
         :aria-labelledby="active ? `conversation-${active.id}` : undefined"
         :aria-label="active ? undefined : 'Conversa selecionada'"
       >
+        <!-- On a phone the list is not beside the conversation: the way back is
+             there while it loads, and when it fails or is refused. -->
+        <div v-if="!active && conversationId" class="conv-pending">
+          <RouterLink class="conv-back" to="/inbox" title="Conversas">
+            <AppIcon name="back" /><span class="sr-only">Conversas</span>
+          </RouterLink>
+          <h2 ref="paneTitle" tabindex="-1">{{ pendingTitle }}</h2>
+        </div>
         <div v-if="error || actionMessage" class="inbox-pane-notices">
           <p v-if="error" role="alert" class="inbox-notice" data-tone="error">
             {{ error }}
@@ -4052,11 +4396,11 @@ onBeforeUnmount(() => {
                   >{{ messageWhen(message.occurredAt) }}</time
                 >
                 <div
-                  v-if="canQuoteShipping && message.direction === 'inbound'"
+                  v-if="quotablePostalCodes(message).length"
                   class="inline-actions"
                 >
                   <button
-                    v-for="postalCode in messagePostalCodes(message.preview)"
+                    v-for="postalCode in quotablePostalCodes(message)"
                     :key="postalCode"
                     type="button"
                     @click="
@@ -4422,9 +4766,13 @@ onBeforeUnmount(() => {
                     rows="1"
                     placeholder="Escreva uma mensagem…"
                     maxlength="2000"
-                    :disabled="busy || mediaSending || recordingActive"
+                    :disabled="
+                      (busy && !textSendingId && !textAccepted) ||
+                      mediaSending ||
+                      recordingActive
+                    "
                     :aria-disabled="canReply ? undefined : 'true'"
-                    :readonly="!canReply"
+                    :readonly="!canReply || sendingHere"
                     :aria-describedby="
                       showReplyLine ? 'reply-help reply-line' : 'reply-help'
                     "
@@ -4433,6 +4781,13 @@ onBeforeUnmount(() => {
                 </form>
               </template>
               <template #help>
+                <div
+                  class="composer-help"
+                  :class="{ 'sr-only': !sendingHere }"
+                  role="status"
+                >
+                  {{ sendingHere ? 'Enviando…' : '' }}
+                </div>
                 <!-- WAP-09/11: the reply's line or the reason sending is blocked. -->
                 <p
                   v-if="canReply && personalReplyBlock"
@@ -4461,6 +4816,7 @@ onBeforeUnmount(() => {
                   v-else-if="replyLineHint"
                   id="reply-line"
                   class="composer-help"
+                  :class="{ 'sr-only': sendingHere }"
                 >
                   {{ replyLineHint }}
                 </p>
@@ -4519,10 +4875,25 @@ onBeforeUnmount(() => {
             </AudioRecorder>
           </div>
         </template>
-        <div v-else-if="detailLoading" class="loading-state" role="status">
+        <div
+          v-else-if="detailLoading || awaitingAddress"
+          class="loading-state"
+          role="status"
+        >
           Carregando conversa…
         </div>
-        <div v-else class="empty-list inbox-empty" aria-live="polite">
+        <div v-else-if="failedId" class="empty-list inbox-empty">
+          <AppIcon name="alert" />
+          <h2 ref="failedTitle" tabindex="-1">A conversa não abriu</h2>
+          <button type="button" @click="retryConversation">
+            Tentar novamente
+          </button>
+        </div>
+        <div
+          v-else-if="!error"
+          class="empty-list inbox-empty"
+          aria-live="polite"
+        >
           <AppIcon name="inbox" />
           <h2 id="inbox-empty-title">Selecione uma conversa</h2>
           <p>O histórico, a resposta e as ações aparecerão aqui.</p>

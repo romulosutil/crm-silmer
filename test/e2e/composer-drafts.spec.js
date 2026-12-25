@@ -134,7 +134,7 @@ test.describe('reply command outcomes', () => {
         sends.push(route.request().postDataJSON());
         expect(route.request().headers()['idempotency-key']).toBeTruthy();
         await route.fulfill({
-          json: available ? {} : { code: 'UNAVAILABLE' },
+          json: available ? {} : { accepted: false, code: 'UNAVAILABLE' },
           status: available ? 200 : 503,
         });
       },
@@ -146,7 +146,7 @@ test.describe('reply command outcomes', () => {
       .getByRole('button', { name: 'Enviar resposta', exact: true })
       .click();
     await expect(page.getByRole('alert')).toHaveText(
-      'Serviço indisponível no momento.',
+      'Mensagem não enviada. Seu texto foi mantido. Serviço indisponível no momento.',
     );
     await expect(reply).toHaveValue(FIRST_DRAFT);
     available = true;
@@ -210,9 +210,7 @@ test.describe('reply command outcomes', () => {
         await expect(
           page.getByText('Mensagem aceita para envio.', { exact: true }),
         ).toHaveCount(0);
-        await expect(
-          page.getByText('Serviço indisponível no momento.', { exact: true }),
-        ).toHaveCount(0);
+        await expect(page.getByText('Mensagem não enviada.')).toHaveCount(0);
         await openConversation(page, FIRST);
         await expect(reply).toHaveValue(status === 200 ? '' : FIRST_DRAFT);
       } finally {

@@ -19,6 +19,13 @@ n8n. Antes de chamar o transporte, n8n solicita autorização final no CRM.
 O resultado volta por callback e atualiza a projeção. Aceitar o comando não
 significa enviar, entregar, ler ou receber pagamento.
 
+A Caixa de Entrada preserva texto, áudio e anexo em preparo quando chega
+uma nova mensagem da mesma conversa. Uma recusa conhecida e um resultado
+incerto têm avisos próprios. Um conflito de versão no envio de mídia exige
+nova confirmação humana com a mídia já preparada. A API revalida acesso e
+vincula a mídia a uma única mensagem.
+[UXF-05 e UXF-06](../../.specs/features/inbox-redesign/spec.md#uxf-05--conversa).
+
 Antes de reservar trabalho novo, cada claim recupera até 100 leases vencidos
 da própria fila, sob locks e na mesma transação. O restante continua em
 processamento até o próximo lote. Efeito já iniciado ou tentativa ausente

@@ -326,7 +326,7 @@ test.describe('INBOX-RD-03: histórico agrupado', () => {
     await expect(
       thread.locator('[data-message-id="h1"] .message-delivery-notice'),
     ).toBeVisible();
-    // 4 px inside a group, 16 px before the next.
+    // 4 px inside a group, 8 px before the next.
     const gaps = await thread.evaluate((element) => {
       const style = (/** @type {string} */ id) =>
         globalThis.getComputedStyle(
@@ -336,7 +336,7 @@ test.describe('INBOX-RD-03: histórico agrupado', () => {
         ).marginBlockStart;
       return { inGroup: style('c2'), newGroup: style('c3') };
     });
-    expect(gaps).toEqual({ inGroup: '4px', newGroup: '16px' });
+    expect(gaps).toEqual({ inGroup: '4px', newGroup: '8px' });
     // Reading column: centered, never wider than 48rem; bubbles up to 34rem.
     const column = await thread.evaluate((element) => {
       const style = globalThis.getComputedStyle(element);

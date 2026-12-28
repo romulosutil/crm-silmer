@@ -370,7 +370,17 @@ for (const [appearance, width, height] of /** @type {const} */ ([
     const filters = queue.getByRole('button', { name: 'Filtros', exact: true });
     const tabs = queue.getByRole('tablist', { name: 'Vez de responder' });
     await expect(search).toBeVisible();
-    await expect(tabs).toBeVisible();
+    await expect(tabs).toHaveCSS('gap', '8px');
+    const labels = tabs.locator('.inbox-tab-label');
+    await expect(labels).toHaveCount(4);
+    await expect
+      .poll(() =>
+        labels.evaluateAll((items) =>
+          items.every((label) => label.scrollWidth <= label.clientWidth),
+        ),
+      )
+      .toBe(true);
+    await expect(queue.locator('.inbox-search-row')).toHaveCSS('gap', '8px');
     await filters.focus();
     await filters.press('Enter');
     await expect(
@@ -413,6 +423,10 @@ for (const [appearance, width, height] of /** @type {const} */ ([
     ).toBeInViewport();
     const reply = page.getByRole('textbox', { name: 'Responder', exact: true });
     await expect(reply).toBeEnabled();
+    await expect(page.locator('.media-composer__toolbar')).toHaveCSS(
+      'gap',
+      '8px',
+    );
     await reply.fill('Vou conferir o prazo do bordado para os dois lotes.');
     await expect(reply).toBeInViewport({ ratio: 1 });
     await expect(reply).toBeFocused();

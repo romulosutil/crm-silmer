@@ -1189,6 +1189,12 @@ fila, dar contraste ao histórico e ao compositor e posicionar Mais ações
 depois de Detalhes. Conferir desktop, tablet, celular, temas e retorno do
 foco de Filtros. A fronteira da mudança é a interface Vue da Caixa.
 
+## INBOX-UX-10 — Espaçamento da Caixa de Entrada
+
+PCX-19k e INBOX-RD-03/04/05. Aplicar os tokens de espaço a controles, fila,
+cabeçalho e histórico. Conferir 8 px entre controles e grupos de mensagens,
+4 px dentro do grupo e recuo de 12 px nas bordas do espaço de leitura.
+
 ## INBOX-UX-08 — Redesenho da fila e do histórico
 
 INB-01, AGT-03 e PCX-16f. A fila apresenta nome, espera, prévia e estados em ordem de leitura. O histórico agrupa as mensagens por dia, distingue os interlocutores e mantém as ferramentas de resposta junto ao campo de texto. As regressões usam uma fila e um atendimento preenchidos, em temas claro e escuro, no desktop e no celular. Os padrões e tokens estão na seção 21 de `design.md`.

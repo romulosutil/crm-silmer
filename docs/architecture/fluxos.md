@@ -12,6 +12,10 @@ acesso; cada stream limita a 100 trabalhos pendentes. Fila cheia ou transporte
 sem capacidade encerra a conexão para reconexão pelo último evento recebido.
 O reset solicita releitura autorizada; lentidão não encerra a sessão humana.
 [Limites e recuperação do SSE](../adr/114-limitar-pendencias-e-transporte-sse.md).
+Se uma recusa HTTP fechar o canal, o CRM exibe **Atualização automática
+pausada**, revalida a sessão e volta a tentar com intervalos progressivos.
+Consultas e criação de pedidos continuam pela API HTTP durante a pausa.
+[PERF-SSE-02](../../.specs/features/crm-mvp/tasks.md#perf-sse-02--recuperação-após-recusa-do-sse-28122026).
 
 Na saída humana: API valida posse/linha e grava mensagem, comando e job na
 transação; responde202. O worker reserva o job com SKIP LOCKED e entrega ao

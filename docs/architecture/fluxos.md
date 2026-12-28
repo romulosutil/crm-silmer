@@ -41,6 +41,13 @@ bloqueada. Recibo comercial e mapa de corte têm contratos próprios; um downloa
 não muda silenciosamente o status ou quitação do pedido.
 [Pedidos e regras](../../RULES.md).
 
+No Pedido manual, **Cliente novo** aceita telefone brasileiro com DDD e
+normaliza o prefixo e a formatação. A busca mostra coincidências durante o
+preenchimento. Quando ela falha ou ainda está em andamento, a criação do
+Contato usa a verificação de duplicatas da API. Se a API indicar colisão, o
+formulário mantém os dados e refaz a busca para a escolha do cliente.
+[CP-19/20 e CP-T05](../../.specs/features/cliente-pedido-assuntos/tasks.md#cp-t05--telefone-como-chave-de-busca-e-cadastro-de-pedido).
+
 Ao gerar um pedido, a interface aguarda os salvamentos em andamento. Se
 houver um valor inválido ou um salvamento recusado, avisa junto à ação e
 leva o foco ao campo. A confirmação mostra o total de peças e frete. A API

@@ -2574,7 +2574,7 @@ test('checks a new customer phone privately and requires choosing an existing ca
       .filter({ hasText: 'Escolha um cliente da lista' }),
   ).toBeVisible();
   expect(createdContacts).toBe(0);
-  expect(searched.some((search) => search.q === '(11) 98765-4321')).toBe(true);
+  expect(searched.some((search) => search.q === '5511987654321')).toBe(true);
   await dialog.getByRole('button', { name: /Selecionar Ana do site/ }).click();
   await expect(dialog.getByText('Cliente selecionado:')).toBeVisible();
   const unverifiedPhone = dialog
@@ -2594,6 +2594,115 @@ test('checks a new customer phone privately and requires choosing an existing ca
   await expect(
     dialog.getByRole('button', { name: 'Criar pedido' }),
   ).toBeEnabled();
+});
+
+for (const [format, phone, lookupStatus] of /** @type {const} */ ([
+  ['com DDI e formatação', '+55 (27) 91234-0000', 429],
+  ['com DDI sem formatação', '5527912340000', 503],
+  ['com DDD e hífen', '27 91234-0000', 429],
+  ['com DDD sem hífen', '27912340000', 503],
+])) {
+  test(`cria pedido com telefone ${format} quando a busca prévia falha`, async ({
+    page,
+  }) => {
+    await mockCrm(page);
+    await page.route('**/api/v1/contacts/search', (route) =>
+      route.fulfill({ status: lookupStatus, json: {} }),
+    );
+    await page.route('**/api/v1/contacts', async (route) => {
+      expect(route.request().postDataJSON()).toEqual({
+        displayName: 'Cliente de teste',
+        phone: '5527912340000',
+      });
+      await route.fulfill({
+        status: 201,
+        json: { contact: { ...contact, phone: '5527912340000' } },
+      });
+    });
+    await page.route('**/api/v1/orders', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      expect(route.request().postDataJSON()).toEqual({ contactId: contact.id });
+      await route.fulfill({
+        status: 201,
+        json: { order: { id: 'order-novo' } },
+      });
+    });
+
+    await page.goto('/pedidos');
+    await page.getByRole('button', { name: 'Novo pedido' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Novo pedido' });
+    await dialog.getByLabel('Nome', { exact: true }).fill('Cliente de teste');
+    const lookup = page.waitForResponse('**/api/v1/contacts/search');
+    await dialog.getByLabel('Telefone', { exact: true }).fill(phone);
+    expect((await lookup).status()).toBe(lookupStatus);
+    await dialog.getByRole('button', { name: 'Criar pedido' }).press('Enter');
+    await expect(page).toHaveURL('/pedidos/order-novo');
+  });
+}
+
+test('corrige telefone inválido e permite escolher um cadastro após conflito no servidor', async ({
+  page,
+}) => {
+  await mockCrm(page);
+  let phoneSearches = 0;
+  let contactCreates = 0;
+  let orderCreates = 0;
+  await page.route('**/api/v1/contacts/search', async (route) => {
+    phoneSearches += 1;
+    if (phoneSearches === 1) {
+      await route.fulfill({ status: 429, json: {} });
+      return;
+    }
+    await route.fulfill({
+      json: { items: [{ ...contact, phone: '5527912340000' }] },
+    });
+  });
+  await page.route('**/api/v1/contacts', async (route) => {
+    contactCreates += 1;
+    await route.fulfill({
+      status: 409,
+      json: { error: { code: 'CONTACT_PHONE_MATCH' } },
+    });
+  });
+  await page.route('**/api/v1/orders', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    orderCreates += 1;
+    expect(route.request().postDataJSON()).toEqual({ contactId: contact.id });
+    await route.fulfill({ status: 201, json: { order: { id: 'order-novo' } } });
+  });
+
+  await page.goto('/pedidos');
+  await page.getByRole('button', { name: 'Novo pedido' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Novo pedido' });
+  const phone = dialog.getByLabel('Telefone', { exact: true });
+  const create = dialog.getByRole('button', { name: 'Criar pedido' });
+  await dialog.getByLabel('Nome', { exact: true }).fill('Cliente de teste');
+  await phone.fill('91234-0000');
+  await create.press('Enter');
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Informe um telefone brasileiro válido com DDD.',
+  );
+  await expect(phone).toBeFocused();
+  expect(contactCreates).toBe(0);
+
+  const lookup = page.waitForResponse('**/api/v1/contacts/search');
+  await phone.fill('27 91234-0000');
+  expect((await lookup).status()).toBe(429);
+  await create.press('Enter');
+  await expect(dialog.getByRole('alert')).toContainText(
+    'Já existe um cliente com esse telefone',
+  );
+  const candidate = dialog.getByRole('button', {
+    name: /Selecionar Studio Malu/,
+  });
+  await expect(candidate).toBeVisible();
+  expect(contactCreates).toBe(1);
+  expect(orderCreates).toBe(0);
+  await candidate.press('Enter');
+  await create.press('Enter');
+  await expect(page).toHaveURL('/pedidos/order-novo');
+  expect(contactCreates).toBe(1);
+  expect(orderCreates).toBe(1);
 });
 
 test('opens a client by clicking the whole row while keeping its keyboard link', async ({

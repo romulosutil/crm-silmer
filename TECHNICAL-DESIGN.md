@@ -1099,6 +1099,12 @@ Novo Pedido manual exige telefone no Contato, inclusive se legado, mas a
 consulta e a correção do legado permanecem disponíveis. A busca por telefone
 usa números normalizados das identidades confirmadas e do cadastro manual;
 duplicatas são apresentadas para escolha humana sem união automática.
+Em **Novo pedido**, o telefone com DDD é normalizado antes da busca e do
+envio, com ou sem o prefixo `55` e formatação. A busca durante o preenchimento
+antecipa as coincidências. Se a consulta estiver pendente ou falhar, o comando
+de criação do Contato verifica duplicatas em sua própria transação, antes de
+criar o Pedido. Uma colisão devolvida pelo comando dispara nova busca
+autorizada para apresentar os cadastros disponíveis (CP-19/20, CP-T05).
 
 Origem do cadastro (ADR 109 / CLI-ORI-01–08): `creation_origin` guarda
 `manual` ou `inbound`, preenchido pelo caminho de criação e imutável após

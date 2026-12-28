@@ -300,8 +300,11 @@ function plannedWorkflow(previous, plan) {
   const names = new Set();
   for (const { node: name, hunks } of plan.codeEdits) {
     const node = workflow.nodes.find((item) => item.name === name);
+    const mediaTriageInput =
+      plan.release === 'silmer-whatsapp-media-triage' &&
+      name === 'Normalizar evento WhatsApp (MVP)';
     if (
-      !codeNodes.has(name) ||
+      (!codeNodes.has(name) && !mediaTriageInput) ||
       names.has(name) ||
       node?.type !== 'n8n-nodes-base.code' ||
       typeof node.parameters.jsCode !== 'string' ||

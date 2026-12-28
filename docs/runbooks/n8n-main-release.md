@@ -4,6 +4,36 @@ SIL-36 e VND-L08. Requisitos ORC-03/05/08, AGT-01/03/05/10. O CRM mantém a
 abertura humana, o fence de envio por revisão e epoch, idempotência e
 reconciliação de falhas. [Contrato CRM ↔ n8n](../integrations/n8n/README.md)
 
+## Candidato para triagem de mídia no WhatsApp
+
+O [plano de triagem](../../ops/n8n/workflows/main-release-whatsapp-media-triage-plan.json)
+parte do publicado VND-L09 `25a76a5f` e altera três campos de código. A arquitetura,
+as conexões, as credenciais e os settings continuam os da versão de referência.
+Para tornar um vídeo sem legenda elegível à triagem, o plano inclui o
+normalizador de entrada entre os campos que podem mudar nesta release.
+
+No WhatsApp comercial, um vídeo sem legenda, uma figurinha ou uma foto
+isolada sem pedido recebe uma única pergunta de triagem. A resposta pede
+quantidade aproximada, cidade e data para cotar abadás, permitindo que o
+cliente explique se precisa de outro produto. Repetir apenas o anexo na mesma
+conversa não dispara novo envio nem transferência. Preservam-se o histórico,
+a reserva de envio, os limites do agente e a abertura humana. Legenda
+comercial, conversa já em atendimento humano, documentos, áudio e outros
+canais continuam pelo fluxo existente. Um vídeo sem legenda com contexto
+comercial continua elegível ao atendimento humano pelo motivo de conteúdo.
+
+Valide as fixtures sem tráfego real.
+
+```sh
+node --test test/n8n-whatsapp-media-triage.test.js test/n8n-main-release.test.js \
+  test/n8n-production-reference.test.js test/n8n-vendedor-contexto-l06.test.js
+```
+
+Use `--plan main-release-whatsapp-media-triage-plan.json` em todos os comandos
+da release abaixo. O candidato testado localmente ainda precisa de revisão
+ativa compatível, homologação e conferência após a publicação. O sinal
+`whatsapp_media_triage` identifica a pergunta no histórico de turnos do agente.
+
 ## Preparar e revisar
 
 1. Compare a referência com os dois geradores usando

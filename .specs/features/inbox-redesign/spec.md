@@ -225,6 +225,30 @@ Verificação: navegação por teclado entre as abas; ordem dos blocos.
 Verificação: busca pelos valores fora da escala nos arquivos da Caixa e do
 shell; regressão visual das telas do pedido sem diferença.
 
+### UXF-05 — Conversa
+
+1. Uma transferência concluída devolve o vendedor à lista com o nome de
+   quem recebeu, inclusive quando o evento ao vivo chega antes da resposta
+   do comando. Quem conserva acesso de supervisão pode continuar na conversa.
+2. O envio preserva texto e foco. Após aceite da API, o compositor limpa
+   apenas o rascunho enviado e mostra a resposta no fim do histórico.
+3. Uma recusa confirmada e um resultado incerto têm avisos distintos. Ambos
+   preservam o texto. O aviso de resultado incerto pede a conferência do
+   histórico antes de um novo envio.
+4. A busca ignora acentos e pontuação de telefone. Sem resultado, informa a
+   aba consultada e oferece as demais. Uma falha ao abrir uma conversa
+   oferece volta. A nova tentativa fica disponível para falhas recuperáveis.
+
+### UXF-06 — Áudio e anexo em preparo
+
+1. Mensagens recebidas na mesma conversa preservam a gravação, o arquivo,
+   a legenda e o foco. Troca de conversa, descarte ou perda da permissão de
+   responder após encerramento ou transferência limpa o preparo.
+2. Diante de um conflito de versão no upload, uma versão mais recente
+   permite até três novas tentativas automáticas com uma nova chave por
+   versão. Um conflito de versão no envio exige um novo clique e reaproveita
+   a mídia já validada. A API vincula cada mídia a uma única mensagem.
+
 ## Notas
 
 - PCX-13 já está emendada por PCX-15 (Assumir no cabeçalho); os atalhos de PCX-14 e

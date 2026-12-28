@@ -100,6 +100,19 @@ entrega atômica: um PR, um commit e um push, a partir de `origin/master`.
 - Done when: INBOX-RD-09 com regressão visual das telas do pedido sem
   diferença.
 
+### UXF-T05 — Continuidade da Caixa de Entrada
+
+- Requisitos [UXF-05](spec.md#uxf-05--conversa) e
+  [UXF-06](spec.md#uxf-06--áudio-e-anexo-em-preparo), extraídos do
+  [PR #557](https://github.com/romulosutil/crm-silmer/pull/557).
+- O aceite em `test/e2e/inbox-friction.spec.js` e
+  `test/e2e/composer-media-live.spec.js` cobre transferência, busca,
+  foco, falhas de envio e preservação ou descarte do preparo sob eventos
+  ao vivo, com API simulada e dados sintéticos.
+- A interface guarda apenas o preparo transitório da sessão. A API continua
+  responsável pela autorização, idempotência e associação entre mídia e
+  mensagem. [Fluxo de mensagem](../../../docs/architecture/fluxos.md#mensagem-agente-e-tomada-humana).
+
 ### Depois do PR 348: casca de jornada na cobrança
 
 Fora desta lista de IDs. Quando o PR 348 (`codex/order-timeline`, BCS-01–09)

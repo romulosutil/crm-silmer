@@ -203,7 +203,14 @@ function sendingChanged(value) {
   sending.value = value;
   emit('sending-change', value);
 }
-watch(() => [props.conversationId, props.expectedVersion], clear);
+// Same rule as MediaComposer: a new message from the customer moves the version
+// and must not cost the seller a recording, in progress or ready to review.
+watch(
+  () => [props.conversationId, props.expectedVersion],
+  ([conversationId], [previousId]) => {
+    if (conversationId !== previousId || props.unavailable) clear();
+  },
+);
 watch(
   () => props.disabled,
   (disabled) => {

@@ -22,7 +22,7 @@ async function setup(page) {
         key: request.headers()['idempotency-key'],
       });
       await route.fulfill({
-        json: available ? {} : { code: 'UNAVAILABLE' },
+        json: available ? {} : { accepted: false, code: 'UNAVAILABLE' },
         status: available ? 200 : 503,
       });
     },
@@ -86,7 +86,7 @@ test.describe('touch reply failure and keyboard recovery', () => {
     await reply.fill(PAYMENT_LINK);
     await send.tap();
     await expect(page.getByRole('alert')).toHaveText(
-      'Serviço indisponível no momento.',
+      'Mensagem não enviada. Seu texto foi mantido. Serviço indisponível no momento.',
     );
     await expect(reply).toHaveValue(PAYMENT_LINK);
     expect(sends).toHaveLength(1);

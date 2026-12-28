@@ -17,8 +17,15 @@ renomeado. Limites no cliente reproduzem 5 MiB imagem/16 MiB áudio e vídeo.
 Contexto e File estáveis são capturados na seleção; upload retry mantém chave,
 versão e filename. Primeiro envio captura chave e conteúdo; erro ambíguo
 mantém preview e congela legenda, retry consulta/envia a mesma operação.
-Troca de conversationId/expectedVersion, descarte e unmount abortam o trabalho
-e invalidam callbacks pelo generation token; nada envia automaticamente.
+Troca de conversationId, descarte, unmount e resposta indisponível (conversa
+encerrada ou transferida) abortam o trabalho e invalidam callbacks pelo
+generation token; nada envia automaticamente. Uma expectedVersion nova na mesma
+conversa, como a de uma mensagem do cliente, preserva gravação, arquivo, legenda
+e foco. Após recusa explícita `409 MEDIA_CONFLICT`, uma versão mais recente
+permite até três novas tentativas de upload com uma nova chave por versão.
+Envio recusado com 409 INBOX_CONFLICT mantém a mídia e
+espera novo clique, que usa chave nova e a mesma mídia: a API vincula cada mídia
+a uma única mensagem, então a repetição não duplica o envio.
 Polling tem intervalo 1 s e prazo 600 s canceláveis, incluindo GET pendente:
 comporta os 340 s das fases locais mais I/O. Timeout conserva preview/mediaId;
 atualizar a validação consulta a mesma mídia sem repetir upload.

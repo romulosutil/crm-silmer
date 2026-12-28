@@ -227,10 +227,10 @@ test('offers a contextual draft above the composer and sends only after human ed
   const suggestion =
     'Vou conferir o valor e o prazo para 30 camisetas e te retorno por aqui.';
   await expect(balloon).toContainText(suggestion);
-  await expect(balloon.getByRole('heading')).toHaveCSS('font-size', '12px');
+  await expect(balloon.getByRole('heading')).toHaveCSS('font-size', '13px');
   await expect(balloon.getByText(suggestion, { exact: true })).toHaveCSS(
     'font-size',
-    '12px',
+    '14px',
   );
   expect((await balloon.boundingBox())?.y).toBeLessThan(
     (await field.boundingBox())?.y ?? 0,

@@ -916,7 +916,7 @@ watch(
 .media-composer__toolbar {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: var(--space-1);
+  gap: var(--space-2);
   align-items: end;
 }
 .media-composer__actions {

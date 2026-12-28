@@ -140,10 +140,6 @@
   overflow-wrap: anywhere;
 }
 
-.conversation-row .conv-badges {
-  padding-block-start: var(--space-1);
-}
-
 /* Keep contact and deadline on the same line even when the shell, scrollbar
    or text zoom leaves too little room for a separate identity mark. */
 @container inbox-queue (max-width: 16rem) {
@@ -167,21 +163,22 @@
 .inbox-toolbar {
   display: grid;
   gap: var(--space-2);
-  padding: 0 var(--space-3) var(--space-2);
+  padding-inline: var(--space-3);
 }
 
 .inbox-tabs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-1);
+  gap: var(--space-2);
 }
 
 .inbox-tabs .inbox-tab {
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-1);
   min-inline-size: 0;
   min-block-size: var(--control-height);
-  padding-inline: var(--space-2);
+  padding-inline: var(--space-1);
   color: var(--color-text-muted);
   background: var(--color-surface-muted);
   border-color: transparent;
@@ -191,7 +188,8 @@
 }
 
 .inbox-tab-label {
-  min-inline-size: 0;
+  flex: none;
+  max-inline-size: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -208,21 +206,17 @@
   border-color: var(--color-border-strong);
 }
 
-@container inbox-queue (max-width: 16rem) {
+@container inbox-queue (max-width: 18rem) {
   .inbox-tabs .inbox-tab {
     flex-direction: column;
     justify-content: center;
     gap: 0;
     min-block-size: var(--target-min);
-    padding-inline: var(--space-1);
+    font-size: var(--text-xs);
   }
 }
 
 @media (max-width: 768px), (pointer: coarse) {
-  .inbox-tabs {
-    gap: var(--space-2);
-  }
-
   .inbox-tabs .inbox-tab,
   .inbox-search-row .inbox-filters-button {
     min-block-size: var(--target-min);

@@ -337,7 +337,7 @@ botão, campo, selo ou painel (§15).
 - **Deriva de:** composição do `ConversationPanel`; nenhum primitivo da §20.
 - **Anatomia:** mensagens seguidas do mesmo autor formam um grupo: avatar e
   nome uma vez (`--text-sm`, peso 600), balões com 4 px entre si e a hora em
-  `--text-xs` atenuada dentro de cada balão; 16 px entre grupos. A coluna do
+  `--text-xs` atenuada dentro de cada balão; 8 px entre grupos. A coluna do
   histórico é centralizada e não passa de `--inbox-thread-max-inline-size`
   (48rem no protótipo); o balão não passa de
   `--inbox-message-max-inline-size` (34rem no protótipo).
@@ -1357,6 +1357,12 @@ histórico em rolagem própria, sobre fundo pontilhado discreto e com datas
 centralizadas. No cabeçalho, Detalhes precede Mais ações. O rodapé separa
 a leitura da área de resposta, com o botão de anexos à esquerda do
 campo e gravação e envio à direita.
+
+No espaço de trabalho, busca e Filtros, abas, ações do cabeçalho e
+controles de resposta usam 8 px entre elementos vizinhos no desktop e no
+celular. A fila, o cabeçalho e a coluna de leitura usam 12 px de recuo
+mínimo nas bordas. Dentro de uma linha ou grupo de mensagens, o
+espaçamento compacto é de 4 px.
 
 ### Fila e leitura da conversa · INBOX-UX-08 (20/11/2026)
 

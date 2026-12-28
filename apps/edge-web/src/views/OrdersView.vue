@@ -21,6 +21,7 @@ import OrderListActions from '../components/order/OrderListActions.vue';
 import OrderListDeadline from '../components/order/OrderListDeadline.vue';
 import OrderPortfolioOverview from '../components/order/OrderPortfolioOverview.vue';
 import { commandKey, request } from '../lib/api-client.js';
+import { normalizePhone } from '../lib/contact-registration.js';
 import { dateTimeBR, formatPhoneNumber } from '../lib/format.js';
 import { openDialog } from '../lib/ui.js';
 import { downloadPdf, getOrderPdf, pdfFile } from '../lib/order-pdf.js';
@@ -56,6 +57,7 @@ import {
 
 const LIVE_REFRESH_DELAY_MS = 250;
 const SEARCH_DELAY_MS = 300;
+const INVALID_MANUAL_PHONE = 'Informe um telefone brasileiro válido com DDD.';
 const PAGE_SIZE = 25;
 // PED-02: coming back reads again at most eight pages, never the whole list.
 const RESTORE_LIMIT = 8 * PAGE_SIZE;
@@ -153,18 +155,21 @@ const newPhoneSearching = ref(false);
 const selectedContact = ref(null);
 const newContactName = ref('');
 const newContactPhone = ref('');
+const manualPhoneInput = ref(null);
+const normalizedNewPhone = computed(() =>
+  normalizePhone(newContactPhone.value.trim()),
+);
 const newContactEmail = ref('');
 const createErrorAlert = ref(null);
 const unverifiedPhoneNotice = ref(null);
 const contactSearching = ref(false);
-const contactCreating = ref(false);
 const orderCreating = ref(false);
 const createError = ref('');
 let contactController;
 let contactSearchTimer = 0;
 let newPhoneController;
 let newPhoneSearchTimer = 0;
-const checkedNewPhone = ref('');
+const newPhoneChecked = ref(false);
 let contactCreateKey = '';
 let detailsUpdateKey = '';
 let orderCreateKey = '';
@@ -387,10 +392,8 @@ const canCreateOrder = computed(() =>
   Boolean(
     selectedContact.value
       ? selectedContact.value.phoneSource !== 'site_unverified' &&
-          (selectedContact.value.phone ||
-            newContactPhone.value.replace(/\D/gu, '').length >= 10)
-      : newContactName.value.trim() &&
-          newContactPhone.value.replace(/\D/gu, '').length >= 10,
+          (selectedContact.value.phone || newContactPhone.value.trim())
+      : newContactName.value.trim() && newContactPhone.value.trim(),
   ),
 );
 const phoneSearchAmbiguous = computed(
@@ -508,14 +511,12 @@ function openNewOrder(event) {
   const dialog = newOrderDialog.value;
   if (!(dialog instanceof HTMLDialogElement)) return;
   contactController?.abort();
-  newPhoneController?.abort();
   if (contactSearchTimer) globalThis.clearTimeout(contactSearchTimer);
-  if (newPhoneSearchTimer) globalThis.clearTimeout(newPhoneSearchTimer);
+  cancelNewPhoneSearch();
   contactQuery.value = '';
   contactOptions.value = [];
   newPhoneMatches.value = [];
-  newPhoneSearching.value = false;
-  checkedNewPhone.value = '';
+  newPhoneChecked.value = false;
   selectedContact.value = null;
   newContactName.value = '';
   newContactPhone.value = '';
@@ -558,14 +559,13 @@ async function searchContacts() {
 /** @param {Record<string, any>} contact */
 function selectContact(contact) {
   contactController?.abort();
-  newPhoneController?.abort();
   if (contactSearchTimer) globalThis.clearTimeout(contactSearchTimer);
-  if (newPhoneSearchTimer) globalThis.clearTimeout(newPhoneSearchTimer);
+  cancelNewPhoneSearch();
   selectedContact.value = contact;
   contactQuery.value = contact.label;
   contactOptions.value = [];
   newPhoneMatches.value = [];
-  newPhoneSearching.value = false;
+  newPhoneChecked.value = false;
   createError.value = '';
   orderCreateKey = '';
   detailsUpdateKey = '';
@@ -578,7 +578,7 @@ async function changeSelectedContact() {
   selectedContact.value = null;
   contactQuery.value = '';
   newPhoneMatches.value = [];
-  checkedNewPhone.value = '';
+  newPhoneChecked.value = false;
   newContactPhone.value = '';
   newContactEmail.value = '';
   detailsUpdateKey = '';
@@ -586,7 +586,7 @@ async function changeSelectedContact() {
   contactSearchInput.value?.focus();
 }
 
-async function completeLegacyContact(contact) {
+async function completeLegacyContact(contact, phone) {
   detailsUpdateKey ||= commandKey();
   try {
     const response = await request(
@@ -594,7 +594,7 @@ async function completeLegacyContact(contact) {
       {
         body: {
           expectedVersion: contact.version,
-          phone: newContactPhone.value.trim(),
+          phone,
           ...(newContactEmail.value.trim()
             ? { email: newContactEmail.value.trim() }
             : {}),
@@ -615,7 +615,7 @@ async function completeLegacyContact(contact) {
       Number(cause?.status) === 409
         ? 'O cliente foi alterado ou esse telefone já está em outro cadastro. Busque pelo telefone e revise antes de continuar.'
         : Number(cause?.status) === 400
-          ? 'Informe um telefone brasileiro válido com DDD.'
+          ? INVALID_MANUAL_PHONE
           : 'Não foi possível salvar o telefone. Tente novamente.';
     await nextTick();
     createErrorAlert.value?.focus();
@@ -623,26 +623,21 @@ async function completeLegacyContact(contact) {
   }
 }
 
-async function createContact() {
+/** @param {string} phone */
+async function createContact(phone) {
   const displayName = newContactName.value.trim();
-  const phone = newContactPhone.value.trim();
   const email = newContactEmail.value.trim();
-  if (!displayName || !phone || contactCreating.value) return null;
-  contactCreating.value = true;
-  createError.value = '';
+  if (newPhoneMatches.value.length) {
+    createError.value =
+      'Esse telefone aparece em outros cadastros. Escolha um cliente da lista antes de criar o pedido.';
+    await nextTick();
+    createErrorAlert.value?.focus();
+    return null;
+  }
+  // The create command checks phone matches in the same transaction as the insert.
+  cancelNewPhoneSearch();
   contactCreateKey ||= commandKey();
   try {
-    if (checkedNewPhone.value !== phone.replace(/\D/gu, '')) {
-      const checked = await searchNewPhone();
-      if (!checked) return null;
-    }
-    if (newPhoneMatches.value.length) {
-      createError.value =
-        'Esse telefone aparece em outros cadastros. Escolha um cliente da lista antes de criar o pedido.';
-      await nextTick();
-      createErrorAlert.value?.focus();
-      return null;
-    }
     const response = await request('/api/v1/contacts', {
       body: { displayName, phone, ...(email ? { email } : {}) },
       idempotencyKey: contactCreateKey,
@@ -655,6 +650,7 @@ async function createContact() {
     contactCreateKey = '';
     return response.data.contact;
   } catch (cause) {
+    if (cause?.code === 'CONTACT_PHONE_MATCH') void searchNewPhone();
     createError.value =
       Number(cause?.status) === 400
         ? 'Confira o telefone e o e-mail informados.'
@@ -664,21 +660,22 @@ async function createContact() {
     await nextTick();
     createErrorAlert.value?.focus();
     return null;
-  } finally {
-    contactCreating.value = false;
   }
 }
 
-async function searchNewPhone() {
+function cancelNewPhoneSearch() {
+  globalThis.clearTimeout(newPhoneSearchTimer);
+  newPhoneSearchTimer = 0;
   newPhoneController?.abort();
-  const phone = newContactPhone.value.trim();
-  const digits = phone.replace(/\D/gu, '');
-  if (digits.length < 10 || selectedContact.value) {
-    newPhoneMatches.value = [];
-    checkedNewPhone.value = '';
-    newPhoneSearching.value = false;
-    return false;
-  }
+  newPhoneController = undefined;
+  newPhoneSearching.value = false;
+}
+
+async function searchNewPhone() {
+  const phone = normalizedNewPhone.value;
+  if (!phone || selectedContact.value || !newOrderDialog.value?.open) return;
+  cancelNewPhoneSearch();
+  newPhoneChecked.value = false;
   const currentController = new AbortController();
   newPhoneController = currentController;
   newPhoneSearching.value = true;
@@ -688,20 +685,11 @@ async function searchNewPhone() {
       method: 'POST',
       signal: currentController.signal,
     });
-    if (newContactPhone.value.trim() !== phone) return false;
+    if (newPhoneController !== currentController) return;
     newPhoneMatches.value = response.data.items;
-    checkedNewPhone.value = digits;
-    return true;
-  } catch (cause) {
-    if (
-      newPhoneController === currentController &&
-      cause?.name !== 'AbortError'
-    ) {
-      createError.value =
-        'Não foi possível conferir esse telefone. Tente novamente.';
-    }
-    if (newPhoneController === currentController) checkedNewPhone.value = '';
-    return false;
+    newPhoneChecked.value = true;
+  } catch {
+    // Leave the preview unset. Submission can still use the create command.
   } finally {
     if (newPhoneController === currentController)
       newPhoneSearching.value = false;
@@ -710,13 +698,21 @@ async function searchNewPhone() {
 
 async function createOrder() {
   if (!canCreateOrder.value || orderCreating.value) return;
+  const phone = normalizedNewPhone.value;
+  if (!selectedContact.value?.phone && !phone) {
+    createError.value = INVALID_MANUAL_PHONE;
+    await nextTick();
+    manualPhoneInput.value?.focus();
+    return;
+  }
   orderCreating.value = true;
   createError.value = '';
   try {
-    let contact = selectedContact.value ?? (await createContact());
+    let contact = selectedContact.value;
+    if (!contact && phone) contact = await createContact(phone);
     if (!contact) return;
-    if (!contact.phone) {
-      contact = await completeLegacyContact(contact);
+    if (!contact.phone && phone) {
+      contact = await completeLegacyContact(contact, phone);
       if (!contact) return;
     }
     orderCreateKey ||= commandKey();
@@ -756,16 +752,18 @@ watch(contactQuery, () => {
 watch(newContactName, () => {
   contactCreateKey = '';
 });
-watch([newContactPhone, newContactEmail], () => {
+watch([normalizedNewPhone, newContactEmail], () => {
   contactCreateKey = '';
   detailsUpdateKey = '';
 });
 watch(newContactPhone, () => {
-  newPhoneController?.abort();
-  if (newPhoneSearchTimer) globalThis.clearTimeout(newPhoneSearchTimer);
-  checkedNewPhone.value = '';
+  createError.value = '';
+});
+watch(normalizedNewPhone, (phone) => {
+  cancelNewPhoneSearch();
+  newPhoneChecked.value = false;
   newPhoneMatches.value = [];
-  if (newContactPhone.value.replace(/\D/gu, '').length < 10) return;
+  if (!phone || selectedContact.value) return;
   newPhoneSearchTimer = globalThis.setTimeout(() => {
     newPhoneSearchTimer = 0;
     void searchNewPhone();
@@ -1429,9 +1427,8 @@ onBeforeUnmount(() => {
   controller?.abort();
   portfolioController?.abort();
   contactController?.abort();
-  newPhoneController?.abort();
+  cancelNewPhoneSearch();
   if (contactSearchTimer) globalThis.clearTimeout(contactSearchTimer);
-  if (newPhoneSearchTimer) globalThis.clearTimeout(newPhoneSearchTimer);
   if (refreshTimer) globalThis.clearTimeout(refreshTimer);
   if (searchTimer) globalThis.clearTimeout(searchTimer);
   if (clockTimer) globalThis.clearInterval(clockTimer);
@@ -1454,6 +1451,8 @@ onBeforeUnmount(() => {
       ref="newOrderDialog"
       class="op-dialog manual-order-dialog"
       aria-labelledby="new-order-title"
+      @close="cancelNewPhoneSearch"
+      @cancel="orderCreating && $event.preventDefault()"
     >
       <h2 id="new-order-title">Novo pedido</h2>
       <p>
@@ -1470,6 +1469,7 @@ onBeforeUnmount(() => {
           v-model="contactQuery"
           type="search"
           autocomplete="off"
+          :disabled="orderCreating"
           aria-describedby="new-order-search-help"
         />
         <p id="new-order-search-help" class="op-hint">
@@ -1488,7 +1488,11 @@ onBeforeUnmount(() => {
         aria-label="Resultados da busca de clientes"
       >
         <li v-for="contact in contactOptions" :key="contact.id">
-          <button type="button" @click="selectContact(contact)">
+          <button
+            type="button"
+            :disabled="orderCreating"
+            @click="selectContact(contact)"
+          >
             Selecionar {{ contact.label }}
             <small v-if="contact.phone">
               {{ formatPhoneNumber(contact.phone) }} ·
@@ -1535,6 +1539,7 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="link-button"
+          :disabled="orderCreating"
           @click="changeSelectedContact"
         >
           Trocar cliente
@@ -1557,18 +1562,22 @@ onBeforeUnmount(() => {
       <fieldset
         v-if="selectedContact && !selectedContact.phone"
         class="manual-contact-create"
+        :disabled="orderCreating"
       >
         <legend>Completar telefone deste cliente</legend>
-        <p class="op-hint">
-          Para criar um pedido novo, informe o telefone deste cadastro legado.
+        <p id="legacy-phone-help" class="op-hint">
+          Informe o telefone com DDD para completar o cadastro e criar o pedido.
         </p>
         <label for="legacy-contact-phone">Telefone</label>
         <input
           id="legacy-contact-phone"
+          ref="manualPhoneInput"
           v-model="newContactPhone"
           type="tel"
           inputmode="tel"
           autocomplete="tel"
+          aria-describedby="legacy-phone-help"
+          :aria-invalid="createError === INVALID_MANUAL_PHONE || undefined"
           required
         />
         <label for="legacy-contact-email"
@@ -1582,11 +1591,14 @@ onBeforeUnmount(() => {
           maxlength="254"
         />
       </fieldset>
-      <fieldset v-if="!selectedContact" class="manual-contact-create">
+      <fieldset
+        v-if="!selectedContact"
+        class="manual-contact-create"
+        :disabled="orderCreating"
+      >
         <legend>Cliente novo</legend>
-        <p class="op-hint">
-          O telefone é obrigatório. O nome identifica a pessoa no CRM; e-mail é
-          opcional.
+        <p id="new-contact-phone-help" class="op-hint">
+          Informe o telefone com DDD. O +55 e o hífen são opcionais.
         </p>
         <label for="new-contact-name">Nome</label>
         <input
@@ -1600,17 +1612,20 @@ onBeforeUnmount(() => {
         <label for="new-contact-phone">Telefone</label>
         <input
           id="new-contact-phone"
+          ref="manualPhoneInput"
           v-model="newContactPhone"
           type="tel"
           inputmode="tel"
           autocomplete="tel"
+          aria-describedby="new-contact-phone-help"
+          :aria-invalid="createError === INVALID_MANUAL_PHONE || undefined"
           placeholder="(11) 99999-9999"
           required
         />
         <p v-if="newPhoneSearching" role="status">
           Conferindo cadastros com esse telefone…
         </p>
-        <p v-else-if="checkedNewPhone" role="status" aria-live="polite">
+        <p v-else-if="newPhoneChecked" role="status" aria-live="polite">
           {{
             newPhoneMatches.length
               ? `${newPhoneMatches.length} cadastro${newPhoneMatches.length === 1 ? '' : 's'} encontrado${newPhoneMatches.length === 1 ? '' : 's'} para esse telefone. Escolha um cliente da lista antes de criar o pedido.`
@@ -1669,7 +1684,7 @@ onBeforeUnmount(() => {
       <div class="op-dialog-actions">
         <button
           type="button"
-          :disabled="orderCreating || contactCreating"
+          :disabled="orderCreating"
           @click="newOrderDialog?.close()"
         >
           Cancelar
@@ -1677,7 +1692,7 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="primary"
-          :disabled="!canCreateOrder || orderCreating || contactCreating"
+          :disabled="!canCreateOrder || orderCreating"
           @click="createOrder"
         >
           Criar pedido

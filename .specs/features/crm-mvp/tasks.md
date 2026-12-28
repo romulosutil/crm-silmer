@@ -27,6 +27,15 @@ PR: [#551](https://github.com/romulosutil/crm-silmer/pull/551).
       responsabilidades, relações ou catálogo de módulos.
 - [x] Concluir gates locais e revisão QA; commit/push e PR seguem o fluxo linear.
 
+## PERF-SSE-02 — recuperação após recusa do SSE (28/12/2026)
+
+INT-3 e CONV-ACL-01. Se o navegador encerrar o canal de eventos após uma
+recusa HTTP, o CRM informa a pausa e retoma a partir do último cursor com
+intervalos progressivos. Logout e troca de escopo cancelam a tentativa.
+Testar a recusa no navegador, a preservação do cursor e a continuidade de
+Pedidos durante a pausa. Mantém o contrato da
+[ADR 114](../../../docs/adr/114-limitar-pendencias-e-transporte-sse.md).
+
 ## PERF-SSE-01 — filas e capacidade do SSE (15/12/2026)
 
 Manutenção de confiabilidade autorizada pelo proprietário. INT-3 e

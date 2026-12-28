@@ -231,6 +231,12 @@ reconecta pelo último evento recebido e relê a projeção autorizada após res
 sem expirar a sessão por lentidão. Slots, timers e assinatura são liberados uma
 única vez, inclusive em falha ou desconexão durante a preparação.
 [ADR 114](docs/adr/114-limitar-pendencias-e-transporte-sse.md).
+Após uma recusa HTTP que fecha o `EventSource`, o cliente informa a pausa
+das atualizações, revalida a sessão e abre uma nova conexão com o último
+cursor. O intervalo cresce de 5 a 60 segundos, com até um segundo de variação
+para distribuir as tentativas simultâneas. Enquanto o navegador já estiver
+reconectando, ele mantém a tentativa nativa. Encerrar o stream cancela qualquer
+nova tentativa agendada (PERF-SSE-02).
 Transferência remove conteúdo na UI e replay revalida antes de devolver recibo.
 A leitura comercial do Pedido permanece, com vínculo/metadados da conversa
 ocultos para quem não pode lê-la. Sem migração. [Runbook](docs/runbooks/conversation-visibility.md).

@@ -58,3 +58,81 @@ test('session expiration asks the shell to recheck access', () => {
     globalThis.EventSource = previousSource;
   }
 });
+
+test('retries a closed source with the last event cursor and cancels pending retries on close', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.method(Math, 'random', () => 0);
+  const previousSource = globalThis.EventSource;
+  /** @type {Source[]} */
+  const sources = [];
+  class Source extends globalThis.EventTarget {
+    static CLOSED = 2;
+    readyState = 0;
+    /** @param {string} url */
+    constructor(url) {
+      super();
+      this.url = url;
+      sources.push(this);
+    }
+    close() {
+      this.readyState = Source.CLOSED;
+    }
+    fail() {
+      this.close();
+      this.dispatchEvent(new globalThis.Event('error'));
+    }
+  }
+  globalThis.EventSource = /** @type {any} */ (Source);
+  /** @type {string[]} */
+  const states = [];
+  let sessionChecks = 0;
+  const stream = new LiveEventStream({
+    onChange() {},
+    onReset() {},
+    onSessionExpired() {
+      sessionChecks += 1;
+    },
+    onState: (state) => states.push(state),
+  });
+  try {
+    stream.start();
+    const first = sources[0];
+    first.dispatchEvent(
+      new globalThis.MessageEvent('inbox.order.changed', {
+        lastEventId: '37',
+        data: '{}',
+      }),
+    );
+    first.dispatchEvent(new globalThis.Event('error'));
+    assert.equal(states.at(-1), 'reconectando');
+    t.mock.timers.tick(60_000);
+    assert.equal(sources.length, 1);
+
+    first.fail();
+    assert.equal(states.at(-1), 'indisponível');
+    t.mock.timers.tick(4_999);
+    assert.equal(sources.length, 1);
+    t.mock.timers.tick(1);
+    assert.equal(sources[1].url, '/api/v1/events?topic=inbox&after=37');
+    sources[1].fail();
+    t.mock.timers.tick(9_999);
+    assert.equal(sources.length, 2);
+    t.mock.timers.tick(1);
+    const recovered = sources[2];
+    recovered.dispatchEvent(new globalThis.Event('open'));
+    assert.equal(states.at(-1), 'conectado');
+    first.dispatchEvent(new globalThis.MessageEvent('session.expired'));
+    assert.equal(sessionChecks, 0);
+
+    recovered.fail();
+    t.mock.timers.tick(5_000);
+    assert.equal(sources.length, 4);
+    sources[3].fail();
+    stream.close();
+    t.mock.timers.tick(60_000);
+    assert.equal(sources.length, 4);
+  } finally {
+    stream.close();
+    globalThis.EventSource = previousSource;
+  }
+});

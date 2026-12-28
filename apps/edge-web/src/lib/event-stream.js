@@ -14,6 +14,8 @@ const TOPIC_EVENTS = Object.freeze({
 });
 
 export const LIVE_TOPICS = Object.freeze(Object.keys(TOPIC_EVENTS));
+const FIRST_RETRY_MS = 5_000;
+const MAX_RETRY_MS = 60_000;
 
 export class LiveEventStream {
   /** @param {{onChange:(event:Record<string,any>)=>void,onReset:()=>void,onSessionExpired?:()=>void,onState:(state:string)=>void}} handlers */
@@ -25,48 +27,75 @@ export class LiveEventStream {
     this.cursor = '';
     this.source = null;
     this.topic = 'inbox';
+    this.retryDelay = FIRST_RETRY_MS;
+    /** @type {ReturnType<typeof globalThis.setTimeout>|null} */
+    this.retryTimer = null;
   }
 
   /** @param {string} [topic] @param {string} [cursor] */
   start(topic = this.topic, cursor = this.cursor) {
-    const nextTopic = TOPIC_EVENTS[topic] ? topic : 'inbox';
     this.close();
-    this.topic = nextTopic;
+    this.topic = TOPIC_EVENTS[topic] ? topic : 'inbox';
     this.cursor = cursor || this.cursor;
-    const query = new globalThis.URLSearchParams({ topic: nextTopic });
+    this.handlers.onState('conectando');
+    this.#connect();
+  }
+
+  #connect() {
+    const topic = this.topic;
+    const query = new globalThis.URLSearchParams({ topic });
     if (this.cursor) query.set('after', this.cursor);
     const Source = globalThis.EventSource;
     if (!Source) {
       this.handlers.onState('indisponível');
       return;
     }
-    this.handlers.onState('conectando');
-    this.source = new Source(`/api/v1/events?${query}`, {
+    const source = new Source(`/api/v1/events?${query}`, {
       withCredentials: true,
     });
-    this.source.addEventListener('open', () =>
-      this.handlers.onState('conectado'),
-    );
-    for (const name of TOPIC_EVENTS[nextTopic]) {
-      this.source.addEventListener(name, (event) => this.consume(event, false));
+    this.source = source;
+    /** @param {string} name @param {(event: MessageEvent) => void} handler */
+    const listen = (name, handler) => {
+      source.addEventListener(name, (event) => {
+        if (source === this.source)
+          handler(/** @type {MessageEvent} */ (event));
+      });
+    };
+    listen('open', () => {
+      this.retryDelay = FIRST_RETRY_MS;
+      this.handlers.onState('conectado');
+    });
+    for (const name of TOPIC_EVENTS[topic]) {
+      listen(name, (event) => this.consume(event, false));
     }
-    this.source.addEventListener('stream.reset', (event) =>
-      this.consume(event, true),
-    );
-    this.source.addEventListener('session.expired', (event) => {
+    listen('stream.reset', (event) => this.consume(event, true));
+    listen('session.expired', (event) => {
       if (event.lastEventId) this.cursor = event.lastEventId;
       this.handlers.onSessionExpired?.();
     });
-    this.source.addEventListener('message', (event) => {
+    listen('message', (event) => {
       const parsed = this.parse(event.data);
       if (parsed.type === 'stream.reset') this.consume(event, true);
-      else if (TOPIC_EVENTS[nextTopic].includes(parsed.type)) {
+      else if (TOPIC_EVENTS[topic].includes(parsed.type)) {
         this.consume(event, false);
       }
     });
-    this.source.addEventListener('error', () =>
-      this.handlers.onState('reconectando'),
-    );
+    listen('error', () => {
+      if (source.readyState !== Source.CLOSED) {
+        this.handlers.onState('reconectando');
+        return;
+      }
+      // HTTP refusals can close EventSource permanently. Only replace a
+      // closed source, since the browser already retries a connecting one.
+      if (this.retryTimer !== null) return;
+      const delay = this.retryDelay + Math.floor(Math.random() * 1_000);
+      this.retryDelay = Math.min(this.retryDelay * 2, MAX_RETRY_MS);
+      this.retryTimer = globalThis.setTimeout(() => {
+        this.retryTimer = null;
+        this.#connect();
+      }, delay);
+      this.handlers.onState('indisponível');
+    });
   }
 
   /** @param {MessageEvent} event @param {boolean} reset */
@@ -92,7 +121,11 @@ export class LiveEventStream {
   }
 
   close() {
-    if (this.source) this.source.close();
+    if (this.retryTimer !== null) globalThis.clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.retryDelay = FIRST_RETRY_MS;
+    const source = this.source;
     this.source = null;
+    source?.close();
   }
 }

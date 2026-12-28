@@ -2022,6 +2022,8 @@ test('refreshes the Inbox manually when live updates fail and keeps focus on liv
   await page.addInitScript(() => {
     const testGlobal = /** @type {any} */ (globalThis);
     class FakeEventSource extends globalThis.EventTarget {
+      static CLOSED = 2;
+      readyState = 0;
       constructor() {
         super();
         testGlobal.__inboxSource = this;
@@ -2085,6 +2087,44 @@ test('refreshes the Inbox manually when live updates fail and keeps focus on liv
   });
   await expect.poll(() => inboxQueries.length).toBeGreaterThan(beforeEvent);
   await expect(search).toBeFocused();
+});
+
+test('retoma atualizações de Pedidos após o servidor recusar a conexão ao vivo', async ({
+  page,
+}) => {
+  const now = new Date('2026-12-28T12:00:00Z');
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(new Date(now.getTime() + 1_000));
+  await mockCrm(page);
+  let attempts = 0;
+  await page.route('**/api/v1/events?**', async (route) => {
+    attempts += 1;
+    if (attempts === 1) {
+      await route.fulfill({
+        status: 429,
+        headers: { 'Retry-After': '1' },
+        json: { error: { code: 'SSE_CAPACITY_EXCEEDED' } },
+      });
+      return;
+    }
+    await route.fulfill({
+      contentType: 'text/event-stream',
+      body: 'id: 123\nevent: inbox.order.changed\ndata: {}\n\n',
+    });
+  });
+  await page.goto('/pedidos');
+  const status = page.locator('.connection-state');
+  await expect(status).toHaveAttribute('data-state', 'indisponível');
+  await expect(status).toContainText('Atualização automática pausada');
+  await expect(page.getByRole('button', { name: 'Novo pedido' })).toBeEnabled();
+  expect(attempts).toBe(1);
+  const recovered = page.waitForResponse(
+    (response) =>
+      response.url().includes('/api/v1/events?') && response.status() === 200,
+  );
+  await page.clock.runFor(6_500);
+  await recovered;
+  expect(attempts).toBe(2);
 });
 
 test('finds a new last message after the live event without moving search focus', async ({

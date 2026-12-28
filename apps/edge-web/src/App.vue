@@ -378,6 +378,8 @@ const connectionDetail = computed(() => {
     return 'Recarregue a página para ver os dados mais recentes';
   if (route.path === '/dashboard/agente')
     return 'Os números são consultados periodicamente. Confira abaixo o horário da última consulta';
+  if (connection.value === 'indisponível')
+    return 'Você pode continuar usando o CRM enquanto as atualizações automáticas estão pausadas';
   return connection.value === 'conectado'
     ? 'Atualização automática ativa'
     : 'Tentando manter os dados atualizados';
@@ -421,6 +423,7 @@ const stream = new LiveEventStream({
   },
   onState(value) {
     connection.value = value;
+    if (value === 'indisponível') void refreshShellSession();
     if (value === 'conectado' && lastUpdatedAt.value === 0) {
       lastUpdatedAt.value = Date.now();
     }

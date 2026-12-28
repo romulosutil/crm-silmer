@@ -518,7 +518,7 @@ for (const size of [
     const page = await context.newPage();
     await open(page, context, '/inbox', {}, { origin: baseURL });
     const filters = page.locator(
-      '.inbox-search-row #inbox-filters-slot > button.inbox-filters-button',
+      '.inbox-search-row > button.inbox-filters-button',
     );
     await expect(filters).toBeVisible();
     const search = page.locator('#inbox-search');

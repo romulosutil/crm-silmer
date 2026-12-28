@@ -1573,7 +1573,7 @@ test('never offers to hand the conversation back to the AI and keeps the actions
   // sequence with no gap where the removed button was. PCX-13: "Encerrar
   // conversa" left the header for "Mais" and no primary sits here.
   await createOrder.focus();
-  for (const name of ['Mais ações', 'Detalhes do atendimento']) {
+  for (const name of ['Detalhes do atendimento', 'Mais ações']) {
     await page.keyboard.press('Tab');
     await expect(actions.getByRole('button', { name })).toBeFocused();
   }
@@ -2148,7 +2148,7 @@ test('finds a new last message after the live event without moving search focus'
   ).toBeVisible();
   const search = page.locator('#inbox-search');
   await expect(page.locator('#inbox-search-help')).toContainText(
-    'nas conversas carregadas',
+    'na lista carregada',
   );
   await search.fill('Mensagem nova');
   await expect(search).toBeFocused();

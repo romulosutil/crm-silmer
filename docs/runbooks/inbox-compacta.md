@@ -8,6 +8,11 @@ MED-01..03/09..13/16/19/25. Apresentação autorizada pelo proprietário em
 
 ## Uso da conversa
 
+Na coluna Conversas, use a busca para localizar um contato nas conversas
+carregadas e Filtros para mudar o recorte. As abas mostram quem precisa
+responder. No celular, a seta do cabeçalho volta à fila. No desktop,
+Ampliar conversa recolhe a fila e Mostrar lista de conversas a recupera.
+
 O cabeçalho concentra o nome e o contexto essencial. O nome abre o cadastro
 em painel sobreposto; Detalhes abre Atendimento, com Pedidos e assuntos e
 Resumo. Fechar pelo botão ou Escape devolve o foco ao acionador. O painel

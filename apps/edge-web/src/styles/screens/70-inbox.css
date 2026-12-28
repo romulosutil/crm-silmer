@@ -32,30 +32,6 @@
   padding: var(--space-2);
 }
 
-.inbox-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-}
-
-/* The top bar already names the page beside the company; the h1 stays for
-   headings navigation and the focus on arrival. The phone shows it. */
-.inbox-title {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
-.inbox-search {
-  padding: var(--space-2);
-  border-block-end: 1px solid var(--color-border-subtle);
-}
-
 .inbox-search .search-field {
   position: relative;
   align-items: center;
@@ -100,53 +76,8 @@
   color: var(--color-text-muted);
   font-size: var(--text-sm);
 }
-.inbox-search .inbox-search-hint {
-  grid-column: 1 / -1;
-  margin-block-start: var(--space-2);
-}
-
 .inbox-active-filter .quiet {
   min-block-size: var(--control-height-sm);
-}
-
-/* RFC 052: the four turn tabs, one segmented row. Selection is neutral
-   (RFC 022): the brand color is kept for the primary action of each region. */
-.inbox-tabs {
-  display: flex;
-  gap: 0.125rem;
-  max-inline-size: 100%;
-  padding: 0.1875rem;
-  overflow-x: auto;
-  background: var(--color-surface-raised);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-md);
-  scrollbar-width: thin;
-}
-
-.inbox-tabs .inbox-tab {
-  flex: none;
-  gap: var(--space-2);
-  min-block-size: calc(var(--control-height) - 0.5rem);
-  padding: 0 var(--space-3);
-  color: var(--color-text-muted);
-  white-space: nowrap;
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-sm);
-  box-shadow: none;
-}
-
-.inbox-tabs .inbox-tab:hover:not(:disabled) {
-  color: var(--color-text);
-  background: var(--color-surface-active);
-}
-
-.inbox-tabs .inbox-tab[aria-selected='true'],
-.inbox-tabs .inbox-tab[aria-selected='true']:hover:not(:disabled) {
-  color: var(--color-text);
-  font-weight: 600;
-  background: var(--color-surface);
-  box-shadow: var(--elevation-panel);
 }
 
 .inbox-tab-count {
@@ -165,51 +96,6 @@
 .inbox-tab-count[data-tone='attention'] {
   color: var(--status-warning-text);
   background: var(--status-warning-surface);
-}
-
-/* design.md §4, RFC 024: on any touch screen, a tablet included, each
-   tab is a 44 px target with 8 px between them. */
-@media (pointer: coarse) {
-  .inbox-tabs {
-    gap: var(--space-2);
-  }
-
-  .inbox-tabs .inbox-tab {
-    min-block-size: var(--target-min);
-  }
-}
-
-/* RFC 052: on a phone the four tabs are a 2×2 grid across the width, so
-   they fit down to 320 px without scrolling sideways. */
-@media (max-width: 768px) {
-  .inbox-page .inbox-tabs[role='tablist'] {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-2);
-    inline-size: 100%;
-    overflow: visible;
-  }
-
-  .inbox-page .inbox-tabs[role='tablist'] .inbox-tab {
-    justify-content: space-between;
-    min-inline-size: 0;
-    min-block-size: var(--target-min);
-    padding-inline: var(--space-3) var(--space-2);
-    white-space: nowrap;
-  }
-
-  .inbox-tabs[role='tablist'] .inbox-tab-label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-}
-
-/* At 320 px a narrower inset keeps "Sem retorno" and "Aguardando" whole
-   beside their counts. */
-@media (max-width: 359px) {
-  .inbox-page .inbox-tabs[role='tablist'] .inbox-tab {
-    padding-inline: var(--space-2);
-  }
 }
 
 .inbox-notice {
@@ -279,6 +165,13 @@
 /* List ------------------------------------------------------------------ */
 .inbox-list-pane {
   overflow: hidden;
+}
+
+.inbox-bucket-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
 }
 
 .inbox-list-summary {
@@ -405,7 +298,7 @@
 }
 
 /* The notice of marks out of sight sits between the summary and the list. */
-.inbox-list-pane > .inbox-unread-notice {
+.inbox-bucket-panel > .inbox-unread-notice {
   flex: none;
   margin: var(--space-2) var(--space-2) 0;
 }
@@ -459,6 +352,7 @@
   align-items: center;
   gap: var(--space-2) var(--space-3);
   padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
   border-block-end: 1px solid var(--color-border-subtle);
 }
 
@@ -721,26 +615,25 @@
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
-  background: var(--inbox-history-surface);
+  background-color: var(--inbox-history-surface);
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--color-text-muted) 15%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: var(--space-6) var(--space-6);
   list-style: none;
 }
 
 .thread-day {
-  display: flex;
-  align-items: center;
-  justify-self: stretch;
-  gap: var(--space-3);
+  justify-self: center;
   margin-block-end: var(--space-3);
+  padding: var(--space-1) var(--space-3);
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
-}
-
-.thread-day::before,
-.thread-day::after {
-  content: '';
-  flex: 1;
-  border-block-start: 1px solid var(--color-border);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-pill);
 }
 
 .thread > :first-child {
@@ -995,7 +888,8 @@
   min-block-size: 0;
   padding: var(--space-3)
     max(var(--space-4), calc((100% - var(--inbox-thread-max-inline-size)) / 2));
-  background: var(--inbox-history-surface);
+  background: var(--color-surface);
+  border-block-start: 1px solid var(--color-border-subtle);
 }
 
 /* MED-31: a tall attachment scrolls inside its review, leaving both the
@@ -1085,7 +979,7 @@
 .inbox-composer .media-composer__toolbar {
   flex: none;
   padding: var(--space-1);
-  background: var(--color-surface-raised);
+  background: var(--color-surface-muted);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-xl);
 }
@@ -1425,42 +1319,6 @@
     padding: var(--space-3);
   }
 
-  .inbox-title {
-    position: static;
-    inline-size: auto;
-    block-size: auto;
-    margin: 0;
-    overflow: visible;
-    clip: auto;
-    font-size: var(--text-xl);
-    white-space: normal;
-  }
-
-  /* Shortcuts keep their DOM order above the explicit filter action. */
-  .inbox-filters-button {
-    margin-inline-start: 0;
-  }
-
-  .inbox-tabs {
-    flex: 1 1 100%;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    order: 0;
-  }
-
-  .inbox-tabs .inbox-tab {
-    flex: 1 1 0;
-    gap: var(--space-1);
-    min-inline-size: 0;
-    padding-inline: var(--space-1);
-    white-space: normal;
-  }
-
-  .inbox-active-filter {
-    flex: 1 1 100%;
-    order: 2;
-  }
-
   .inbox-workspace,
   .inbox-workspace[data-context='open'] {
     grid-template-columns: minmax(0, 1fr);
@@ -1476,18 +1334,6 @@
     padding: 0;
   }
 
-  /* The h1 stays for headings navigation; the filters give way. */
-  .inbox-page[data-view='conversation'] .inbox-title {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-
-  .inbox-page[data-view='conversation'] .inbox-toolbar,
   .inbox-page[data-view='conversation'] .inbox-list-pane,
   .inbox-page[data-view='conversation'] > .inbox-notice {
     display: none;
@@ -1836,7 +1682,7 @@
   inline-size: var(--space-10);
   block-size: var(--space-10);
   margin-inline-end: var(--space-1);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-pill);
   color: var(--color-text);
   background: var(--color-selected);
   font-size: var(--text-sm);
@@ -1923,88 +1769,17 @@
   }
 }
 
-/* INBOX-UX-04: approved compact workspace; the existing commands are unchanged. */
-.page.inbox-page .inbox-title {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.inbox-viewbar {
-  display: flex;
-  align-items: baseline;
-}
-.inbox-viewbar .inbox-toolbar {
-  flex: 1;
-  min-inline-size: 0;
-  padding: var(--space-2) var(--space-3) var(--space-3);
-}
 .inbox-filters-button .app-icon {
   inline-size: var(--space-4);
   block-size: var(--space-4);
 }
-@media (min-width: 1000px) {
-  .page.inbox-page:not([data-expanded='true']) .inbox-title {
-    position: static;
-    inline-size: auto;
-    block-size: auto;
-    margin: 0 var(--space-4) 0 var(--space-3);
-    overflow: visible;
-    clip: auto;
-    clip-path: none;
-    font-size: var(--text-xl);
-    letter-spacing: -0.025em;
-  }
-  .inbox-toolbar > .inbox-filters-button {
-    margin-inline-start: auto;
-  }
-  .inbox-toolbar > .inbox-active-filter {
-    flex-basis: 100%;
-  }
-}
 @media (min-width: 769px) {
-  /* The top toolbar reduces the conversation's percentage-based budget.
-     Keep the ordinary suggestion's decisions visible without taking more
-     than its content needs; expanded/mobile conversations keep their budget. */
+  /* Keep the ordinary suggestion's decisions visible in the split view. */
   .inbox-page:not([data-expanded='true'])
     .inbox-conversation
     > .order-assistance {
     max-block-size: calc(30% + var(--space-4));
   }
-}
-.inbox-tab-label {
-  min-inline-size: 0;
-}
-.inbox-page .inbox-search {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
-  border-block-end: 0;
-}
-.inbox-search .search-field,
-.inbox-search input {
-  min-inline-size: 0;
-}
-/* D6: on a phone "Filtros" joins the search on one row (the slot receives the
-   button); on larger screens the slot stays empty and takes no space. */
-.inbox-search-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.inbox-search-row .search-field {
-  flex: 1 1 0;
-  min-inline-size: 0;
-}
-.inbox-filters-slot {
-  display: contents;
-}
-.inbox-filters-slot > .inbox-filters-button {
-  flex: none;
-  min-block-size: var(--target-min);
 }
 /* P1-D: the list error carries its retry beside the text. */
 .inbox-list-error {
@@ -2083,13 +1858,17 @@
   min-block-size: var(--control-height);
   padding: var(--space-2);
 }
+@media (pointer: coarse) {
+  .inbox-expand-toggle {
+    min-block-size: var(--target-min);
+  }
+}
 .context-assistance {
   min-inline-size: 0;
 }
 .inbox-page[data-expanded='true'] .inbox-workspace {
   grid-template-columns: minmax(0, 1fr);
 }
-.inbox-page[data-expanded='true'] .inbox-toolbar,
 .inbox-page[data-expanded='true'] .inbox-list-pane {
   display: none;
 }
@@ -2256,10 +2035,10 @@
     grid-area: 1 / 2;
   }
   .inbox-page .conv-more > button {
-    grid-area: 1 / 3;
+    grid-area: 1 / 4;
   }
   .inbox-page .conv-actions > .conv-context-toggle {
-    grid-area: 1 / 4;
+    grid-area: 1 / 3;
   }
   .inbox-page .conv-order-link {
     grid-area: 2 / 2 / auto / -1;
@@ -2278,26 +2057,9 @@
     grid-area: 3 / 2 / auto / -1;
     justify-self: start;
   }
-  .inbox-page .inbox-tabs .inbox-tab,
-  .inbox-page .inbox-filters-button {
-    min-block-size: var(--target-min);
-  }
   .inbox-page .inbox-list-pane {
     border: 0;
     border-radius: 0;
-  }
-  .inbox-page .inbox-toolbar {
-    padding-block-end: var(--space-2);
-  }
-}
-@media (pointer: coarse) {
-  .inbox-page .inbox-tabs {
-    gap: var(--space-2);
-  }
-  .inbox-page .inbox-tabs .inbox-tab,
-  .inbox-filters-button,
-  .inbox-expand-toggle {
-    min-block-size: var(--target-min);
   }
 }
 

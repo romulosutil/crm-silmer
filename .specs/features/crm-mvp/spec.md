@@ -134,6 +134,17 @@ Sinal não quita, pagamento não confirma pedido e o check financeiro segue em
 dados e API, sem operação pela interface ([ADR 074](../../../docs/adr/074-retirada-da-pagina-financeiro.md)).
 Entrega [COB-DEL-01](../order-billing/tasks.md).
 
+## Navegação da Caixa por conversas — PCX-19k (28/12/2026)
+
+Tarefa INBOX-UX-09. A fila SHALL agrupar busca, Filtros, abas e chips na
+coluna Conversas no desktop e na tela de lista no celular. Esta disposição
+substitui a barra compartilhada descrita em PCX-18a. As abas preservam a
+classificação, as contagens e os atalhos por teclado de PCX-19. O histórico
+SHALL separar visualmente os dias e distinguir entradas e saídas, com
+autor e horário acessíveis. Detalhes e Mais ações ficam no cabeçalho, nessa
+ordem. Anexos, áudio e envio ficam disponíveis no compositor conforme as
+permissões e estados da conversa.
+
 ## Filtros horizontais da Inbox — PCX-18 (05/11/2026)
 
 Tarefa INBOX-UX-06, autorizada pelo proprietário no chat com a captura local

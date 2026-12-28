@@ -365,6 +365,19 @@ for (const [appearance, width, height] of /** @type {const} */ ([
       'data-theme',
       appearance,
     );
+    const queue = page.getByRole('region', { name: 'Conversas', exact: true });
+    const search = queue.getByRole('searchbox');
+    const filters = queue.getByRole('button', { name: 'Filtros', exact: true });
+    const tabs = queue.getByRole('tablist', { name: 'Vez de responder' });
+    await expect(search).toBeVisible();
+    await expect(tabs).toBeVisible();
+    await filters.focus();
+    await filters.press('Enter');
+    await expect(
+      page.getByRole('dialog', { name: 'Filtrar conversas' }),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(filters).toBeFocused();
     const row = page.locator('[data-conversation-id="r-joao"]');
     const rows = page
       .getByRole('list', { name: 'Conversas', exact: true })

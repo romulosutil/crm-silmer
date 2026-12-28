@@ -1109,7 +1109,7 @@ test.describe('INBOX-RD-04: cabeçalho no celular', () => {
           expect(box.height).toBeGreaterThanOrEqual(44);
         for (const box of [back, more, details])
           expect(box.width).toBeGreaterThanOrEqual(44);
-        expect(Math.round(details.left - more.right)).toBe(8);
+        expect(Math.round(more.left - details.right)).toBe(8);
         expect(boxes.fits).toBe(true);
         expect(boxes.head.height).toBeLessThanOrEqual(130);
       });

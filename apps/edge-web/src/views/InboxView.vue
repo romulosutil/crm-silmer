@@ -3388,67 +3388,7 @@ onBeforeUnmount(() => {
     :data-view="workspaceView"
     :data-expanded="conversationExpanded || undefined"
   >
-    <div class="inbox-viewbar">
-      <h1 ref="heading" class="inbox-title" tabindex="-1">Caixa de Entrada</h1>
-      <div class="inbox-toolbar">
-        <!-- RFC 052 (INBOX-VEZ-02): whose turn it is, one tab per conversation.
-           Selection stays neutral (RFC 022); the count names the tab. -->
-        <InboxTabs
-          v-if="showBuckets"
-          :bucket="bucket"
-          :counts="counts"
-          @select="selectBucket"
-        />
-
-        <!-- D6: on a phone the button leaves the toolbar and sits on the search
-           row (the slot below); the same element, moved by the Teleport. -->
-        <Teleport to="#inbox-filters-slot" defer :disabled="!isPhone">
-          <button
-            ref="filtersButton"
-            type="button"
-            class="inbox-filters-button"
-            aria-haspopup="dialog"
-            aria-label="Filtros"
-            title="Filtrar conversas"
-            :aria-expanded="filtersOpen"
-            :data-active="activeFilters.length ? 'true' : undefined"
-            @click="openFilters"
-          >
-            <AppIcon name="filters" />Filtros
-            <span v-if="activeFilters.length" class="inbox-tab-count"
-              >{{ activeFilters.length
-              }}<span class="sr-only">
-                {{ activeFilters.length === 1 ? 'ativo' : 'ativos' }}</span
-              ></span
-            >
-          </button>
-        </Teleport>
-
-        <div
-          v-if="activeFilters.length"
-          class="inbox-active-filter"
-          role="group"
-          aria-labelledby="inbox-active-filter-label"
-        >
-          <span id="inbox-active-filter-label">Filtro:</span>
-          <FilterChip
-            v-for="filter in activeFilters"
-            :key="filter.key"
-            :label="filter.label"
-            :remove-label="`Remover filtro ${filter.label}`"
-            @remove="removeFilter(filter.key)"
-          />
-          <button
-            v-if="activeFilters.length > 1"
-            type="button"
-            class="quiet"
-            @click="clearFilters"
-          >
-            Limpar filtros
-          </button>
-        </div>
-      </div>
-    </div>
+    <h1 ref="heading" class="sr-only" tabindex="-1">Caixa de Entrada</h1>
     <Teleport to="#inbox-view-tools" defer>
       <button
         v-if="active && !isPhone"
@@ -3575,14 +3515,8 @@ onBeforeUnmount(() => {
       class="inbox-workspace"
       :data-context="active && contextOpen ? 'open' : 'closed'"
     >
-      <div
-        id="inbox-bucket-panel"
-        class="inbox-list-pane"
-        :role="showBuckets ? 'tabpanel' : undefined"
-        :aria-label="
-          showBuckets ? `Conversas em ${activeBucket.name}` : undefined
-        "
-      >
+      <section class="inbox-list-pane" aria-labelledby="inbox-queue-title">
+        <h2 id="inbox-queue-title" class="inbox-queue-title">Conversas</h2>
         <div class="inbox-search" role="search">
           <label for="inbox-search" class="sr-only"
             >Buscar nas conversas exibidas</label
@@ -3595,7 +3529,7 @@ onBeforeUnmount(() => {
                 ref="searchInput"
                 v-model="query"
                 type="search"
-                placeholder="Buscar conversa"
+                placeholder="Buscar"
                 aria-describedby="inbox-search-help"
               />
               <button
@@ -3609,112 +3543,178 @@ onBeforeUnmount(() => {
                 <AppIcon name="close" />
               </button>
             </div>
-            <span id="inbox-filters-slot" class="inbox-filters-slot"></span>
+            <button
+              ref="filtersButton"
+              type="button"
+              class="inbox-filters-button"
+              aria-haspopup="dialog"
+              aria-label="Filtros"
+              :aria-describedby="
+                activeFilters.length ? 'inbox-filters-count' : undefined
+              "
+              title="Filtrar conversas"
+              :aria-expanded="filtersOpen"
+              :data-active="activeFilters.length ? 'true' : undefined"
+              @click="openFilters"
+            >
+              <AppIcon name="filters" />
+              <span class="inbox-filters-label">Filtros</span>
+              <span
+                v-if="activeFilters.length"
+                id="inbox-filters-count"
+                class="inbox-tab-count"
+                >{{ activeFilters.length
+                }}<span class="sr-only">
+                  {{ activeFilters.length === 1 ? 'ativo' : 'ativos' }}</span
+                ></span
+              >
+            </button>
           </div>
 
           <AppHint id="inbox-search-help" class="inbox-search-hint"
-            >Busca nas conversas carregadas.<span class="sr-only">
+            >Busca na lista carregada.<span class="sr-only">
               Por contato, telefone ou última mensagem.</span
             ></AppHint
           >
         </div>
 
-        <p
-          ref="listSummary"
-          class="inbox-list-summary"
-          role="status"
-          :aria-live="summaryAnnounces ? undefined : 'off'"
-          tabindex="-1"
-        >
-          {{
-            loading
-              ? 'Carregando conversas…'
-              : listUnsupported
-                ? 'Lista indisponível'
-                : visibleConversationLabel
-          }}
-          <span
-            v-if="!loading && showBuckets && !listUnsupported"
-            class="inbox-list-order"
-            >{{ activeBucket.order }}</span
+        <div v-if="showBuckets || activeFilters.length" class="inbox-toolbar">
+          <InboxTabs
+            v-if="showBuckets"
+            :bucket="bucket"
+            :counts="counts"
+            @select="selectBucket"
+          />
+          <div
+            v-if="activeFilters.length"
+            class="inbox-active-filter"
+            role="group"
+            aria-labelledby="inbox-active-filter-label"
           >
-        </p>
-        <!-- INBOX-RD-02: marks out of sight. Not a live region: the shell
-             announces each arrival once. -->
-        <div
-          v-if="unreadNotice"
-          class="inbox-notice inbox-live-notice inbox-unread-notice"
-        >
-          <p>{{ unreadNotice }}</p>
-          <button type="button" class="quiet" @click="showUnread">
-            Ver mensagens novas
-          </button>
-        </div>
-        <ul
-          ref="conversationList"
-          class="inbox-list"
-          aria-label="Conversas"
-          :aria-busy="loading || loadingMore"
-          @scroll.passive="measureUnreadView"
-        >
-          <li
-            v-for="{ conversation, time, badges, line } in rowCards"
-            :key="conversation.id"
-          >
-            <!-- RFC 052 card: who and how long; what was said; up to two seals. -->
-            <ConversationCard
-              :conversation="conversation"
-              :time="time"
-              :badges="badges"
-              :line="line"
-              :current="activeId === conversation.id"
-              @open="openConversation"
+            <span id="inbox-active-filter-label">Filtro:</span>
+            <FilterChip
+              v-for="filter in activeFilters"
+              :key="filter.key"
+              :label="filter.label"
+              :remove-label="`Remover filtro ${filter.label}`"
+              @remove="removeFilter(filter.key)"
             />
-          </li>
-          <li v-if="nextCursor || moreNeedsRefresh" class="empty-list">
-            <p v-if="moreError" role="alert">{{ moreError }}</p>
             <button
+              v-if="activeFilters.length > 1"
               type="button"
               class="quiet"
-              :aria-disabled="
-                loading || loadingMore || refreshingList ? 'true' : undefined
-              "
-              @click="loadMoreConversations"
+              @click="clearFilters"
             >
-              {{
-                moreNeedsRefresh
-                  ? 'Atualizar lista'
-                  : loadingMore
-                    ? 'Carregando mais conversas…'
-                    : 'Ver mais conversas'
-              }}
+              Limpar filtros
             </button>
-          </li>
-          <li
-            v-if="
-              !loading && !filtered.length && !listUnsupported && !listError
-            "
-            class="empty-list"
+          </div>
+        </div>
+
+        <div
+          id="inbox-bucket-panel"
+          class="inbox-bucket-panel"
+          :role="showBuckets ? 'tabpanel' : undefined"
+          :aria-label="
+            showBuckets ? `Conversas em ${activeBucket.name}` : undefined
+          "
+        >
+          <p
+            ref="listSummary"
+            class="inbox-list-summary"
+            role="status"
+            :aria-live="summaryAnnounces ? undefined : 'off'"
+            tabindex="-1"
           >
-            <template v-if="query">
-              <h2>Nenhuma conversa encontrada</h2>
-              <p>Revise a busca informada.</p>
-            </template>
-            <!-- PCX-14: nothing matches the filter, which is not an empty Inbox. -->
-            <template v-else-if="filteredByChoice">
-              <h2>Nenhuma conversa com esse filtro</h2>
-              <p>Volte para todas as conversas ou escolha outro filtro.</p>
-              <button type="button" @click="clearFilters">
-                Limpar filtros
+            {{
+              loading
+                ? 'Carregando conversas…'
+                : listUnsupported
+                  ? 'Lista indisponível'
+                  : visibleConversationLabel
+            }}
+            <span
+              v-if="!loading && showBuckets && !listUnsupported"
+              class="inbox-list-order"
+              >{{ activeBucket.order }}</span
+            >
+          </p>
+          <!-- INBOX-RD-02: marks out of sight. Not a live region: the shell
+               announces each arrival once. -->
+          <div
+            v-if="unreadNotice"
+            class="inbox-notice inbox-live-notice inbox-unread-notice"
+          >
+            <p>{{ unreadNotice }}</p>
+            <button type="button" class="quiet" @click="showUnread">
+              Ver mensagens novas
+            </button>
+          </div>
+          <ul
+            ref="conversationList"
+            class="inbox-list"
+            aria-label="Conversas"
+            :aria-busy="loading || loadingMore"
+            @scroll.passive="measureUnreadView"
+          >
+            <li
+              v-for="{ conversation, time, badges, line } in rowCards"
+              :key="conversation.id"
+            >
+              <!-- RFC 052 card: who and how long; what was said; up to two seals. -->
+              <ConversationCard
+                :conversation="conversation"
+                :time="time"
+                :badges="badges"
+                :line="line"
+                :current="activeId === conversation.id"
+                @open="openConversation"
+              />
+            </li>
+            <li v-if="nextCursor || moreNeedsRefresh" class="empty-list">
+              <p v-if="moreError" role="alert">{{ moreError }}</p>
+              <button
+                type="button"
+                class="quiet"
+                :aria-disabled="
+                  loading || loadingMore || refreshingList ? 'true' : undefined
+                "
+                @click="loadMoreConversations"
+              >
+                {{
+                  moreNeedsRefresh
+                    ? 'Atualizar lista'
+                    : loadingMore
+                      ? 'Carregando mais conversas…'
+                      : 'Ver mais conversas'
+                }}
               </button>
-            </template>
-            <template v-else>
-              <h2>{{ activeBucket.emptyTitle }}</h2>
-              <p>{{ activeBucket.emptyText }}</p>
-            </template>
-          </li>
-        </ul>
-      </div>
+            </li>
+            <li
+              v-if="
+                !loading && !filtered.length && !listUnsupported && !listError
+              "
+              class="empty-list"
+            >
+              <template v-if="query">
+                <h2>Nenhuma conversa encontrada</h2>
+                <p>Revise a busca informada.</p>
+              </template>
+              <!-- PCX-14: nothing matches the filter, which is not an empty Inbox. -->
+              <template v-else-if="filteredByChoice">
+                <h2>Nenhuma conversa com esse filtro</h2>
+                <p>Volte para todas as conversas ou escolha outro filtro.</p>
+                <button type="button" @click="clearFilters">
+                  Limpar filtros
+                </button>
+              </template>
+              <template v-else>
+                <h2>{{ activeBucket.emptyTitle }}</h2>
+                <p>{{ activeBucket.emptyText }}</p>
+              </template>
+            </li>
+          </ul>
+        </div>
+      </section>
 
       <section
         ref="conversationPane"
@@ -3820,6 +3820,19 @@ onBeforeUnmount(() => {
               >
                 Criar pedido
               </button>
+              <button
+                ref="contextToggle"
+                type="button"
+                class="quiet conv-context-toggle"
+                title="Detalhes do atendimento"
+                aria-label="Detalhes do atendimento"
+                aria-controls="inbox-context"
+                :aria-expanded="contextOpen"
+                @click="toggleContext()"
+              >
+                <AppIcon name="panel" />
+                <span class="conv-details-label">Detalhes</span>
+              </button>
               <div
                 v-if="hasMoreActions"
                 class="conv-more"
@@ -3885,19 +3898,6 @@ onBeforeUnmount(() => {
                   </div>
                 </AnchoredPopover>
               </div>
-              <button
-                ref="contextToggle"
-                type="button"
-                class="quiet conv-context-toggle"
-                title="Detalhes do atendimento"
-                aria-label="Detalhes do atendimento"
-                aria-controls="inbox-context"
-                :aria-expanded="contextOpen"
-                @click="toggleContext()"
-              >
-                <AppIcon name="panel" />
-                <span class="conv-details-label">Detalhes</span>
-              </button>
             </div>
           </header>
 

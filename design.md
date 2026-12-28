@@ -1347,6 +1347,17 @@ dela continua no modelo anterior.
 
 ## 21. Caixa de Entrada refinada — INBOX-RD (11/11/2026)
 
+### Navegação por conversas · INBOX-UX-09 (28/12/2026)
+
+A coluna Conversas reúne a busca, Filtros, abas com contagem e chips ativos.
+As quatro abas formam duas linhas e os contadores passam para baixo dos
+rótulos quando a coluna fica estreita. O botão Filtros conserva o nome
+acessível na versão compacta por ícone. A coluna de conversa mantém o
+histórico em rolagem própria, sobre fundo pontilhado discreto e com datas
+centralizadas. No cabeçalho, Detalhes precede Mais ações. O rodapé separa
+a leitura da área de resposta, com o botão de anexos à esquerda do
+campo e gravação e envio à direita.
+
 ### Fila e leitura da conversa · INBOX-UX-08 (20/11/2026)
 
 O vendedor decide qual conversa abrir pela identidade, pelo tempo de espera e pela última mensagem. Na fila, a primeira linha reúne nome e tempo, a prévia ocupa até duas linhas e os estados vêm abaixo. As iniciais cedem espaço ao nome quando a coluna fica estreita. A indicação de espera vencida usa texto e cor semântica. A busca explicita que alcança as conversas carregadas.

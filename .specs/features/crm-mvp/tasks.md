@@ -1182,6 +1182,13 @@ em claro/escuro, desktop, celular e 320 px. Detalhes no runbook.
 
 Operação e rollback em [inbox-compacta](../../../docs/runbooks/inbox-compacta.md).
 
+## INBOX-UX-09 — Navegação da Caixa por conversas
+
+PCX-19k, PCX-18b/c e INBOX-RD-03/04/05. Agrupar busca, filtros e abas na
+fila, dar contraste ao histórico e ao compositor e posicionar Mais ações
+depois de Detalhes. Conferir desktop, tablet, celular, temas e retorno do
+foco de Filtros. A fronteira da mudança é a interface Vue da Caixa.
+
 ## INBOX-UX-08 — Redesenho da fila e do histórico
 
 INB-01, AGT-03 e PCX-16f. A fila apresenta nome, espera, prévia e estados em ordem de leitura. O histórico agrupa as mensagens por dia, distingue os interlocutores e mantém as ferramentas de resposta junto ao campo de texto. As regressões usam uma fila e um atendimento preenchidos, em temas claro e escuro, no desktop e no celular. Os padrões e tokens estão na seção 21 de `design.md`.

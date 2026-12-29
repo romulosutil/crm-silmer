@@ -250,3 +250,136 @@ test('PERF-07: a seller receives only its own row; the admin also receives the t
     { statusCode: 400, code: 'INVALID_FILTER' },
   );
 });
+
+test('ORI-MKT-05: sources follow the metric contract and never report a gap as zero', async (t) => {
+  const url = '/api/v1/dashboard/metrics/sources';
+  /** @param {any} actor */
+  const database = (actor) => {
+    const base = fakeDatabase(actor);
+    return {
+      ...base,
+      transaction: (/** @type {any} */ work) =>
+        base.transaction((/** @type {any} */ client) =>
+          work({
+            query: async (
+              /** @type {string} */ sql,
+              /** @type {any[]} */ values,
+            ) => {
+              const answer = await client.query(sql, values);
+              if (!sql.includes('marketing_source')) return answer;
+              return {
+                rows: [
+                  {
+                    measured_since: '2026-11-04',
+                    rows: [
+                      {
+                        day: '2026-11-03',
+                        source: null,
+                        piece: null,
+                        conversations: 5,
+                        abada: 0,
+                        without_text: 0,
+                      },
+                      {
+                        day: '2026-11-04',
+                        source: 'instagram',
+                        piece: 'bio',
+                        conversations: 2,
+                        abada: 2,
+                        without_text: 0,
+                      },
+                      {
+                        day: '2026-11-04',
+                        source: 'instagram',
+                        piece: null,
+                        conversations: 1,
+                        abada: 0,
+                        without_text: 0,
+                      },
+                      {
+                        day: '2026-11-05',
+                        source: 'instagram',
+                        piece: 'bio',
+                        conversations: 1,
+                        abada: 1,
+                        without_text: 0,
+                      },
+                      {
+                        day: '2026-11-05',
+                        source: 'nao_identificada',
+                        piece: null,
+                        conversations: 3,
+                        abada: 0,
+                        without_text: 2,
+                      },
+                    ],
+                  },
+                ],
+              };
+            },
+          }),
+        ),
+    };
+  };
+  /** @param {any} actor */
+  const harness = (actor) => {
+    const db = database(actor);
+    const runtime = createDashboardMetricsRuntime(db, {
+      clock: () => NOW,
+      access: {
+        authorizeRead: async (/** @type {any} */ input) => {
+          authorize(actor, input.action);
+          return { actor };
+        },
+      },
+    });
+    const api = createApi(
+      {},
+      {
+        dashboardMetrics: runtime,
+        logger: createSafeLogger({ service: 'crm-silmer-api', sink: () => {} }),
+      },
+    );
+    t.after(() => api.close());
+    return { api, db };
+  };
+  const admin = harness(ADMIN);
+  const response = await admin.api.inject({ url: `${url}?period=7dias` });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.headers['cache-control'], 'private, no-store');
+  const body = response.json();
+  assert.equal(body.scope, 'team');
+  assert.equal(body.period, '7dias');
+  assert.equal(body.from, '2026-10-30');
+  assert.equal(body.measuredSince, '2026-11-04');
+  assert.deepEqual(body.totals, {
+    conversations: 12,
+    abada: 3,
+    withoutText: 2,
+    unmeasured: 5,
+  });
+  assert.deepEqual(
+    body.sources.find((/** @type {any} */ row) => row.source === 'instagram'),
+    {
+      source: 'instagram',
+      conversations: 4,
+      abada: 3,
+      pieces: [{ piece: 'bio', conversations: 3, abada: 3 }],
+    },
+  );
+  assert.deepEqual(body.daily[0], {
+    day: '2026-11-04',
+    source: 'instagram',
+    conversations: 3,
+    abada: 2,
+  });
+  const seller = harness(SELLER);
+  assert.equal((await seller.api.inject({ url })).json().scope, 'self');
+  assert.deepEqual(seller.db.metricParams[0].slice(2, 4), [SELLER.id, false]);
+  const financial = harness({ ...SELLER, functionName: 'Financeiro' });
+  assert.equal((await financial.api.inject({ url })).statusCode, 403);
+  assert.equal(
+    (await admin.api.inject({ url: `${url}?actorId=other` })).statusCode,
+    400,
+  );
+});

@@ -94,4 +94,14 @@ export function registerDashboardMetricsRoutes(api, metrics) {
         return metrics.losses({ actor, ...filter });
       }),
   );
+  api.get(
+    '/api/v1/dashboard/metrics/sources',
+    { config: READ_LIMIT },
+    (request, reply) =>
+      respond(reply, async () => {
+        const filter = dashboardWindowQuery(request.query);
+        const { actor } = await reader(request, metrics);
+        return metrics.sources({ actor, ...filter });
+      }),
+  );
 }

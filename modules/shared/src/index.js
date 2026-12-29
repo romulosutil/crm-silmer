@@ -9,6 +9,11 @@ export {
 } from './commercial-questions.js';
 
 export {
+  classifyMarketingSource,
+  MARKETING_SOURCES,
+} from './marketing-source.js';
+
+export {
   createSafeLogger,
   createSafeLogRecord,
   MetricRegistry,

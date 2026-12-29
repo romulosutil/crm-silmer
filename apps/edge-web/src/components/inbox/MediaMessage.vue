@@ -377,14 +377,13 @@ watch(
           v-if="orders.length"
           ref="orderToggle"
           type="button"
-          class="media-message__icon"
-          aria-label="Anexar imagem ao pedido"
-          title="Anexar imagem ao pedido"
+          class="quiet media-message__attach"
           :aria-expanded="orderFormOpen"
           :aria-controls="`${selectionId}-form`"
           @click="toggleOrderForm"
         >
           <AppIcon name="paperclip" />
+          Anexar imagem ao pedido
         </button>
         <p v-if="downloadError" role="alert">{{ downloadError }}</p>
       </div>
@@ -622,7 +621,6 @@ watch(
 .media-message .media-message__play {
   color: var(--color-link);
   background: var(--color-selected);
-  border-radius: var(--radius-pill);
 }
 .media-message__audio {
   display: flex;
@@ -677,6 +675,11 @@ watch(
   flex-wrap: wrap;
   gap: var(--space-2);
   margin-top: var(--space-1);
+}
+.media-message__attach {
+  max-inline-size: 100%;
+  padding-inline: var(--space-2);
+  text-align: start;
 }
 .media-message button {
   min-block-size: var(--target-min);

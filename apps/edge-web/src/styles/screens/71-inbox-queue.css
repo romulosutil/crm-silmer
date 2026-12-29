@@ -42,7 +42,7 @@
   min-inline-size: 0;
   background: var(--color-surface-muted);
   border-color: var(--color-border-strong);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-lg);
 }
 
 .inbox-search .inbox-clear-search {
@@ -147,8 +147,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .conv-avatar,
-  .inbox-filters-label {
+  .conv-avatar {
     display: none;
   }
 
@@ -182,7 +181,7 @@
   color: var(--color-text-muted);
   background: var(--color-surface-muted);
   border-color: transparent;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   box-shadow: none;
   white-space: nowrap;
 }

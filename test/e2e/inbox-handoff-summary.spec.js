@@ -277,9 +277,12 @@ test('sends only the suggestion on explicit activation and preserves the draft',
   const draft = page.getByRole('textbox', { name: 'Responder', exact: true });
   await draft.fill('Meu rascunho');
   expect(sentReplies).toEqual([]);
-  await suggestion
-    .getByRole('button', { name: 'Enviar sugestão' })
-    .press('Enter');
+  const sendSuggestion = suggestion.getByRole('button', {
+    name: 'Enviar sugestão',
+  });
+  await expect(sendSuggestion).toHaveText('Enviar sugestão');
+  await expect(sendSuggestion.locator('.app-icon')).toBeVisible();
+  await sendSuggestion.press('Enter');
   await expect
     .poll(() => sentReplies)
     .toEqual(['Vou conferir o prazo e te retorno por aqui.']);

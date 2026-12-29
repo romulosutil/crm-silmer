@@ -34,8 +34,9 @@ mensagem para revisão humana; não envia, confirma pedido ou compra etiqueta.
 ## Imagens e áudio
 
 A foto aparece em miniatura limpa e abre ampliada por clique ou teclado.
-Baixar e anexar ao pedido são ações compactas por ícone, com dicas e nomes
-acessíveis. A seleção e a confirmação do pedido de destino só aparecem
+Baixar usa um ícone com dica e nome acessível. **Anexar imagem ao pedido**
+mostra ícone e texto para identificar o vínculo com a ficha. A seleção e a
+confirmação do pedido de destino só aparecem
 quando o vendedor pede para anexar, sem ocupar espaço sob toda foto.
 O alvo é escolhido explicitamente; a interface não usa o último pendente
 nem o texto da mensagem para decidir a qual pedido anexar.

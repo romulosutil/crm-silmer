@@ -145,6 +145,17 @@ autor e horário acessíveis. Detalhes e Mais ações ficam no cabeçalho, nessa
 ordem. Anexos, áudio e envio ficam disponíveis no compositor conforme as
 permissões e estados da conversa.
 
+## Ações e formas da Caixa — PCX-19l (29/12/2026)
+
+Tarefa INBOX-UX-11. A Caixa SHALL usar os raios do design para botões e
+abas, busca e compositor, e chips e contadores. Ações familiares como
+enviar texto, gravar e abrir menus SHALL ter ícone, nome acessível e dica.
+Filtros e Detalhes seguem o mesmo padrão, atualizando o rótulo visual de
+PCX-18a. Ações do CRM, como criar pedido, assumir atendimento, enviar
+sugestão, anexar imagem ao pedido e registrar desfecho, SHALL mostrar
+ícone e texto. A introdução de novas ações usa a orientação de treinamento
+da [biblioteca de componentes](../../../design.md#rótulos-de-ação).
+
 ## Filtros horizontais da Inbox — PCX-18 (05/11/2026)
 
 Tarefa INBOX-UX-06, autorizada pelo proprietário no chat com a captura local

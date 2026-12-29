@@ -3546,7 +3546,7 @@ onBeforeUnmount(() => {
             <button
               ref="filtersButton"
               type="button"
-              class="inbox-filters-button"
+              class="quiet inbox-filters-button"
               aria-haspopup="dialog"
               aria-label="Filtros"
               :aria-describedby="
@@ -3558,7 +3558,6 @@ onBeforeUnmount(() => {
               @click="openFilters"
             >
               <AppIcon name="filters" />
-              <span class="inbox-filters-label">Filtros</span>
               <span
                 v-if="activeFilters.length"
                 id="inbox-filters-count"
@@ -3808,6 +3807,7 @@ onBeforeUnmount(() => {
                 :aria-busy="busy ? 'true' : undefined"
                 @click="takeOver"
               >
+                <AppIcon name="account" />
                 Assumir atendimento
               </button>
               <button
@@ -3818,6 +3818,7 @@ onBeforeUnmount(() => {
                 :aria-busy="orderCreating ? 'true' : undefined"
                 @click="createOrder()"
               >
+                <AppIcon name="orders" />
                 Criar pedido
               </button>
               <button
@@ -3826,12 +3827,12 @@ onBeforeUnmount(() => {
                 class="quiet conv-context-toggle"
                 title="Detalhes do atendimento"
                 aria-label="Detalhes do atendimento"
+                aria-haspopup="dialog"
                 aria-controls="inbox-context"
                 :aria-expanded="contextOpen"
                 @click="toggleContext()"
               >
                 <AppIcon name="panel" />
-                <span class="conv-details-label">Detalhes</span>
               </button>
               <div
                 v-if="hasMoreActions"
@@ -3841,6 +3842,7 @@ onBeforeUnmount(() => {
                 <button
                   ref="moreToggle"
                   type="button"
+                  class="quiet"
                   aria-label="Mais ações"
                   title="Mais ações"
                   aria-controls="conv-more-menu"
@@ -4384,8 +4386,6 @@ onBeforeUnmount(() => {
                     <button
                       type="button"
                       class="quiet"
-                      aria-label="Enviar sugestão"
-                      title="Enviar sugestão"
                       :disabled="busy || mediaSending"
                       :aria-disabled="replySendable ? undefined : 'true'"
                       :aria-describedby="
@@ -4394,6 +4394,7 @@ onBeforeUnmount(() => {
                       @click="sendReplySuggestion"
                     >
                       <AppIcon name="send" />
+                      Enviar sugestão
                     </button>
                     <button
                       type="button"

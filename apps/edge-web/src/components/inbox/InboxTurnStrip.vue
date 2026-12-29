@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from 'vue';
+import AppIcon from '../AppIcon.vue';
 
 /**
  * INBOX-VEZ-03 (RFC 052): the customer's silence or a declared loss, decided
@@ -78,6 +79,7 @@ defineExpose({ snoozeToggle, reminderInput, lostTrigger, reopenTrigger });
           :aria-expanded="snoozeOpen ? 'true' : 'false'"
           @click="emit('toggle-snooze')"
         >
+          <AppIcon name="clock" />
           Lembrar depois
         </button>
         <button
@@ -89,6 +91,7 @@ defineExpose({ snoozeToggle, reminderInput, lostTrigger, reopenTrigger });
           :aria-describedby="canMarkLost ? undefined : 'inbox-outcome-reason'"
           @click="canMarkLost && emit('mark-lost')"
         >
+          <AppIcon name="close-circle" />
           Marcar perdido
         </button>
       </div>
@@ -163,6 +166,7 @@ defineExpose({ snoozeToggle, reminderInput, lostTrigger, reopenTrigger });
           :aria-describedby="canReopenLoss ? undefined : 'inbox-outcome-reason'"
           @click="emit('reopen')"
         >
+          <AppIcon name="reset" />
           Reabrir
         </button>
       </div>

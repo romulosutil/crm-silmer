@@ -369,7 +369,17 @@ for (const [appearance, width, height] of /** @type {const} */ ([
     const search = queue.getByRole('searchbox');
     const filters = queue.getByRole('button', { name: 'Filtros', exact: true });
     const tabs = queue.getByRole('tablist', { name: 'Vez de responder' });
-    await expect(search).toBeVisible();
+    await expect(search).toHaveCSS('border-top-left-radius', '12px');
+    await expect(filters).toHaveText('');
+    await expect(filters).toHaveCSS('border-top-left-radius', '8px');
+    await expect(tabs.getByRole('tab').first()).toHaveCSS(
+      'border-top-left-radius',
+      '8px',
+    );
+    await expect(tabs.locator('.inbox-tab-count').first()).toHaveCSS(
+      'border-top-left-radius',
+      '999px',
+    );
     await expect(tabs).toHaveCSS('gap', '8px');
     const labels = tabs.locator('.inbox-tab-label');
     await expect(labels).toHaveCount(4);
@@ -407,6 +417,18 @@ for (const [appearance, width, height] of /** @type {const} */ ([
       exact: true,
     });
     await expect(heading).toBeVisible();
+    const details = page.getByRole('button', {
+      name: 'Detalhes do atendimento',
+      exact: true,
+    });
+    await expect(details).toHaveText('');
+    await expect(details).toHaveCSS('border-top-left-radius', '8px');
+    const createOrder = page.getByRole('button', {
+      name: 'Criar pedido',
+      exact: true,
+    });
+    await expect(createOrder).toHaveText('Criar pedido');
+    await expect(createOrder.locator('.app-icon')).toBeVisible();
     // In two panes the queue keeps the focus so the seller can continue triage.
     // On a phone the queue disappears and focus follows the opened conversation.
     if (await row.isVisible()) await expect(row).toBeFocused();
@@ -423,10 +445,15 @@ for (const [appearance, width, height] of /** @type {const} */ ([
     ).toBeInViewport();
     const reply = page.getByRole('textbox', { name: 'Responder', exact: true });
     await expect(reply).toBeEnabled();
-    await expect(page.locator('.media-composer__toolbar')).toHaveCSS(
-      'gap',
-      '8px',
-    );
+    const toolbar = page.locator('.media-composer__toolbar');
+    await expect(toolbar).toHaveCSS('gap', '8px');
+    await expect(toolbar).toHaveCSS('border-top-left-radius', '12px');
+    const send = toolbar.getByRole('button', {
+      name: 'Enviar resposta',
+      exact: true,
+    });
+    await expect(send).toHaveText('');
+    await expect(send).toHaveCSS('border-top-left-radius', '8px');
     await reply.fill('Vou conferir o prazo do bordado para os dois lotes.');
     await expect(reply).toBeInViewport({ ratio: 1 });
     await expect(reply).toBeFocused();

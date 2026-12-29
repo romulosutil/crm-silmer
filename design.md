@@ -279,6 +279,15 @@ desenhada primeiro para 390×844.
 | `Tooltip` | apoio curto; nunca guarda informação necessária para concluir tarefa |
 | `ThemeSwitcher` | `Claro`, `Escuro`, com rótulo acessível |
 
+### Rótulos de ação
+
+Use só ícone para ações familiares e inequívocas no contexto. Associe cada
+ícone a um nome acessível, uma dica e foco visível. Use ícone e texto em
+ações próprias do CRM ou com efeito difícil de deduzir, com o verbo bem
+visível. Durante a introdução de um fluxo, apresente ícone e texto para
+ensinar a ação. Simplifique o rótulo visual depois que a equipe reconhecer
+o comando no contexto em que o usa.
+
 ### Composição de domínio
 
 Componentes de domínio devem compor os primitivos acima, sem duplicar estilo ou interação:
@@ -1351,8 +1360,8 @@ dela continua no modelo anterior.
 
 A coluna Conversas reúne a busca, Filtros, abas com contagem e chips ativos.
 As quatro abas formam duas linhas e os contadores passam para baixo dos
-rótulos quando a coluna fica estreita. O botão Filtros conserva o nome
-acessível na versão compacta por ícone. A coluna de conversa mantém o
+rótulos quando a coluna fica estreita. Filtros aparece por ícone com
+nome acessível. A coluna de conversa mantém o
 histórico em rolagem própria, sobre fundo pontilhado discreto e com datas
 centralizadas. No cabeçalho, Detalhes precede Mais ações. O rodapé separa
 a leitura da área de resposta, com o botão de anexos à esquerda do
@@ -1363,6 +1372,18 @@ controles de resposta usam 8 px entre elementos vizinhos no desktop e no
 celular. A fila, o cabeçalho e a coluna de leitura usam 12 px de recuo
 mínimo nas bordas. Dentro de uma linha ou grupo de mensagens, o
 espaçamento compacto é de 4 px.
+
+### Formas e ações da Caixa · INBOX-UX-11 (29/12/2026)
+
+- Botões e abas usam o raio 8 px do controle
+`--radius-md`. Os contadores, chips, selos compactos e avatares usam
+  `--radius-pill`. Busca e compositor usam o mesmo raio 12 px
+  `--radius-lg`.
+- Enviar resposta, gravar, filtrar, abrir detalhes e abrir menus usam ícone
+  com nome acessível e dica. Os rótulos das quatro abas permanecem visíveis.
+- Criar pedido, Assumir atendimento, Enviar sugestão, Anexar imagem ao pedido
+  e as ações de desfecho têm ícone e texto. No compositor, o rótulo diferencia
+  o envio da sugestão do envio do texto digitado.
 
 ### Fila e leitura da conversa · INBOX-UX-08 (20/11/2026)
 

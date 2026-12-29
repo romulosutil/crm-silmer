@@ -60,7 +60,7 @@
   white-space: nowrap;
 }
 
-.inbox-filters-button[data-active='true'] {
+.inbox-search-row .inbox-filters-button[data-active='true'] {
   color: var(--color-text);
   font-weight: 600;
   background: var(--color-selected);
@@ -318,6 +318,7 @@
   flex: none;
   gap: var(--space-1);
   white-space: nowrap;
+  border-radius: var(--radius-pill);
 }
 
 .conv-badges .app-icon {
@@ -417,6 +418,7 @@
 .conv-order-link .badge,
 .subject-list .badge {
   gap: var(--space-1);
+  border-radius: var(--radius-pill);
 }
 
 .conv-order-link .badge .app-icon,
@@ -444,17 +446,6 @@
 .conv-more > button {
   min-block-size: var(--control-height);
   padding: var(--space-1) var(--space-3);
-}
-
-.conv-actions > .conv-context-toggle {
-  min-inline-size: var(--control-height);
-  gap: var(--space-2);
-  padding-inline: var(--space-3);
-  white-space: nowrap;
-}
-
-.conv-context-toggle[aria-expanded='true'] {
-  background: var(--color-selected);
 }
 
 .conv-more {
@@ -928,8 +919,8 @@
 }
 
 .inbox-reply-suggestion {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-2);
   min-inline-size: 0;
@@ -941,6 +932,7 @@
 }
 
 .inbox-reply-suggestion-copy {
+  flex: 1 1 12rem;
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
@@ -974,6 +966,7 @@
 .inbox-reply-suggestion-actions {
   display: flex;
   gap: var(--space-2);
+  margin-inline-start: auto;
 }
 
 .inbox-composer .media-composer__toolbar {
@@ -981,7 +974,7 @@
   padding: var(--space-1);
   background: var(--color-surface-muted);
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-lg);
 }
 
 .inbox-composer .media-composer__toolbar:has(textarea:focus-visible) {
@@ -1054,10 +1047,6 @@
   .primary[aria-disabled='true']:hover:not(:disabled) {
   background: var(--color-surface-raised);
   border-color: var(--color-border);
-}
-
-.inbox-composer .media-composer__actions > .primary {
-  border-radius: var(--radius-pill);
 }
 
 /* PCX-13: before anyone has the conversation there is no composer; the reason
@@ -1679,18 +1668,6 @@
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
 }
-.conv-details-label {
-  display: none;
-}
-@media (min-width: 1200px) {
-  .conv-details-label {
-    display: inline;
-  }
-  .inbox-page .conv-actions > .conv-context-toggle {
-    padding-inline: var(--space-3);
-    border-color: var(--color-border);
-  }
-}
 .conv-actions {
   flex: none;
   gap: var(--space-2);
@@ -1705,14 +1682,9 @@
   inline-size: 1rem;
   block-size: 1rem;
 }
-.conv-more > button {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: var(--elevation-panel);
-}
-.conv-more > button:hover:not(:disabled) {
-  background: var(--color-surface-raised);
-  border-color: transparent;
+.conv-actions > .conv-context-toggle[aria-expanded='true'],
+.conv-more > button[aria-expanded='true'] {
+  background: var(--color-selected);
 }
 .context-transcripts {
   font-size: var(--text-xs);

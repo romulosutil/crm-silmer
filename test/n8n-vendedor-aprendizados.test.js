@@ -29,8 +29,6 @@ const MODEL_QUESTION =
   'Qual modelo você quer: camiseta comum, manga longa, polo, regata, abadá, baby look ou outro?';
 const SITE_REFERENCE =
   'Olá! Vi no site a referência "Camisa de e-sports com frente e costas personalizadas" e quero algo parecido.';
-const AFTER_HOURS =
-  'Nosso horário de atendimento é de segunda a sexta, das 9h às 18h, e sábado, das 9h às 12h.';
 // Wednesday 28/10/2026, 20:01 in São Paulo (UTC-3).
 const WEDNESDAY_NIGHT = '2026-10-28T23:01:00.000Z';
 
@@ -376,14 +374,14 @@ test('item 1 negative: "vocês fazem orçamento?" is not a price question nor a 
   });
   assert.equal(result.trigger, null);
   assert.equal(result.handoff_required, false);
-  assert.equal(result.reply_text, 'Claro! Qual é o seu nome?');
+  assert.match(result.reply_text, /^O que você quer personalizar/u);
 
   // "Você tem que..." is not a question about what the Silmer does.
   const must = decide(context('Você tem que mandar a arte antes?'), {
     reply_text: 'Qual é o seu nome?',
     asked_field: 'customer_name',
   });
-  assert.equal(must.reply_text, 'Qual é o seu nome?');
+  assert.match(must.reply_text, /^O que você quer personalizar/u);
 });
 
 test('item 4: a flag asks its size as the model and its print sides, and has no collar', () => {
@@ -709,36 +707,36 @@ test('item 9: a transfer outside the opening hours says when a seller answers', 
   // Wednesday 20:01: tomorrow.
   assert.equal(
     notice(WEDNESDAY_NIGHT),
-    `${plain} ${AFTER_HOURS} Um vendedor te responde a partir de amanhã às 9h.`,
+    `${plain} A equipe volta a atender amanhã às 9h.`,
   );
   // VND-L03: the weekend cases moved from 31/10-02/11 to 07/11-09/11, because
   // Monday 02/11/2026 is Finados, a holiday (n8n-vendedor-l03.test.js).
   // Saturday 13:00: Sunday is closed, so Monday.
   assert.match(
     notice('2026-11-07T16:00:00.000Z'),
-    /Um vendedor te responde a partir de segunda-feira às 9h\.$/u,
+    /A equipe volta a atender segunda-feira às 9h\.$/u,
   );
   // Sunday: Monday is tomorrow.
   assert.match(
     notice('2026-11-08T18:00:00.000Z'),
-    /Um vendedor te responde a partir de amanhã às 9h\.$/u,
+    /A equipe volta a atender amanhã às 9h\.$/u,
   );
   // Monday 08:00: before opening, today.
   assert.match(
     notice('2026-11-09T11:00:00.000Z'),
-    /Um vendedor te responde a partir de hoje às 9h\.$/u,
+    /A equipe volta a atender hoje às 9h\.$/u,
   );
   // Friday 19:00: Saturday morning is tomorrow.
   assert.match(
     notice('2026-10-30T22:00:00.000Z'),
-    /a partir de amanhã às 9h\.$/u,
+    /A equipe volta a atender amanhã às 9h\.$/u,
   );
   // Inside the hours (Wednesday 10:00) and at the closing edge. VND-L02 item 10: Saturday 11:59
   // is in the last 30 minutes, so the notice says a seller may answer only on Monday.
   assert.equal(notice('2026-10-28T13:00:00.000Z'), plain);
   assert.match(
     notice('2026-11-07T14:59:00.000Z'),
-    /Se não der tempo hoje, um vendedor te responde a partir de segunda-feira às 9h\.$/u,
+    /Estamos perto do fim do expediente\. A equipe volta a atender segunda-feira às 9h\.$/u,
   );
   assert.match(notice('2026-10-28T21:00:00.000Z'), /amanhã às 9h\.$/u);
 });
@@ -788,6 +786,6 @@ test('item 9: every transfer notice gets the line, and a reply that is not a tra
   );
   assert.match(
     media.payload.handoff.notice.text,
-    /^Recebi o seu arquivo, obrigada! .* a partir de amanhã às 9h\.$/u,
+    /^Recebi o seu arquivo, obrigada! .*A equipe volta a atender amanhã às 9h\.$/u,
   );
 });

@@ -628,7 +628,7 @@ test('decision normalizer applies the handoff rules of ADR 009', async () => {
     { ...askedBefore, current_text: 'e quanto fica isso tudo?' },
   );
   assert.equal(price.handoff_reason, 'negotiation');
-  assert.match(price.reply_text, /vendedores/u);
+  assert.match(price.reply_text, /equipe.*valor/u);
   assert.equal(
     decide({}, { ...askedBefore, current_text: 'aceitam pix? parcelam?' })
       .trigger,
@@ -1116,7 +1116,7 @@ test('the bot neither asks to build the quote nor asks the order name (PO, 01/10
   ].map((decision) => decision.reply_text);
   for (const text of notices) {
     assert.match(text, /vendedor|equipe/u);
-    assert.match(text, /aqui mesmo/u);
+    assert.match(text, /(?:aqui mesmo|por aqui)/u);
     assert.doesNotMatch(text, /Quem passa|chamando alguém|Já estou chamando/u);
   }
 });
@@ -1133,7 +1133,7 @@ test('a question ignored twice hands off, and news for the ficha is welcome (PO,
   assert.match(prompt, /não comece com "Anotei"/u);
   assert.match(
     prompt,
-    /na mensagem seguinte reaja ao que ele contou e pergunte só o nome/u,
+    /Prossiga com uma pergunta útil mesmo quando o nome estiver ausente/u,
   );
   // Plain words for people who just want a nice shirt (PO, 01/10).
   assert.match(prompt, /palavras do dia a dia, nada de termo técnico/u);
@@ -1184,17 +1184,17 @@ test('a question ignored twice hands off, and news for the ficha is welcome (PO,
       },
     );
 
-  const asked = { next_required_field: 'customer_name' };
+  const asked = { next_required_field: 'product_type' };
   const firstIgnore = decide(
-    { answer_status: 'other', asked_field: 'customer_name' },
+    { answer_status: 'other', asked_field: 'product_type' },
     { briefing: asked, current_text: 'dtf desbota?' },
   );
   assert.equal(firstIgnore.handoff_required, false);
   assert.equal(firstIgnore.briefing_patch.briefing_status, 'ignored');
-  assert.equal(firstIgnore.briefing_patch.next_required_field, 'customer_name');
+  assert.equal(firstIgnore.briefing_patch.next_required_field, 'product_type');
 
   const secondIgnore = decide(
-    { answer_status: 'other', asked_field: 'customer_name' },
+    { answer_status: 'other', asked_field: 'product_type' },
     {
       briefing: { ...asked, briefing_status: 'ignored' },
       current_text: 'bordado fica bom em boné?',
@@ -1211,7 +1211,7 @@ test('a question ignored twice hands off, and news for the ficha is welcome (PO,
   const addsInstead = decide(
     {
       answer_status: 'other',
-      asked_field: 'customer_name',
+      asked_field: 'product_type',
       briefing_patch: { product_type: 'camisa', colors: 'branca' },
     },
     {
@@ -1229,7 +1229,7 @@ test('a question ignored twice hands off, and news for the ficha is welcome (PO,
   const onlyNotes = decide(
     {
       answer_status: 'other',
-      asked_field: 'customer_name',
+      asked_field: 'product_type',
       briefing_patch: { notes: 'Perguntou sobre bordado em boné' },
     },
     { briefing: { ...asked, briefing_status: 'ignored' } },
@@ -1281,7 +1281,7 @@ test('a question ignored twice hands off, and news for the ficha is welcome (PO,
     'ignored',
     'the model cannot reset an ignored question by asking a different ficha point',
   );
-  assert.equal(newQuestion.briefing_patch.next_required_field, 'customer_name');
+  assert.equal(newQuestion.briefing_patch.next_required_field, 'product_type');
 
   const missedThenIgnored = decide(
     { answer_status: 'other', asked_field: 'colors' },
@@ -1338,15 +1338,15 @@ test('a question ignored twice hands off, and news for the ficha is welcome (PO,
   // twice, the bot stops.
   assert.match(
     contextPrompt({ briefing: {}, recent_messages: [greeting] }),
-    /Nome do cliente: pedido na apresentação e não respondido; agora pergunte só o nome/u,
+    /Nome do cliente: aproveite se informado pela pessoa/u,
   );
   assert.match(
     contextPrompt({ briefing: {}, recent_messages: [greeting, greeting] }),
-    /Nome do cliente: já pedido duas vezes; não pergunte mais, o vendedor confirma/u,
+    /Nome do cliente: aproveite se informado pela pessoa/u,
   );
   assert.match(
     contextPrompt({ briefing: {}, recent_messages: [] }),
-    /Nome do cliente: ainda não pedido/u,
+    /Nome do cliente: aproveite se informado pela pessoa/u,
   );
   // After a skip the bot moved on to the next point; the skipped one waits (ADR 012).
   assert.match(
@@ -1365,7 +1365,7 @@ test('a question ignored twice hands off, and news for the ficha is welcome (PO,
       briefing: { customer_name: 'Júlia' },
       recent_messages: [greeting],
     }),
-    /Nome do cliente: já informado/u,
+    /Nome do cliente: aproveite se informado pela pessoa/u,
   );
 });
 
@@ -1585,15 +1585,11 @@ test('the ficha is the name plus the product points in one rhythm, kept in one p
   const prompt = byName.get('Atendente virtual Silmer (MVP)').parameters.options
     .systemMessage;
   assert.match(prompt, /um ponto por mensagem, o que o contexto indicar/u);
-  // ADR 024: the name first, then what to customize, never "qual camisa".
   assert.match(
     prompt,
-    /pergunte o nome da pessoa e o que ela quer personalizar \(camisetas ou outras roupas, bonés ou outro produto\)\. Não pergunte "qual camisa" antes de saber o produto/u,
+    /O fluxo acrescenta a apresentação da Bia na primeira resposta/u,
   );
-  assert.match(
-    prompt,
-    /Se o cliente não disser o nome, na mensagem seguinte reaja ao que ele contou e pergunte só o nome, por exemplo: "Que legal que você quer camisetas! Qual é o seu nome\?"\. Depois disso, não pergunte mais o nome/u,
-  );
+  assert.match(prompt, /pergunte pela peça só se ela estiver indefinida/u);
   assert.match(
     prompt,
     /product_model: o modelo, só quando o contexto pedir\. Roupa: camiseta comum, manga longa, polo, regata, abadá, baby look ou outro\. Boné: trucker \(com tela atrás\), aba curva, aba reta ou outro\./u,
@@ -1648,25 +1644,16 @@ test('the ficha is the name plus the product points in one rhythm, kept in one p
   assert.doesNotMatch(prompt, /par de campos|sempre pergunte/u);
 });
 
-test('the context node asks the name first, then the points of the product (ADR 012, ADR 024)', async () => {
-  // The name with the greeting, and once more right after, alone.
+test('the context starts with product information even after a legacy name question', async () => {
   const fresh = await rhythmContext({}, []);
-  assert.equal(fresh.next_point, 'customer_name', 'the greeting asks the name');
-  assert.match(
-    fresh.prompt,
-    /Como perguntar: apresente-se, pergunte o nome e o que a pessoa quer personalizar: camisetas ou outras roupas, bonés ou outro produto\n/u,
-  );
-  assert.match(fresh.prompt, /Nome do cliente: ainda não pedido/u);
+  assert.equal(fresh.next_point, 'product_type');
+  assert.match(fresh.prompt, /Como perguntar: O que você quer personalizar/u);
   assert.doesNotMatch(fresh.prompt, /Se o cliente pular/u);
 
   const productFirst = await rhythmContext({ product_type: 'bonés' }, []);
-  assert.equal(productFirst.next_point, 'customer_name');
-  assert.match(
-    productFirst.prompt,
-    /Como perguntar: apresente-se e pergunte o nome\n/u,
-  );
+  assert.equal(productFirst.next_point, 'product_model');
 
-  const nameAgain = await rhythmContext(
+  const legacy = await rhythmContext(
     {
       product_type: 'camisetas',
       next_required_field: 'customer_name',
@@ -1674,27 +1661,12 @@ test('the context node asks the name first, then the points of the product (ADR 
     },
     [GREETING],
   );
-  assert.equal(nameAgain.next_point, 'customer_name');
+  assert.equal(legacy.next_point, 'product_model');
   assert.match(
-    nameAgain.prompt,
-    /Como perguntar: reaja ao que o cliente contou e pergunte só o nome, por exemplo: "Que legal que você quer camisetas! Qual é o seu nome\?"\n/u,
+    legacy.prompt,
+    /Nome do cliente: aproveite se informado pela pessoa/u,
   );
-  assert.match(
-    nameAgain.prompt,
-    /Nome do cliente: pedido na apresentação e não respondido; agora pergunte só o nome/u,
-  );
-
-  const askedTwice = await rhythmContext({ product_type: 'camisetas' });
-  assert.equal(askedTwice.next_point, 'product_model');
-  assert.match(
-    askedTwice.prompt,
-    /Nome do cliente: já pedido duas vezes; não pergunte mais, o vendedor confirma/u,
-  );
-  assert.match(
-    askedTwice.prompt,
-    /Pontos que ainda faltam, nesta ordem: product_model \(modelo\), colors \(cor\), quantity \(quantidade\), fabrics \(tecido\), artwork_locations \(onde vai a estampa\), artwork_status \(arte\), needed_by \(para quando\)\n/u,
-    'the name no longer waits in line',
-  );
+  assert.doesNotMatch(legacy.prompt, /Como perguntar: .*nome/u);
 
   // The product is the first point, and before it is known the model is not.
   const start = await rhythmContext({ customer_name: 'Júlia' });
@@ -1816,7 +1788,10 @@ test('the context node asks the name first, then the points of the product (ADR 
     'fabrics',
     'filled and deferred points are skipped, and the model says the product',
   );
-  assert.match(filled.prompt, /Nome do cliente: já informado/u);
+  assert.match(
+    filled.prompt,
+    /Nome do cliente: aproveite se informado pela pessoa/u,
+  );
 
   const clarifying = await rhythmContext({
     customer_name: 'Júlia',
@@ -1859,11 +1834,11 @@ test('the context node asks the name first, then the points of the product (ADR 
   assert.equal(
     (await rhythmContext({ ...SHIRT_POINTS })).next_point,
     null,
-    'a name asked twice does not hold the ficha',
+    'the optional name does not hold the ficha',
   );
 });
 
-test('the decision node requires only the name and the points of the product (ADR 012, ADR 024)', async () => {
+test('the decision node requires the product points and accepts an optional name', async () => {
   const done = await rhythmDecision({
     briefing_patch: {
       ...SHIRT_POINTS,
@@ -1906,26 +1881,26 @@ test('the decision node requires only the name and the points of the product (AD
     },
   );
   assert.match(price.reasoning, /Faltam: artwork_locations, needed_by\./u);
-  assert.match(price.reasoning, /Nome: não informado\./u);
+  assert.match(
+    price.reasoning,
+    /Nome: confirmar com o cliente se necessário\./u,
+  );
   assert.match(
     price.reasoning,
     /Para o vendedor definir: fabrics\./u,
     'a field left to the seller shows even when the bot never asks it',
   );
 
-  // ADR 024: the name holds the ficha only while the bot still asks it.
-  const nameOnce = await rhythmDecision(
+  const unnamed = await rhythmDecision(
     { briefing_patch: { ...SHIRT_POINTS } },
-    { name_asks: 1 },
+    { briefing: { next_required_field: 'customer_name' } },
   );
-  assert.equal(nameOnce.handoff_required, false);
-  assert.deepEqual(nameOnce.missing_briefing_fields, ['customer_name']);
-  assert.equal(nameOnce.briefing_patch.next_required_field, 'customer_name');
-  const nameTwice = await rhythmDecision({
-    briefing_patch: { ...SHIRT_POINTS },
-  });
-  assert.equal(nameTwice.trigger, 'briefing_complete');
-  assert.match(nameTwice.reasoning, /Nome: não informado\./u);
+  assert.equal(unnamed.trigger, 'briefing_complete');
+  assert.deepEqual(unnamed.missing_briefing_fields, []);
+  assert.match(
+    unnamed.reasoning,
+    /Nome: confirmar com o cliente se necessário\./u,
+  );
 
   const legacy = await rhythmDecision(
     { answer_status: 'unclear' },
@@ -2303,9 +2278,9 @@ test('the decision node picks the next point from the rhythm (ADR 012, ADR 024)'
     (await rhythmDecision(output, context)).briefing_patch.next_required_field;
 
   assert.equal(
-    await next({}, { name_asks: 0 }),
-    'customer_name',
-    'the greeting asks the name',
+    await next({}, { briefing: {} }),
+    'product_type',
+    'the greeting addresses the product',
   );
   assert.equal(
     await next({}, { briefing: { customer_name: 'Ana' } }),
@@ -2374,7 +2349,7 @@ test('the decision node picks the next point from the rhythm (ADR 012, ADR 024)'
   assert.equal(firstMiss.briefing_patch.briefing_status, 'quote_clarifying');
   assert.equal(firstMiss.briefing_patch.next_required_field, 'colors');
 
-  // ADR 024: the customer told the product but not the name: the name, alone.
+  // A checkout already waiting on the old name field follows the product rhythm.
   const nameAgain = await rhythmDecision(
     { answer_status: 'other', briefing_patch: { product_type: 'camisetas' } },
     {
@@ -2383,8 +2358,8 @@ test('the decision node picks the next point from the rhythm (ADR 012, ADR 024)'
       briefing: { next_required_field: 'customer_name' },
     },
   );
-  assert.equal(nameAgain.briefing_patch.next_required_field, 'customer_name');
-  assert.equal(nameAgain.briefing_patch.briefing_status, 'quote_skipped');
+  assert.equal(nameAgain.briefing_patch.next_required_field, 'product_model');
+  assert.equal(nameAgain.briefing_patch.briefing_status, 'quote_collecting');
   const thenPoints = await rhythmDecision(
     { answer_status: 'other', briefing_patch: { product_model: 'polo' } },
     {
@@ -2560,7 +2535,7 @@ test('something already going on elsewhere calls a seller at once (ADR 013)', as
       decision.reasoning,
       // ADR 024: before the product is known, the ficha has the common points and the name
       // (VND-L02: the artwork is one of them).
-      /Não é um pedido do zero[\s\S]*Ficha: 0 de 7 \(0%\)/u,
+      /Não é um pedido do zero[\s\S]*Ficha: 0 de 6 \(0%\)/u,
       text,
     );
   }
@@ -2672,7 +2647,7 @@ test('the summary measures how much of the ficha the bot filled (ADR 013, ADR 02
   );
   assert.equal(half.trigger, 'price');
   assert.equal(half.ficha_filled, 6);
-  assert.match(half.reasoning, /Ficha: 6 de 9 \(67%\)/u);
+  assert.match(half.reasoning, /Ficha: 6 de 8 \(75%\)/u);
 
   const reply = await rhythmDecision(
     { answer_status: 'answered', briefing_patch: { colors: 'preta' } },
